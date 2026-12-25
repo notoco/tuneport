@@ -19,8 +19,10 @@ from PIL import Image
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 NETWORKS = [("rmf maxx", "rmf maxx"), ("rmf classic", "rmf classic"), ("rmf24", "rmf24"), ("rmf", "rmf fm"), ("eska rock", "eska rock"), ("eska2", "eska2"), ("eska 2", "eska2"), ("eska", "radio eska"),
             ("antyradio", "antyradio"), ("chilli", "chillizet"), ("zet", "radio zet"), ("melo", "meloradio"), ("vox", "vox fm"), ("zlote przeboje", "zlote przeboje"), ("pogoda", "radio pogoda"),
-            ("plus", "radio plus"), ("radioparty", "radioparty"), ("discoparty", "discoparty"), ("mirage", "mirage"), ("tok", "tok fm"), ("24dubstep", "24dubstep"), ("polskie radio", "polskie radio jedynka")]
-SHARED = re.compile(r"facebook|instagram|twitter|youtube|tunein|onlineradiobox|zeno\.fm|radio-?browser|google|wikipedia|streema|mytuner|laut\.fm|slotex|github")
+            ("plus", "radio plus"), ("radioparty", "radioparty"), ("discoparty", "discoparty"), ("mirage", "mirage"), ("tok fm", "tok fm"), ("24dubstep", "24dubstep")]
+SHARED = re.compile(r"facebook|instagram|twitter|youtube|tunein|onlineradiobox|zeno\.fm|radio-?browser|google|wikipedia|streema|mytuner|laut\.fm|slotex|github|radioi\.pl|panelradiowy")
+# As in stations.js: icons of catalogues, hosting and shops.
+FOREIGN = re.compile(r"(//radioi\.pl/|//([\w-]+\.)*facebook\.com/|asurahosting\.com/static/|panelradiowy\.pl/+(apple-touch-icon|images/(playfacebook|appleicon))|faviconV2|impreska-volume|kujawy\.info/.*favicon)")
 MINIMUM = 56
 
 
@@ -88,7 +90,7 @@ homes = {"zlote przeboje": "https://zloteprzeboje.pl/", "eska2": "https://www.es
          "silesia": "https://radiosilesia.pl/", "disco": "https://discoradio.pl/", "nuta": "https://radionuta.com/"}
 for key, entry in zip(keys([entry["name"] for entry in others]), others):
     if key in logos:
-        if (entry.get("favicon") or "").startswith("http"):
+        if (entry.get("favicon") or "").startswith("http") and not FOREIGN.search(entry["favicon"]):
             logos[key].append(entry["favicon"])
         home = entry.get("homepage") or ""
         if home.startswith("http") and not SHARED.search(home):
@@ -120,4 +122,21 @@ print("with networks:", sum(map(bool, good.values())))
 order = list(good.values())
 print("first 50, 150, 400:", *(sum(map(bool, order[:count])) for count in (50, 150, 400)))
 print("without:", ", ".join(station["name"] for station in stations[:300] if not good[station["id"]]))
+# Chosen by eye: the names lead elsewhere, or only the icon of some catalogue was found. "toksyna" stands for all its channels.
+MYTUNER = "https://static2.mytuner.mobi/media/tvos_radios/"
+CHECKED = {
+    "polskie radio jedynka": "258/polskie-radio-program-i-pr1-jedynka.44d36729.png",
+    "polskie radio dwojka": "259/polskie-radio-program-ii-pr2-dwojka.f001dc78.png",
+    "polskie radio trojka": "260/polskie-radio-program-iii-pr3-trojka.00c2edf5.png",
+    "polskie radio czworka": "261/polskie-radio-czworka.a7062b22.png",
+    "polskie radio 24": "776/polskie-radio-24.1499c208.png",
+    "polskie radio chopin": "781/polskie-radio-rytm.dd537fff.png",
+    "toksyna": "008/toksyna-fm.e44eacf6.png"
+}
+for key in good:
+    known = CHECKED.get(key) or ("toksyna" in key and CHECKED["toksyna"])
+    if known:
+        good[key] = [MYTUNER + known]
+good["eska impreska"] = good["radio eska"][:1]
+good["eska2"] = ["https://dwa.eska.pl/apple-touch-icon.png"]
 (ROOT / "assets/logos.json").write_text(json.dumps({key: links for key, links in good.items() if links}, ensure_ascii=False, separators=(",", ":")))

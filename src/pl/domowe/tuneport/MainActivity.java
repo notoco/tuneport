@@ -562,11 +562,11 @@ public class MainActivity extends Activity {
     }
 
     // The type is guessed by Chromium from the bytes, except for SVG, which has to be named.
-    private WebResourceResponse logo(String address) {
+    // A logo of a station is told on what page it will be: dark or light. Covers come without it, as they are.
+    private WebResourceResponse logo(String address, String on) {
         try {
-            byte[] picture = bytes(address, PICTURE_LIMIT);
-            String start = new String(picture, 0, Math.min(400, picture.length), StandardCharsets.UTF_8);
-            return reply(start.contains("<svg") ? "image/svg+xml" : "image/png", "max-age=2592000", new ByteArrayInputStream(picture));
+            byte[] picture = on == null ? bytes(address, PICTURE_LIMIT) : Logos.forPage(Logos.kept(this, address), on.equals("dark"));
+            return reply(Logos.isSvg(picture) ? "image/svg+xml" : "image/png", "max-age=2592000", new ByteArrayInputStream(picture));
         } catch (IOException | RuntimeException exc) {
             return error(404, "brak");
         }
@@ -604,7 +604,7 @@ public class MainActivity extends Activity {
             }
             switch (path) {
                 case "/fetch": return fetch(uri.getQueryParameter("url"));
-                case "/logo": return logo(uri.getQueryParameter("url"));
+                case "/logo": return logo(uri.getQueryParameter("url"), uri.getQueryParameter("on"));
                 case "/art": return art(uri.getQueryParameter("folder"), uri.getQueryParameter("id"), uri.getQueryParameter("any") != null);
                 default:
             }

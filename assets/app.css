@@ -126,18 +126,26 @@ input[type=checkbox]:checked::after { content: ''; width: .35rem; height: .7rem;
 .cover { position: relative; display: grid; place-items: center; flex: none; width: 100%; aspect-ratio: 1; border-radius: .875rem; overflow: hidden; background: var(--tip); color: var(--soft); }
 .cover b { font-size: 1.7rem; font-weight: 600; }
 /* The song's cover fills the box, over the logo. */
-.cover.logo .song-cover { padding: 0; object-fit: cover; }
+.cover.logo .song-cover { object-fit: cover; }
 .cover.logo { background: var(--accent-soft); color: var(--accent); }
 .tile.on .cover.logo { background: var(--card); }
 .cover svg { width: 40%; height: 40%; stroke-width: 1.3; }
 .cover img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
-.cover.logo img { object-fit: contain; padding: 8%; background: var(--on-photo); } /* logos are drawn for a white page */
+/* On the cover of a song the logo is a mark in the corner. */
+.cover .station.station.station { position: absolute; right: 4%; bottom: 4%; width: 26%; border-radius: 22%; box-shadow: 0 .1rem .5rem var(--shade); }
+.cover .station b { font-size: 1rem; }
+#now .cover .station.station { right: 2px; bottom: 2px; width: 46%; }
+.cover.logo img { object-fit: contain; } /* squares with a ground of their own, from Logos.java */
 
 .list { list-style: none; margin: .5rem 0; padding: 0; }
 .list li { display: flex; align-items: center; margin-bottom: .5rem; border-radius: 1.25rem; background: var(--card); }
 .list li.on { background: var(--accent-soft); color: var(--accent); font-weight: 500; }
 .track { flex: 1; min-width: 0; display: flex; align-items: center; gap: .75rem; min-height: 3.25rem; padding: .5rem 1rem; }
 .track > .soft { flex: none; min-width: 1.4rem; font-size: .875rem; font-variant-numeric: tabular-nums; }
+.stations .cover { width: 3rem; }
+.stations .cover b { font-size: 1rem; }
+.stations .track { padding: .4rem .25rem .4rem .5rem; }
+.stations .icon { flex: none; }
 .record { display: grid; grid-template-columns: 9rem 1fr; gap: 1rem; align-items: center; margin: .25rem 0 1rem; }
 .record h2 { margin: 0 0 .25rem; }
 .record .row { margin-top: .6rem; }

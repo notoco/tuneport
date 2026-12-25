@@ -47,15 +47,15 @@ const KNOWN = [
     [/^rock$/, 'Rock Radio', 'rock'],
     [/^muzyczne$/, 'Muzyczne Radio', 'pop lokalne'],
     [/^tok ?(fm)?$/, 'TOK FM', 'info'],
-    [/^(radio )?357$/, 'Radio 357', 'pop rock'],
+    [/^(radio ?|r)?357$/, 'Radio 357', 'pop rock'],
     [/^nowy ?swiat$/, 'Radio Nowy Świat', 'pop rock'],
-    [/^((polskie|pr|radiowa|program) )*(1|i|jedynka|1 jedynka|jedynka 1)$/, 'Polskie Radio Jedynka', 'info pop'],
-    [/^((polskie|pr|radiowa|program) )*(2|ii|dwojka|2 dwojka|dwojka 2)$/, 'Polskie Radio Dwójka', 'klasyka'],
-    [/^((polskie|pr|radiowa|program) )*(3|iii|trojka|3 trojka|trojka 3)$/, 'Polskie Radio Trójka', 'pop rock'],
-    [/^((polskie|pr|radiowa|program) )*(4|iv|czworka|4 czworka|czworka 4|czworka program 4)$/, 'Polskie Radio Czwórka', 'pop dance'],
-    [/^(polskie|pr) 24$/, 'Polskie Radio 24', 'info'],
+    [/^((polskie|mojepolskieradio|pr|radiowa|program) )*(1|i|jedynka|1 jedynka|jedynka 1)$|^program pierwszy polskiego radia$/, 'Polskie Radio Jedynka', 'info pop'],
+    [/^((polskie|mojepolskieradio|pr|radiowa|program) )*(2|ii|dwojka|2 dwojka|dwojka 2)$|^dwojka polskie program 2$|^second classical$/, 'Polskie Radio Dwójka', 'klasyka'],
+    [/^((polskie|mojepolskieradio|pr|radiowa|program) )*(3|iii|trojka|3 trojka|trojka 3)$/, 'Polskie Radio Trójka', 'pop rock'],
+    [/^((polskie|mojepolskieradio|pr|radiowa|program) )*(4|iv|czworka|4 czworka|czworka 4|czworka program 4)$/, 'Polskie Radio Czwórka', 'pop dance'],
+    [/^(polskie|pr) 24$|^mojepolskieradio polskieradio24$/, 'Polskie Radio 24', 'info'],
     [/^(polskie )?chopin$/, 'Polskie Radio Chopin', 'klasyka'],
-    [/^(polskie )?dzieciom$/, 'Polskie Radio Dzieciom', 'dzieci'],
+    [/^((polskie|mojepolskieradio) )?dzieciom$/, 'Polskie Radio Dzieciom', 'dzieci'],
     [/^((polskie|pr) )?kierowcow$/, 'Polskie Radio Kierowców', 'pop rock'],
     [/^plus( warszawa)?$/, 'Radio Plus', 'pop retro'],
     [/^wnet$/, 'Radio Wnet', 'info'],
@@ -115,7 +115,9 @@ const networkOf = (address) => /rmfstream|\/\/(195\.150\.20|217\.74\.72|31\.192\
 const categoriesOf = (text) => CATEGORIES.filter(([, , , words]) => words.test(text)).map(([id]) => id);
 const isUrl = (text) => /^https?:\/\/[^\s"']+$/.test(text);
 
-const fromBrowser = (entry) => ({name: entry.name, url: (entry.url_resolved || entry.url).trim(), logo: isUrl(entry.favicon) ? entry.favicon : '', tags: entry.tags,
+// Icons of catalogues, hosting and shops, or empty squares, given as if they were the station's own.
+const FOREIGN = /(\/\/radioi\.pl\/|\/\/([\w-]+\.)*facebook\.com\/|asurahosting\.com\/static\/|panelradiowy\.pl\/+(apple-touch-icon|images\/(playfacebook|appleicon))|faviconV2|impreska-volume|kujawy\.info\/.*favicon)/;
+const fromBrowser = (entry) => ({name: entry.name, url: (entry.url_resolved || entry.url).trim(), logo: isUrl(entry.favicon) && !FOREIGN.test(entry.favicon) ? entry.favicon : '', tags: entry.tags,
     bitrate: entry.bitrate, clicks: entry.clickcount, trusted: true, place: entry.country});
 
 function readPlaylist(text) {

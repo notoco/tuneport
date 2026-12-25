@@ -9,6 +9,7 @@ Prywatna apka na Androida (11+): polskie radia z kafelków i muzyka z katalogów
 - `src/.../Songs.java` – piosenki z radia: lista i okładki z Deezera
 - `src/.../Equalizer.java` – korektor, siedem pasm
 - `src/.../Leveler.java` – wyrównywanie głośności (opcja)
+- `src/.../Logos.java`, `LogoPlan.java` – logo stacji: pamięć na telefonie i tło, na którym je widać
 - `src/.../Pictures.java` – okładki i logo dla powiadomienia, ekranu blokady i auta
 - `src/.../MainActivity.java` – WebView, spis muzyki, okładki (Deezer, iTunes), kopia zapasowa
 

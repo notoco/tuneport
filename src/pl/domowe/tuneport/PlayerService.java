@@ -263,7 +263,7 @@ public class PlayerService extends MediaSessionService {
         if (now == null || !now.mediaId.equals(station) || !song.contentEquals(String.valueOf(now.mediaMetadata.title))) {
             return; // meanwhile something else plays
         }
-        MediaMetadata about = now.mediaMetadata.buildUpon().setArtworkUri(Pictures.song(cover)).build();
+        MediaMetadata about = now.mediaMetadata.buildUpon().setArtworkUri(Pictures.song(cover, Uri.parse(now.mediaMetadata.extras.getString(LOGO, "")))).build();
         player.replaceMediaItem(player.getCurrentMediaItemIndex(), now.buildUpon().setMediaMetadata(about).build());
     }
 

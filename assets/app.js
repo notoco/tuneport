@@ -271,6 +271,14 @@ function playingPicture(item) {
     if (item.kind === 'radio' && player.id === item.id && player.art) {
         const image = make('img', {alt: '', class: 'song-cover', src: '/logo?url=' + encodeURIComponent(player.art)});
         image.addEventListener('error', () => image.remove());
+        // The logo it covers comes back small, in the corner.
+        image.addEventListener('load', () => {
+            if (item.logo) {
+                const corner = picture(item);
+                corner.classList.add('station');
+                box.append(corner);
+            }
+        });
         box.append(image);
     }
     return box;
@@ -427,14 +435,15 @@ function picture(item) {
     const radio = item.kind !== 'track';
     const initials = item.name.replace(/^(radio|polskie radio)\s+/i, '').split(/[^\p{L}\p{N}]+/u).filter(Boolean).slice(0, 2).map((word) => [...word][0]).join('').toUpperCase();
     const box = make('span', {class: radio ? 'cover logo' : 'cover'}, radio ? make('b', {}, initials) : icon('disc'));
-    const address = radio ? item.logo && '/logo?url=' + encodeURIComponent(item.logo)
+    const logo = (url) => '/logo?on=' + document.documentElement.dataset.theme + '&url=' + encodeURIComponent(url);
+    const address = radio ? item.logo && logo(item.logo)
         : '/art?folder=' + encodeURIComponent(item.folder) + '&id=' + item.track + '&v=' + (coverStamp.get(item.folder) || 0);
     if (address) {
         const image = make('img', {alt: '', loading: 'lazy', src: address});
         const spares = [...(radio && item.logos) || []];
         image.addEventListener('error', () => {
             if (spares.length) {
-                image.src = '/logo?url=' + encodeURIComponent(spares.shift());
+                image.src = logo(spares.shift());
                 return;
             }
             if (!radio && !image.src.includes('&any=1')) {
@@ -451,7 +460,7 @@ function picture(item) {
 
 // ---- stations ----
 
-const EDITION = 3;
+const EDITION = 4;
 const stationList = {all: [], ready: null};
 
 async function loadStations() {
@@ -549,13 +558,17 @@ function stationSheet(station) {
         place >= 0 && place < state.favorites.length - 1 ? choice('arrow-down', 'Przesuń dalej', move(1)) : '');
 }
 
+// What was searched for is mostly to be kept, so each found station has its heart, whatever the size of the tiles.
+const stationRow = (station, among) => make('li', {class: station.id === currentItem()?.id ? 'on' : '', 'data-id': station.id},
+    make('button', {class: 'track', onclick: () => playStation(station, among)}, picture(station), make('span', {class: 'grow'}, station.name, station.place ? make('span', {class: 'soft small block'}, station.place) : '')), heart(station));
+
 // Tiles come in portions as the list is scrolled.
-function tileGrid(list, withHeart = true) {
-    const grid = make('div', {class: 'tiles'});
+function tileGrid(list, withHeart = true, rows = false) {
+    const grid = rows ? make('ul', {class: 'list stations'}) : make('div', {class: 'tiles'});
     const end = make('div');
     let shown = 0;
     const more = () => {
-        add(grid, list.slice(shown, shown + 90).map((station) => stationTile(station, list, withHeart)));
+        add(grid, list.slice(shown, shown + 90).map((station) => rows ? stationRow(station, list) : stationTile(station, list, withHeart)));
         shown += 90;
     };
     more();
@@ -615,7 +628,7 @@ async function drawSearch(node) {
         button.replaceWith(place);
         try {
             const list = await searchWorld(text);
-            place.replaceChildren(make('h2', {}, 'Cały świat'), ...list.length ? tileGrid(list) : [make('p', {class: 'soft'}, 'Nie ma takiej stacji.')]);
+            place.replaceChildren(make('h2', {}, 'Cały świat'), ...list.length ? tileGrid(list, true, true) : [make('p', {class: 'soft'}, 'Nie ma takiej stacji.')]);
         } catch (error) {
             const again = wideButton('refresh', 'Spróbuj ponownie', () => world(text, place), 'quiet');
             place.replaceChildren(make('div', {class: 'status'}, 'Nie udało się przeszukać bazy stacji.', make('div', {}, again)));
@@ -626,12 +639,12 @@ async function drawSearch(node) {
         found.replaceChildren();
         if (isUrl(searched)) {
             const own = {id: 'url:' + searched, name: new URL(searched).hostname, logo: '', cats: [], urls: [searched]};
-            add(found, make('h2', {}, 'Własny adres'), tileGrid([own]));
+            add(found, make('h2', {}, 'Własny adres'), tileGrid([own], true, true));
         } else if (searched.length > 1) {
             const words = plain(searched).split(/\s+/);
             const list = stationList.all.filter((station) => words.every((word) => plain(station.name).includes(word)));
             const button = wideButton('world', 'Szukaj na całym świecie', () => world(searched, button), 'quiet wide');
-            add(found, list.length ? tileGrid(list) : make('p', {class: 'status'}, 'Nie ma takiej polskiej stacji.'), button);
+            add(found, list.length ? tileGrid(list, true, true) : make('p', {class: 'status'}, 'Nie ma takiej polskiej stacji.'), button);
         }
     };
     input.addEventListener('input', paint);
@@ -863,7 +876,7 @@ const between = ({touches: [one, two]}) => ({
     apart: Math.hypot(one.clientX - two.clientX, one.clientY - two.clientY),
     across: (one.clientX + two.clientX) / 2, down: (one.clientY + two.clientY) / 2,
 });
-const pinched = {ulubione: 'stations', radio: 'stations', szukaj: 'stations', muzyka: 'records', znajdz: 'records'};
+const pinched = {ulubione: 'stations', radio: 'stations', muzyka: 'records', znajdz: 'records'};
 view.addEventListener('touchstart', (event) => {
     if (event.touches.length !== 2 || !pinched[screenName] || !view.querySelector('.tiles')) {
         return;

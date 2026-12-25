@@ -2,12 +2,13 @@ package pl.domowe.tuneport;
 
 import android.content.ContentUris;
 import android.content.Context;
+import android.content.res.Configuration;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
+import android.graphics.BitmapShader;
 import android.graphics.Canvas;
-import android.graphics.Color;
 import android.graphics.Paint;
-import android.graphics.Rect;
+import android.graphics.Shader;
 import android.net.Uri;
 import android.provider.MediaStore;
 import android.util.Size;
@@ -44,8 +45,13 @@ class Pictures implements BitmapLoader {
         return addresses.isEmpty() ? null : all.build();
     }
 
-    static Uri song(String address) {
-        return new Uri.Builder().scheme("tuneport").authority("song").appendQueryParameter("url", address).build();
+    /** The cover of a song on the radio, with the logo of the station in its corner. */
+    static Uri song(String address, Uri logo) {
+        Uri.Builder all = new Uri.Builder().scheme("tuneport").authority("song").appendQueryParameter("url", address);
+        if (logo != null) {
+            logo.getQueryParameters("url").forEach((one) -> all.appendQueryParameter("logo", one));
+        }
+        return all.build();
     }
 
     void close() {
@@ -66,8 +72,8 @@ class Pictures implements BitmapLoader {
     public ListenableFuture<Bitmap> loadBitmap(Uri uri) {
         return Futures.submit(() -> switch (String.valueOf(uri.getAuthority())) {
             case "cover" -> cover(uri);
-            case "song" -> decoded(MainActivity.bytes(uri.getQueryParameter("url"), MainActivity.PICTURE_LIMIT));
-            default -> logo(uri);
+            case "song" -> song(uri);
+            default -> logo(uri.getQueryParameters("url"), SIDE);
         }, worker);
     }
 
@@ -81,22 +87,31 @@ class Pictures implements BitmapLoader {
         return context.getContentResolver().loadThumbnail(track, new Size(SIDE, SIDE), null);
     }
 
-    // The first logo that can be shown, on a white square: many are drawn for a white page or are not square.
-    private Bitmap logo(Uri uri) throws IOException {
+    private Bitmap song(Uri uri) throws IOException {
+        Bitmap cover = decoded(MainActivity.bytes(uri.getQueryParameter("url"), MainActivity.PICTURE_LIMIT));
+        Bitmap logo;
+        try {
+            logo = logo(uri.getQueryParameters("logo"), Math.round(Math.min(cover.getWidth(), cover.getHeight()) * .3f));
+        } catch (IOException exc) {
+            return cover;
+        }
+        Bitmap both = cover.copy(Bitmap.Config.ARGB_8888, true);
+        int side = logo.getWidth();
+        float gap = side * .15f;
+        Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        paint.setShader(new BitmapShader(logo, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP));
+        Canvas canvas = new Canvas(both);
+        canvas.translate(both.getWidth() - side - gap, both.getHeight() - side - gap);
+        canvas.drawRoundRect(0, 0, side, side, side * .22f, side * .22f, paint);
+        return both;
+    }
+
+    private Bitmap logo(List<String> addresses, int side) throws IOException {
+        boolean dark = (context.getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
         IOException last = new IOException("brak logo");
-        for (String address : uri.getQueryParameters("url")) {
+        for (String address : addresses) {
             try {
-                Bitmap logo = decoded(MainActivity.bytes(address, MainActivity.PICTURE_LIMIT));
-                Bitmap page = Bitmap.createBitmap(SIDE, SIDE, Bitmap.Config.ARGB_8888);
-                float scale = SIDE * .84f / Math.max(logo.getWidth(), logo.getHeight());
-                int width = Math.round(logo.getWidth() * scale);
-                int height = Math.round(logo.getHeight() * scale);
-                int left = (SIDE - width) / 2;
-                int top = (SIDE - height) / 2;
-                Canvas canvas = new Canvas(page);
-                canvas.drawColor(Color.WHITE);
-                canvas.drawBitmap(logo, null, new Rect(left, top, left + width, top + height), new Paint(Paint.FILTER_BITMAP_FLAG));
-                return page;
+                return Logos.square(Logos.kept(context, address), dark, side);
             } catch (IOException exc) {
                 last = exc;
             }
@@ -104,7 +119,7 @@ class Pictures implements BitmapLoader {
         throw last;
     }
 
-    private static Bitmap decoded(byte[] data) throws IOException {
+    static Bitmap decoded(byte[] data) throws IOException {
         BitmapFactory.Options options = new BitmapFactory.Options();
         options.inJustDecodeBounds = true;
         BitmapFactory.decodeByteArray(data, 0, data.length, options);
