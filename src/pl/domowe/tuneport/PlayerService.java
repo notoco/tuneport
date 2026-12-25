@@ -24,6 +24,7 @@ import androidx.media3.datasource.DefaultHttpDataSource;
 import androidx.media3.exoplayer.ExoPlayer;
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory;
 import androidx.media3.extractor.metadata.icy.IcyInfo;
+import androidx.media3.session.CacheBitmapLoader;
 import androidx.media3.session.MediaSession;
 import androidx.media3.session.MediaSessionService;
 import com.google.common.util.concurrent.Futures;
@@ -59,6 +60,7 @@ public class PlayerService extends MediaSessionService {
     private final Runnable retry = this::tryAgain;
     private ExoPlayer player;
     private MediaSession session;
+    private Pictures pictures;
     private int tries;
     private long started;
     private int current;
@@ -77,7 +79,8 @@ public class PlayerService extends MediaSessionService {
                 .build();
         player.addListener(new Watcher());
         PendingIntent open = PendingIntent.getActivity(this, 0, new Intent(this, MainActivity.class), PendingIntent.FLAG_IMMUTABLE);
-        session = new MediaSession.Builder(this, new LivePlayer(player)).setSessionActivity(open).setCallback(new Callback()).build();
+        pictures = new Pictures(this);
+        session = new MediaSession.Builder(this, new LivePlayer(player)).setBitmapLoader(new CacheBitmapLoader(pictures)).setSessionActivity(open).setCallback(new Callback()).build();
     }
 
     // Started by "play" of a car or headphones with the app closed: the last station or record plays again.
@@ -113,6 +116,7 @@ public class PlayerService extends MediaSessionService {
         retrying = false;
         session.release();
         player.release();
+        pictures.close();
         super.onDestroy();
     }
 
@@ -372,12 +376,17 @@ public class PlayerService extends MediaSessionService {
         MediaMetadata.Builder about = describe(radio, urls).setTitle(name);
         if (radio) {
             about.setStation(name);
-            String logo = entry.optString("logo");
-            about.setArtworkUri(logo.isEmpty() ? null : Uri.parse(logo));
+            List<String> logos = new ArrayList<>();
+            JSONArray spares = entry.optJSONArray("logos");
+            logos.add(entry.optString("logo"));
+            for (int place = 0; spares != null && place < spares.length(); place++) {
+                logos.add(spares.getString(place));
+            }
+            logos.removeIf(String::isEmpty);
+            about.setArtworkUri(Pictures.logo(logos));
         } else {
             about.setArtist(entry.optString("artist")).setAlbumTitle(entry.optString("album"));
-            File cover = coverFile(context, entry.optString("folder"));
-            about.setArtworkUri(cover.exists() ? Uri.fromFile(cover) : null); // otherwise the one inside the file
+            about.setArtworkUri(Pictures.cover(context, entry.optString("folder"), entry.optLong("track")));
         }
         return new MediaItem.Builder().setMediaId(entry.getString("id")).setUri(urls.get(0)).setMediaMetadata(about.build()).build();
     }

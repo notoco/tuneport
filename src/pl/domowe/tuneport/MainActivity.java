@@ -74,7 +74,7 @@ public class MainActivity extends Activity {
     private static final int PICK_BACKUP = 1;
     private static final int ASK_MUSIC = 2;
     private static final int TEXT_LIMIT = 12_000_000;
-    private static final int PICTURE_LIMIT = 4_000_000;
+    static final int PICTURE_LIMIT = 4_000_000;
 
     private WebView web;
     private FrameLayout root;
@@ -356,6 +356,9 @@ public class MainActivity extends Activity {
                 } catch (IOException | RuntimeException exc) {
                     Log.w(TAG, "cover", exc);
                 }
+                if (done) {
+                    onPlayer(() -> newCover(folder));
+                }
                 String call = "window.coverSaved?.(" + JSONObject.quote(folder) + "," + done + ")";
                 runOnUiThread(() -> web.evaluateJavascript(call, null));
             }).start();
@@ -385,6 +388,18 @@ public class MainActivity extends Activity {
                     .putExtra(DocumentsContract.EXTRA_INITIAL_URI, DocumentsContract.buildDocumentUri(
                             "com.android.externalstorage.documents", "primary:" + Environment.DIRECTORY_DOWNLOADS));
             runOnUiThread(() -> startActivityForResult(open, PICK_BACKUP));
+        }
+    }
+
+    // The record may be playing just now: its notification gets the new cover, and the sound goes on.
+    private void newCover(String folder) {
+        for (int place = 0; place < player.getMediaItemCount(); place++) {
+            MediaItem item = player.getMediaItemAt(place);
+            Uri art = item.mediaMetadata.artworkUri;
+            if (art != null && "cover".equals(art.getAuthority()) && folder.equals(art.getQueryParameter("folder"))) {
+                Uri changed = Pictures.cover(this, folder, Long.parseLong(art.getQueryParameter("id")));
+                player.replaceMediaItem(place, item.buildUpon().setMediaMetadata(item.mediaMetadata.buildUpon().setArtworkUri(changed).build()).build());
+            }
         }
     }
 
@@ -428,7 +443,7 @@ public class MainActivity extends Activity {
         return new WebResourceResponse("text/plain", "utf-8", status, "Error", Map.of("Cache-Control", "no-store"), new ByteArrayInputStream(text.getBytes(StandardCharsets.UTF_8)));
     }
 
-    private static byte[] bytes(String address, int limit) throws IOException {
+    static byte[] bytes(String address, int limit) throws IOException {
         URL url = new URL(address);
         // Java does not follow a change from http to https by itself.
         for (int step = 0; step < 5; step++) {
@@ -489,7 +504,8 @@ public class MainActivity extends Activity {
     }
 
     // A cover chosen or downloaded, else the one in the files or their folder.
-    private WebResourceResponse art(String folder, String id) {
+    // A tiny one, or a banner instead of a cover, is given only when asked for: the page looks for a better one in the net first.
+    private WebResourceResponse art(String folder, String id, boolean any) {
         try {
             File file = PlayerService.coverFile(MainActivity.this, folder);
             if (file.exists()) {
@@ -497,6 +513,10 @@ public class MainActivity extends Activity {
             }
             Uri track = ContentUris.withAppendedId(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, Long.parseLong(id));
             Bitmap picture = getContentResolver().loadThumbnail(track, new Size(700, 700), null);
+            int shorter = Math.min(picture.getWidth(), picture.getHeight());
+            if (!any && (shorter < 200 || Math.max(picture.getWidth(), picture.getHeight()) > shorter * 1.4)) {
+                return error(404, "kiepska");
+            }
             ByteArrayOutputStream out = new ByteArrayOutputStream();
             picture.compress(Bitmap.CompressFormat.JPEG, 88, out);
             return reply("image/jpeg", "no-store", new ByteArrayInputStream(out.toByteArray()));
@@ -516,7 +536,7 @@ public class MainActivity extends Activity {
             switch (path) {
                 case "/fetch": return fetch(uri.getQueryParameter("url"));
                 case "/logo": return logo(uri.getQueryParameter("url"));
-                case "/art": return art(uri.getQueryParameter("folder"), uri.getQueryParameter("id"));
+                case "/art": return art(uri.getQueryParameter("folder"), uri.getQueryParameter("id"), uri.getQueryParameter("any") != null);
                 default:
             }
             String type = path.endsWith(".html") ? "text/html" : path.endsWith(".js") ? "text/javascript" : path.endsWith(".json") ? "application/json" : "text/css";

@@ -62,7 +62,7 @@ const DEFAULTS = {
     last: null, // {items, index}: what played last, also after the app was closed
     listed: 0, // when the list of stations was downloaded
     covers: {}, // folder -> {at, found, query}: covers looked for in the net
-    options: {theme: 'auto', accent: 'green', size: 1, stations: 1, records: 1, folder: '', covers: true},
+    options: {theme: 'auto', accent: 'green', size: 1, stations: 1, records: 1, folder: '', hidden: [], covers: true},
 };
 
 function readState(text) {
@@ -311,10 +311,12 @@ function picture(item) {
                 image.src = '/logo?url=' + encodeURIComponent(spares.shift());
                 return;
             }
-            image.remove();
-            if (!radio) {
+            if (!radio && !image.src.includes('&any=1')) {
                 wantCover(item.folder);
+                image.src = address + '&any=1';
+                return;
             }
+            image.remove();
         });
         box.append(image);
     }
@@ -504,6 +506,46 @@ async function drawSearch(node) {
 
 // ---- music: each folder with sound files is one record ----
 
+// Hidden folders are kept in options.hidden; one ending with * is hidden with all that is in it, also what comes later.
+const isHidden = (folder) => state.options.hidden.some((one) => one.endsWith('*') ? folder.startsWith(one.slice(0, -1)) : one === folder);
+
+function hideFolder(entry) {
+    const before = state.options.hidden;
+    const set = (hidden) => {
+        state.options.hidden = hidden;
+        records = null;
+        save();
+        route();
+    };
+    set([...before.filter((one) => one !== entry), entry]);
+    toast('Ukryto. Przywrócisz w ustawieniach', 'Cofnij', () => set(before));
+}
+
+function recordSheet(record) {
+    const inside = record.folder && [...records.keys()].some((folder) => folder !== record.folder && folder.startsWith(record.folder));
+    const hide = (entry) => () => closeSheet(() => {
+        if (screenName === 'plyta') {
+            // Back to the list, which is drawn without the folder.
+            window.addEventListener('hashchange', () => hideFolder(entry), {once: true});
+            goBack();
+        } else {
+            hideFolder(entry);
+        }
+    });
+    openSheet(record.name, make('p', {class: 'soft small'}, record.folder.slice(0, -1) || 'Pamięć telefonu'),
+        choice('eye-off', 'Ukryj ten katalog', hide(record.folder)),
+        inside ? choice('eye-off', 'Ukryj razem z podkatalogami', hide(record.folder + '*')) : '');
+}
+
+function hiddenSheet() {
+    openSheet('Ukryte katalogi', make('p', {class: 'soft small'}, 'Stuknij katalog, żeby znów był na liście.'), state.options.hidden.map((entry) => make('button', {class: 'choice', onclick: () => {
+        state.options.hidden = state.options.hidden.filter((one) => one !== entry);
+        records = null;
+        save();
+        closeSheet(() => { route(); toast('Katalog wrócił na listę'); });
+    }}, make('span', {class: 'grow'}, entry.replace(/\/?\*?$/, '') || 'Pamięć telefonu', entry.endsWith('*') ? make('span', {class: 'soft small block'}, 'z podkatalogami') : ''), icon('eye'))));
+}
+
 let records = null; // Map: folder -> {folder, name, artist, album, items}
 
 const mostCommon = (values) => {
@@ -517,7 +559,7 @@ const natural = new Intl.Collator('pl', {numeric: true, sensitivity: 'base'});
 function readMusic() {
     records = new Map();
     for (const track of JSON.parse(android?.tracks() || '[]')) {
-        if (state.options.folder && !track.folder.startsWith(state.options.folder)) {
+        if ((state.options.folder && !track.folder.startsWith(state.options.folder)) || isHidden(track.folder)) {
             continue;
         }
         if (!records.has(track.folder)) {
@@ -559,9 +601,9 @@ function drawMusic(node) {
         readMusic();
     }
     add(node, records.size ? make('div', {class: 'tiles records'}, [...records.values()].map((record) =>
-        make('div', {class: 'tile'}, make('button', {onclick: () => go('#/plyta/' + encodeURIComponent(record.folder))},
+        make('div', {class: 'tile', oncontextmenu: (event) => { event.preventDefault(); if (!pinch) { recordSheet(record); } }}, make('button', {onclick: () => go('#/plyta/' + encodeURIComponent(record.folder))},
             picture(record.items[0]), make('span', {class: 'name'}, record.name), record.artist ? make('span', {class: 'cut soft small'}, record.artist) : ''))))
-        : status('music', state.options.folder ? 'W wybranym katalogu nie ma muzyki. Zmienisz go w ustawieniach.' : 'Nie ma muzyki w telefonie. Wgraj ją np. do katalogu Music, każdą płytę w osobnym katalogu.'));
+        : status('music', state.options.hidden.length ? 'Nie ma nic do pokazania. Ukryte katalogi przywrócisz w ustawieniach.' : state.options.folder ? 'W wybranym katalogu nie ma muzyki. Zmienisz go w ustawieniach.' : 'Nie ma muzyki w telefonie. Wgraj ją np. do katalogu Music, każdą płytę w osobnym katalogu.'));
 }
 
 function drawRecord(node, folder) {
@@ -574,7 +616,7 @@ function drawRecord(node, folder) {
         return;
     }
     const length = record.items.reduce((sum, item) => sum + item.duration, 0);
-    add(node, underLine('Płyta', iconButton('photo-search', 'Zmień okładkę', () => coverSheet(record))),
+    add(node, underLine('Płyta', iconButton('eye-off', 'Ukryj katalog', () => recordSheet(record)), iconButton('photo-search', 'Zmień okładkę', () => coverSheet(record))),
         make('div', {class: 'record'}, picture(record.items[0]), make('div', {}, make('h2', {}, record.name), make('div', {class: 'soft small'}, [record.artist, 'utwory: ' + record.items.length, Math.max(1, Math.round(length / 60000)) + ' min'].filter(Boolean).join(' · ')),
             make('div', {class: 'row'}, wideButton('player-play', 'Graj', () => start(record.items, 0))))),
         make('ul', {class: 'list'}, record.items.map((item, index) => make('li', {'data-id': item.id}, make('button', {class: 'track', onclick: () => start(record.items, index)},
@@ -802,6 +844,7 @@ function drawSettings(node) {
                 }
                 choose('Katalog z muzyką', [['', 'Cały telefon'], ...musicFolders()], options.folder, (value) => { records = null; set('folder', value); });
             }}, make('span', {class: 'grow'}, 'Katalog z muzyką', make('span', {class: 'soft small block'}, options.folder.slice(0, -1) || 'Cały telefon')), icon('chevron-right'))),
+            options.hidden.length ? make('li', {}, make('button', {class: 'choice', onclick: hiddenSheet}, make('span', {class: 'grow'}, 'Ukryte katalogi', make('span', {class: 'soft small block'}, String(options.hidden.length))), icon('chevron-right'))) : '',
             make('li', {}, make('label', {}, make('input', {type: 'checkbox', checked: options.covers, onchange: (event) => set('covers', event.target.checked)}),
                 make('span', {}, 'Szukaj brakujących okładek w sieci', make('span', {class: 'soft small block'}, 'Wysyła wykonawcę i tytuł płyty do Deezera i iTunes'))))),
         make('h2', {}, 'Kopia zapasowa'), make('p', {class: 'soft small'}, 'Ulubione stacje i ustawienia w jednym pliku w Pobranych.'),
@@ -826,6 +869,7 @@ window.restoreBackup = (text) => {
     openSheet('Wczytać kopię?', make('p', {}, 'Ulubionych stacji w kopii: ' + stations.length + '. Zastąpią obecne ulubione i ustawienia.'), wideButton('check', 'Wczytaj kopię', () => closeSheet(() => {
         state.favorites = stations;
         state.options = {...DEFAULTS.options, ...backup.options};
+        state.options.hidden = Array.isArray(state.options.hidden) ? state.options.hidden.filter((one) => typeof one === 'string') : [];
         records = null;
         save();
         applyOptions();

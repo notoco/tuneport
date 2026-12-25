@@ -6,6 +6,7 @@ Prywatna apka na Androida (11+): polskie radia z kafelków i muzyka z katalogów
 - `assets/stations.json` – lista na start; robi ją `test/make-list.sh`. Apka pobiera nową sama raz w tygodniu
 - `assets/app.js`, `app.css` – ekrany; `icons.js` – [Tabler Icons](https://tabler.io/icons) 3.36, MIT
 - `src/.../PlayerService.java` – odtwarzanie w tle (Media3), zapasowe adresy stacji, tytuły piosenek
+- `src/.../Pictures.java` – okładki i logo dla powiadomienia, ekranu blokady i auta
 - `src/.../MainActivity.java` – WebView, spis muzyki, okładki (Deezer, iTunes), kopia zapasowa
 
 `./build.sh` buduje `build/tuneport.apk`, `./build.sh install` od razu instaluje przez adb.
