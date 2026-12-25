@@ -39,6 +39,7 @@ function icon(name) {
 
 const iconButton = (name, label, onclick, extra = '') => make('button', {class: 'icon ' + extra, 'aria-label': label, title: label, onclick}, icon(name));
 const wideButton = (picture, label, onclick, kind = '') => make('button', {class: 'button ' + kind, onclick}, icon(picture), label);
+const pictureButton = (picture, label, onclick, kind = '') => make('button', {class: 'button ' + kind, title: label, 'aria-label': label, onclick}, icon(picture));
 const chip = (label, on, onclick, picture) => make('button', {class: on ? 'chip on' : 'chip', 'aria-pressed': String(Boolean(on)), onclick}, picture ? icon(picture) : '', label);
 const choice = (picture, label, onclick) => make('button', {class: 'choice', onclick}, icon(picture), make('span', {class: 'grow'}, label));
 const spinner = () => make('div', {class: 'spinner', role: 'status', 'aria-label': 'Wczytuję'});
@@ -63,7 +64,7 @@ const DEFAULTS = {
     edition: 0, // of the list of stations shipped with the app
     listed: 0, // when the list of stations was downloaded
     covers: {}, // folder -> {at, found, query}: covers looked for in the net
-    options: {theme: 'auto', accent: 'green', size: 1, stations: 1, records: 1, folder: '', hidden: [], covers: true, light: false, level: false, songCovers: true, shuffle: false, repeat: 0},
+    options: {theme: 'auto', accent: 'green', size: 1, stations: 1, records: 1, folder: '', hidden: [], covers: true, light: false, level: false, songCovers: true, shuffle: false, repeat: 0, sound: [0, 0, 0, 0, 0, 0, 0]},
 };
 
 function readState(text) {
@@ -187,12 +188,12 @@ function neighbour(step) {
 // Android knows better: the order may be mixed.
 const hasNeighbour = (step) => (player.id && (step > 0 ? player.next : player.previous)) ?? neighbour(step) >= 0;
 
-function skip(step) {
+function skip(step, swiped) {
     if (!hasNeighbour(step)) {
         return;
     }
     if (android && player.id && !player.error) {
-        (step > 0 ? android.next() : android.previous());
+        (step > 0 ? android.next() : swiped ? android.before() : android.previous());
     } else {
         const next = neighbour(step);
         if (next >= 0) {
@@ -248,6 +249,10 @@ function showPlayer() {
             make('button', {class: 'what', 'aria-label': 'Pokaż odtwarzacz: ' + item.name, onclick: () => go('#/gra')}, playingPicture(item),
                 make('span', {class: 'grow words'}, make('span', {class: 'cut'}, item.name), make('span', {class: 'cut soft small'}, underTitle(item) || (item.kind === 'radio' ? 'Radio' : item.album)))),
             skipButton(-1), playButton(), skipButton(1));
+        if (now.dataset.of !== item.id) {
+            slideIn(now.querySelector('.what'));
+        }
+        now.dataset.of = item.id;
     }
     if (item && full) {
         drawPlayer();
@@ -339,6 +344,7 @@ function drawPlayer() {
         const art = playingPicture(item);
         art.dataset.of = item.id + player.art;
         node.replaceChildren(art, side);
+        slideIn(art);
         const like = document.getElementById('like');
         like.replaceChildren(radio ? heart(item) : '');
     }
@@ -352,12 +358,59 @@ setInterval(() => {
     }
 }, 500);
 
+// ---- equalizer ----
+
+const LOUDEST = 10; // dB
+const BANDS = ['60', '150', '400', '1k', '2,4k', '6k', '15k']; // Hz, as in Equalizer.java
+const FLAT = [0, 0, 0, 0, 0, 0, 0];
+const SOUNDS = [['Bez zmian', FLAT], ['Więcej basu', [6, 5, 2, 0, 0, 0, 0]], ['Więcej góry', [0, 0, 0, 0, 2, 4, 6]], ['Bas i góra', [6, 4, 0, -2, 0, 3, 5]],
+    ['Rock', [5, 3, -1, -2, 1, 3, 4]], ['Mowa', [-8, -4, 0, 3, 4, 2, 0]], ['Łagodnie', [0, 0, 0, 0, -1, -4, -6]]];
+
+// A copy made by hand could hold anything.
+function soundNow() {
+    const {sound} = state.options;
+    return Array.isArray(sound) && sound.length === BANDS.length && sound.every((value) => Number.isInteger(value) && Math.abs(value) <= LOUDEST) ? sound : FLAT;
+}
+
+const soundName = () => SOUNDS.find(([, sound]) => sound.join() === soundNow().join())?.[0] ?? 'Własny';
+
+function soundSheet(changed) {
+    const signed = (value) => (value > 0 ? '+' : value < 0 ? '−' : '') + Math.abs(value);
+    const chips = make('div', {class: 'chips sounds'});
+    const bands = make('div', {class: 'bands'});
+    const change = (next) => {
+        state.options.sound = next;
+        save();
+        tellOptions();
+        paint();
+        changed?.();
+    };
+    const columns = BANDS.map((hertz, band) => {
+        const told = make('output', {});
+        const range = make('input', {type: 'range', min: -LOUDEST, max: LOUDEST, step: 1, 'aria-label': hertz.replace('k', ' tys.') + ' Hz',
+            oninput: () => change(soundNow().map((value, place) => place === band ? Number(range.value) : value))});
+        bands.append(make('label', {}, told, range, make('span', {class: 'soft'}, hertz)));
+        return {told, range};
+    });
+    // The sliders stay the same nodes: one of them may be under the finger.
+    const paint = () => {
+        const sound = soundNow();
+        chips.replaceChildren(...SOUNDS.map(([name, its]) => chip(name, its.join() === sound.join(), () => change(its))));
+        columns.forEach(({told, range}, band) => {
+            told.textContent = signed(sound[band]);
+            range.value = sound[band];
+        });
+    };
+    paint();
+    openSheet('Korektor dźwięku', chips, bands, make('p', {class: 'soft small'}, 'Z lewej bas, z prawej góra. Wartości w dB.'));
+}
+
 function drawNow(node) {
     if (!currentItem()) {
         go('#/radio');
         return;
     }
-    add(node, make('header', {class: 'head'}, iconButton('chevron-down', 'Wstecz', goBack), make('span', {class: 'grow'}), make('span', {id: 'like'})), make('div', {class: 'player'}));
+    add(node, make('header', {class: 'head'}, iconButton('chevron-down', 'Wstecz', goBack), make('span', {class: 'grow'}), make('span', {id: 'like'}), iconButton('adjustments-horizontal', 'Korektor dźwięku', () => soundSheet())), make('div', {class: 'player'}));
 }
 
 // ---- pictures ----
@@ -773,7 +826,7 @@ function drawRecord(node, folder) {
     const length = record.items.reduce((sum, item) => sum + item.duration, 0);
     add(node, underLine('Płyta', iconButton('eye-off', 'Ukryj katalog', () => recordSheet(record)), iconButton('photo-search', 'Zmień okładkę', () => coverSheet(record))),
         make('div', {class: 'record'}, picture(record.items[0]), make('div', {}, make('h2', {}, record.name), make('div', {class: 'soft small'}, [record.artist, 'utwory: ' + record.items.length, Math.max(1, Math.round(length / 60000)) + ' min'].filter(Boolean).join(' · ')),
-            make('div', {class: 'row wrap'}, wideButton('player-play', 'Graj', () => startAll(record.items, false)), wideButton('arrows-shuffle', 'Losowo', () => startAll(record.items, true), 'quiet')))),
+            make('div', {class: 'row'}, pictureButton('player-play', 'Graj', () => startAll(record.items, false)), pictureButton('arrows-shuffle', 'Losowo', () => startAll(record.items, true), 'quiet')))),
         again ? make('button', {class: 'choice', onclick: () => start(record.items, stopped, place.position)}, icon('history'),
             make('span', {class: 'grow'}, 'Wznów', make('span', {class: 'soft small block'}, record.items[stopped].name + ', ' + clock(place.position)))) : '',
         make('ul', {class: 'list'}, record.items.map((item, index) => make('li', {'data-id': item.id}, make('button', {class: 'track', onclick: () => start(record.items, index)},
@@ -830,6 +883,124 @@ for (const name of ['touchend', 'touchcancel']) {
         }
     });
 }
+
+// ---- swiping what is playing: one finger the next or previous one, two fingers a record ----
+
+const FAR = 60; // px that count as a swipe, or FLICK when done in a moment
+const FLICK = 28;
+let swipe = null;
+let arriving = 0; // the side from which the next cover comes: 1 right, -1 left
+
+function skipRecord(step) {
+    const item = currentItem();
+    if (item.kind === 'radio') {
+        skip(step, true);
+        return;
+    }
+    if (!records) {
+        readMusic();
+    }
+    const all = [...records.values()];
+    const now = all.findIndex((record) => record.folder === item.folder);
+    if (!all.length || (all.length === 1 && now === 0)) {
+        return;
+    }
+    const next = all[now < 0 ? (step > 0 ? 0 : all.length - 1) : (now + step + all.length) % all.length];
+    start(next.items, state.options.shuffle ? Math.floor(Math.random() * next.items.length) : 0);
+    toast(next.name);
+}
+
+const middle = ({touches}) => ({x: [...touches].reduce((sum, one) => sum + one.clientX, 0) / touches.length, y: [...touches].reduce((sum, one) => sum + one.clientY, 0) / touches.length});
+const swiped = () => screenName === 'gra' ? view.querySelector('.player .cover') : now.querySelector('.what');
+const calm = matchMedia('(prefers-reduced-motion: reduce)');
+
+function slideIn(node) {
+    if (arriving && node && !calm.matches) {
+        node.animate([{transform: `translateX(${arriving * 90}px)`, opacity: 0}, {transform: 'none', opacity: 1}], {duration: 180, easing: 'ease-out'});
+    }
+    arriving = 0;
+}
+
+function swipeStart(event) {
+    if (event.target.closest('input') || !currentItem() || (screenName === 'gra' && !event.target.closest('.player .cover'))) {
+        return;
+    }
+    if (event.touches.length > 2) {
+        swipe = null;
+        return;
+    }
+    if (event.touches.length === 2 && !swipe) {
+        return;
+    }
+    swipe = {fingers: event.touches.length, from: middle(event), at: Date.now(), across: 0, sure: false};
+    // On the touched node itself: the bar is drawn again while it plays, and a node taken out tells nothing to its parents.
+    event.target.addEventListener('touchmove', swipeMove, {passive: false});
+    event.target.addEventListener('touchend', swipeEnd);
+    event.target.addEventListener('touchcancel', swipeEnd);
+}
+
+function swipeMove(event) {
+    if (!swipe || event.touches.length !== swipe.fingers) {
+        return;
+    }
+    const {x, y} = middle(event);
+    const across = x - swipe.from.x;
+    if (!swipe.sure) {
+        if (Math.max(Math.abs(across), Math.abs(y - swipe.from.y)) < 10) {
+            return;
+        }
+        if (Math.abs(across) < Math.abs(y - swipe.from.y)) {
+            swipe = null; // the page is being scrolled
+            return;
+        }
+        swipe.sure = true;
+    }
+    if (event.cancelable) {
+        event.preventDefault();
+    }
+    swipe.across = across;
+    const possible = swipe.fingers === 2 || hasNeighbour(across < 0 ? 1 : -1);
+    const node = swiped();
+    if (node) {
+        node.style.transform = `translateX(${across * (possible ? .8 : .2)}px)`;
+    }
+}
+
+function swipeEnd(event) {
+    for (const name of ['touchend', 'touchcancel']) {
+        event.target.removeEventListener(name, swipeEnd);
+    }
+    event.target.removeEventListener('touchmove', swipeMove);
+    if (!swipe) {
+        return;
+    }
+    const {fingers, across, at, sure} = swipe;
+    swipe = null;
+    const node = swiped();
+    if (node) {
+        const {transform} = node.style;
+        node.style.transform = '';
+        if (transform && !calm.matches) {
+            node.animate([{transform}, {transform: 'none'}], {duration: 180, easing: 'ease-out'});
+        }
+    }
+    const enough = Math.abs(across) > FAR || (Math.abs(across) > FLICK && Date.now() - at < 250);
+    if (!sure || !enough || event.type === 'touchcancel') {
+        return;
+    }
+    const step = across < 0 ? 1 : -1;
+    if (fingers === 2 || hasNeighbour(step)) {
+        arriving = step;
+        if (fingers === 2) {
+            skipRecord(step);
+        } else {
+            skip(step, true);
+        }
+    }
+}
+
+view.addEventListener('touchstart', (event) => { if (screenName === 'gra') { swipeStart(event); } });
+now.addEventListener('touchstart', swipeStart);
 
 // ---- covers from the net ----
 
@@ -937,7 +1108,7 @@ const knownAccent = (name) => Object.hasOwn(ACCENTS, name) ? name : 'green';
 
 function tellOptions() {
     const {light, level, songCovers, shuffle, repeat} = state.options;
-    android?.options(Boolean(light), Boolean(level), Boolean(songCovers), Boolean(shuffle), [0, 1, 2].includes(repeat) ? repeat : 0);
+    android?.options(Boolean(light), Boolean(level), Boolean(songCovers), Boolean(shuffle), [0, 1, 2].includes(repeat) ? repeat : 0, soundNow().join());
 }
 
 function applyOptions() {
@@ -979,6 +1150,7 @@ function drawSettings(node) {
         make('span', {class: 'grow'}, label, make('span', {class: 'soft small block'}, percent(options[name]) + ', także dwoma palcami')), icon('chevron-right'));
     const tick = (name, label, about) => make('li', {}, make('label', {}, make('input', {type: 'checkbox', checked: Boolean(options[name]), onchange: (event) => set(name, event.target.checked)}),
         make('span', {}, label, make('span', {class: 'soft small block'}, about))));
+    const soundLabel = make('span', {class: 'soft small block'}, soundName());
     let busy = false;
     add(node, underLine('Ustawienia'),
         make('h2', {}, 'Wygląd'), make('div', {class: 'chips'}, theme('auto', 'Jak w telefonie', 'device-mobile'), theme('light', 'Jasny', 'sun'), theme('dark', 'Ciemny', 'moon')),
@@ -1002,7 +1174,7 @@ function drawSettings(node) {
         }}, make('span', {class: 'grow'}, 'Odśwież listę stacji', listed), icon('refresh')),
         make('ul', {class: 'ticks'}, tick('songCovers', 'Okładka granej piosenki', 'Wysyła wykonawcę i tytuł do Deezera'),
             tick('light', 'Oszczędzaj dane poza Wi-Fi', 'Lżejszy strumień, jeśli stacja go ma. Działa od następnego połączenia')),
-        make('h2', {}, 'Dźwięk'), make('ul', {class: 'ticks'}, tick('level', 'Wyrównuj głośność', 'Stacje i płyty grają podobnie głośno')),
+        make('h2', {}, 'Dźwięk'), make('ul', {class: 'ticks'}, make('li', {}, make('button', {class: 'choice', onclick: () => soundSheet(() => { soundLabel.textContent = soundName(); })}, make('span', {class: 'grow'}, 'Korektor dźwięku', soundLabel), icon('chevron-right'))), tick('level', 'Wyrównuj głośność', 'Stacje i płyty grają podobnie głośno')),
         make('h2', {}, 'Muzyka'), make('ul', {class: 'ticks'},
             make('li', {}, tiles('Wielkość okładek płyt', 'records')),
             make('li', {}, make('button', {class: 'choice', onclick: () => {

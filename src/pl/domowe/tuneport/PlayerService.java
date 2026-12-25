@@ -67,6 +67,7 @@ public class PlayerService extends MediaSessionService {
     // Settings of the page the player needs also without it, in the preferences "options".
     static final String SAVE_DATA = "light";
     static final String LEVEL = "level";
+    static final String SOUND = "sound"; // dB of each band of the equalizer: "4,0,2,…"
     static final String SONG_COVERS = "songCovers";
     static final String SHUFFLE = "shuffle";
     static final String REPEAT = "repeat"; // a Player.RepeatMode, for music
@@ -85,6 +86,7 @@ public class PlayerService extends MediaSessionService {
     private Pictures pictures;
     private volatile int tries;
     private final Leveler leveler = new Leveler();
+    private final Equalizer equalizer = new Equalizer();
     private final Map<String, String> light = new ConcurrentHashMap<>(); // the usual address -> the light one
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
     private final Runnable placeKeeper = this::keepPlace;
@@ -103,7 +105,7 @@ public class PlayerService extends MediaSessionService {
         DefaultRenderersFactory renderers = new DefaultRenderersFactory(this) {
             @Override
             protected AudioSink buildAudioSink(Context context, boolean floats, boolean params) {
-                return new DefaultAudioSink.Builder(context).setEnableFloatOutput(floats).setEnableAudioTrackPlaybackParams(params).setAudioProcessors(new AudioProcessor[] {leveler}).build();
+                return new DefaultAudioSink.Builder(context).setEnableFloatOutput(floats).setEnableAudioTrackPlaybackParams(params).setAudioProcessors(new AudioProcessor[] {equalizer, leveler}).build();
             }
         };
         player = new ExoPlayer.Builder(this, renderers)
@@ -115,6 +117,7 @@ public class PlayerService extends MediaSessionService {
         player.addListener(new Watcher());
         options.registerOnSharedPreferenceChangeListener(optionsChanged);
         useOptions(LEVEL);
+        useOptions(SOUND);
         PendingIntent open = PendingIntent.getActivity(this, 0, new Intent(this, MainActivity.class), PendingIntent.FLAG_IMMUTABLE);
         pictures = new Pictures(this);
         session = new MediaSession.Builder(this, new LivePlayer(player)).setBitmapLoader(new CacheBitmapLoader(pictures)).setSessionActivity(open).setCallback(new Callback()).build();
@@ -158,6 +161,13 @@ public class PlayerService extends MediaSessionService {
     private void useOptions(String key) {
         if (LEVEL.equals(key)) {
             leveler.turn(options.getBoolean(LEVEL, false));
+        } else if (SOUND.equals(key)) {
+            float[] bands = new float[Equalizer.BANDS];
+            String[] told = options.getString(SOUND, "").split(",");
+            for (int band = 0; band < bands.length && told.length == bands.length; band++) {
+                bands[band] = Math.max(-12, Math.min(12, Integer.parseInt(told[band])));
+            }
+            equalizer.set(bands);
         } else if (SHUFFLE.equals(key)) {
             mix();
             useModes();

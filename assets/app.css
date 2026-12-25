@@ -141,6 +141,12 @@ input[type=checkbox]:checked::after { content: ''; width: .35rem; height: .7rem;
 .record { display: grid; grid-template-columns: 9rem 1fr; gap: 1rem; align-items: center; margin: .25rem 0 1rem; }
 .record h2 { margin: 0 0 .25rem; }
 .record .row { margin-top: .6rem; }
+.record .button { flex: 1; max-width: 8rem; }
+
+/* the equalizer */
+.bands { display: flex; margin: .75rem 0 .25rem; }
+.bands label { flex: 1; min-width: 0; display: grid; justify-items: center; gap: .25rem; font-size: .875rem; font-variant-numeric: tabular-nums; }
+.bands input { writing-mode: vertical-lr; direction: rtl; width: 100%; height: min(13rem, 38vh); margin: 0; accent-color: var(--accent); touch-action: none; }
 
 #tabs { position: fixed; left: 1rem; right: 1rem; bottom: .75rem; max-width: 26rem; margin: 0 auto; display: flex; gap: .25rem; padding: .4rem; border: 1px solid var(--line); border-radius: 1.75rem; background: var(--bar); backdrop-filter: blur(14px); box-shadow: 0 .4rem 1.5rem var(--shadow); z-index: 2; }
 #tabs button { flex: 1; min-height: 3.1rem; display: grid; place-items: center; border-radius: 1.35rem; color: var(--soft); }
@@ -156,6 +162,8 @@ input[type=checkbox]:checked::after { content: ''; width: .35rem; height: .7rem;
 .play svg { width: 1.6rem; height: 1.6rem; fill: currentColor; }
 .waiting svg { animation: beat 1s ease-in-out infinite alternate; }
 @keyframes beat { to { opacity: .35; } }
+
+#now, .player .cover { touch-action: pan-y; } /* swiped to the sides */
 
 /* and the whole screen of it */
 .player { display: grid; justify-items: center; align-content: center; gap: 1rem; min-height: 100vh; padding: 3.5rem 0 1.5rem; text-align: center; }
@@ -191,9 +199,11 @@ input[type=checkbox]:checked::after { content: ''; width: .35rem; height: .7rem;
 .choice svg { flex: none; width: 1.4rem; height: 1.4rem; color: var(--accent); }
 .choice svg:last-child:not(:first-child) { color: var(--soft); }
 .choice.on { background: var(--accent-soft); color: var(--accent); font-weight: 500; }
-#toast { position: fixed; left: 1rem; right: 1rem; bottom: 10rem; max-width: 30rem; margin: 0 auto; display: flex; align-items: center; gap: 1rem; min-height: 3.25rem; padding: .3rem 1.1rem; border-radius: 1.6rem; background: var(--ink); color: var(--ground); box-shadow: 0 .3rem 1rem var(--shadow); z-index: 5; }
-#toast span { flex: 1; }
-#toast button { min-height: 48px; font-weight: 500; }
+/* It looks like the bar of what is playing, not in turned colours: white on a black page was too loud here. */
+#toast { position: fixed; left: 1rem; right: 1rem; bottom: 10rem; width: fit-content; max-width: min(30rem, 100% - 2rem); margin: 0 auto; display: flex; align-items: center; gap: 1rem; min-height: 3rem; padding: .3rem 1.25rem; border: 1px solid var(--line); border-radius: 1.6rem; background: var(--bar); backdrop-filter: blur(14px); color: var(--ink); box-shadow: 0 .4rem 1.5rem var(--shadow); z-index: 5; }
+#toast button { min-height: 48px; font-weight: 500; color: var(--accent); }
+/* On the full player at the top, between the corner buttons: below are the title and the controls. */
+.full #toast { top: .35rem; bottom: auto; max-width: calc(100% - 8.5rem); }
 
 .status { padding: 1.5rem .5rem; text-align: center; color: var(--soft); }
 .status .button { margin-top: .9rem; }
@@ -223,6 +233,10 @@ input[type=checkbox]:checked::after { content: ''; width: .35rem; height: .7rem;
     .player .cover { justify-self: end; width: min(100%, 80vh); }
     .player .side { justify-self: start; }
     #toast { bottom: 1rem; }
+    .sounds { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+    .bands { margin: .25rem 0 0; }
+    .bands input { height: 28vh; }
+    .bands + p { display: none; }
 }
 @media (orientation: portrait) or (max-width: 34rem) {
     #now .before { display: none; }

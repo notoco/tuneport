@@ -7,6 +7,7 @@ Prywatna apka na Androida (11+): polskie radia z kafelków i muzyka z katalogów
 - `assets/app.js`, `app.css` – ekrany; `icons.js` – [Tabler Icons](https://tabler.io/icons) 3.36, MIT
 - `src/.../PlayerService.java` – odtwarzanie w tle (Media3), zapasowe adresy stacji, tytuły piosenek
 - `src/.../Songs.java` – piosenki z radia: lista i okładki z Deezera
+- `src/.../Equalizer.java` – korektor, siedem pasm
 - `src/.../Leveler.java` – wyrównywanie głośności (opcja)
 - `src/.../Pictures.java` – okładki i logo dla powiadomienia, ekranu blokady i auta
 - `src/.../MainActivity.java` – WebView, spis muzyki, okładki (Deezer, iTunes), kopia zapasowa

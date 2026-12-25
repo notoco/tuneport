@@ -294,6 +294,15 @@ public class MainActivity extends Activity {
             });
         }
 
+        // The button goes first to the beginning of the song; a swipe always to the one before.
+        @JavascriptInterface
+        public void before() {
+            onPlayer(() -> {
+                player.seekToPreviousMediaItem();
+                wake();
+            });
+        }
+
         @JavascriptInterface
         public void previous() {
             onPlayer(() -> {
@@ -309,9 +318,10 @@ public class MainActivity extends Activity {
 
         // What the player has to know also when the page is closed.
         @JavascriptInterface
-        public void options(boolean light, boolean level, boolean songCovers, boolean shuffle, int repeat) {
+        public void options(boolean light, boolean level, boolean songCovers, boolean shuffle, int repeat, String sound) {
             getSharedPreferences("options", MODE_PRIVATE).edit().putBoolean(PlayerService.SAVE_DATA, light).putBoolean(PlayerService.LEVEL, level)
-                    .putBoolean(PlayerService.SONG_COVERS, songCovers).putBoolean(PlayerService.SHUFFLE, shuffle).putInt(PlayerService.REPEAT, repeat).apply();
+                    .putBoolean(PlayerService.SONG_COVERS, songCovers).putBoolean(PlayerService.SHUFFLE, shuffle).putInt(PlayerService.REPEAT, repeat)
+                    .putString(PlayerService.SOUND, sound).apply();
         }
 
         // The player on a phone lying on its side has little height, so the status bar gives its place back.
