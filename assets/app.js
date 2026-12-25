@@ -78,6 +78,11 @@ function readState(text) {
 }
 
 let state = readState(localStorage.getItem('state') || '{}');
+for (const item of state.last?.items ?? []) {
+    if (item.kind === 'track') {
+        item.name = tidy(item.name);
+    }
+}
 const save = () => localStorage.setItem('state', JSON.stringify(state));
 
 // ---- sheet ----
@@ -719,6 +724,12 @@ const mostCommon = (values) => {
 };
 const natural = new Intl.Collator('pl', {numeric: true, sensitivity: 'base'});
 
+// Tags are often careless: "hooked On A Feeling"; without them the title is the file's name: "some_song".
+function tidy(title) {
+    const text = /\s/.test(title) ? title : title.replace(/_+/g, ' ').trim() || title;
+    return /^\p{Ll}\p{Lu}/u.test(text) ? text : text.replace(/^([^\p{L}\p{N}]*)(\p{Ll})/u, (all, before, letter) => before + letter.toLocaleUpperCase('pl'));
+}
+
 function readMusic() {
     records = new Map();
     for (const track of JSON.parse(android?.tracks() || '[]')) {
@@ -737,7 +748,7 @@ function readMusic() {
         record.artist = mostCommon(record.tracks.map((track) => track.artist));
         record.album = mostCommon(record.tracks.map((track) => track.album));
         record.tracks.sort((one, two) => one.number - two.number || natural.compare(one.file, two.file));
-        record.items = record.tracks.map((track) => ({kind: 'track', id: 'track:' + track.id, track: track.id, name: track.title.replace(/^\d{1,2}[.\s_-]+(?=\p{L})/u, track.file.startsWith(track.title) ? '' : '$&'), artist: track.artist || record.name, album: record.album || record.name,
+        record.items = record.tracks.map((track) => ({kind: 'track', id: 'track:' + track.id, track: track.id, name: tidy(track.title.replace(/^\d{1,2}[.\s_-]+(?=\p{L})/u, track.file.startsWith(track.title) ? '' : '$&')), artist: track.artist || record.name, album: record.album || record.name,
             folder: record.folder, duration: track.duration, urls: [track.url]}));
         delete record.tracks;
     }
