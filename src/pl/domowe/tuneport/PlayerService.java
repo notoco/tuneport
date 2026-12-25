@@ -4,6 +4,7 @@ import android.app.PendingIntent;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.net.ConnectivityManager;
 import android.net.Uri;
 import android.os.Bundle;
 import android.os.Handler;
@@ -18,11 +19,18 @@ import androidx.media3.common.MediaMetadata;
 import androidx.media3.common.Metadata;
 import androidx.media3.common.PlaybackException;
 import androidx.media3.common.Player;
+import androidx.media3.common.audio.AudioProcessor;
 import androidx.media3.common.util.UnstableApi;
+import androidx.media3.datasource.DataSpec;
 import androidx.media3.datasource.DefaultDataSource;
 import androidx.media3.datasource.DefaultHttpDataSource;
+import androidx.media3.datasource.ResolvingDataSource;
+import androidx.media3.exoplayer.DefaultRenderersFactory;
 import androidx.media3.exoplayer.ExoPlayer;
+import androidx.media3.exoplayer.audio.AudioSink;
+import androidx.media3.exoplayer.audio.DefaultAudioSink;
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory;
+import androidx.media3.exoplayer.source.ShuffleOrder;
 import androidx.media3.extractor.metadata.icy.IcyInfo;
 import androidx.media3.session.CacheBitmapLoader;
 import androidx.media3.session.MediaSession;
@@ -37,7 +45,12 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.json.JSONArray;
@@ -49,6 +62,15 @@ import org.json.JSONObject;
 public class PlayerService extends MediaSessionService {
     static final String RADIO = "radio"; // extras of each item: is it a station
     static final String URLS = "urls"; // and its addresses, the first one and the spares
+    private static final String LIGHT = "light"; // the address with a low bitrate
+    private static final String LOGO = "logo";
+    // Settings of the page the player needs also without it, in the preferences "options".
+    static final String SAVE_DATA = "light";
+    static final String LEVEL = "level";
+    static final String SONG_COVERS = "songCovers";
+    static final String SHUFFLE = "shuffle";
+    static final String REPEAT = "repeat"; // a Player.RepeatMode, for music
+    private static final long PLACE_EVERY = 5000;
     private static final int RETRIES = 12; // after all of the addresses were tried; for a tunnel or a lift
     private static final long PAUSE = 5000;
     private static final Pattern SONG = Pattern.compile("StreamTitle='(.*?)';", Pattern.DOTALL);
@@ -61,7 +83,13 @@ public class PlayerService extends MediaSessionService {
     private ExoPlayer player;
     private MediaSession session;
     private Pictures pictures;
-    private int tries;
+    private volatile int tries;
+    private final Leveler leveler = new Leveler();
+    private final Map<String, String> light = new ConcurrentHashMap<>(); // the usual address -> the light one
+    private final ExecutorService worker = Executors.newSingleThreadExecutor();
+    private final Runnable placeKeeper = this::keepPlace;
+    private SharedPreferences options;
+    private final SharedPreferences.OnSharedPreferenceChangeListener optionsChanged = (all, key) -> useOptions(key);
     private long started;
     private int current;
     private int reopened;
@@ -71,13 +99,22 @@ public class PlayerService extends MediaSessionService {
         super.onCreate();
         DefaultHttpDataSource.Factory http = new DefaultHttpDataSource.Factory().setAllowCrossProtocolRedirects(true)
                 .setUserAgent("Tuneport/1.0").setConnectTimeoutMs(8000).setReadTimeoutMs(10000);
-        player = new ExoPlayer.Builder(this)
-                .setMediaSourceFactory(new DefaultMediaSourceFactory(new DefaultDataSource.Factory(this, http)))
+        options = getSharedPreferences("options", MODE_PRIVATE);
+        DefaultRenderersFactory renderers = new DefaultRenderersFactory(this) {
+            @Override
+            protected AudioSink buildAudioSink(Context context, boolean floats, boolean params) {
+                return new DefaultAudioSink.Builder(context).setEnableFloatOutput(floats).setEnableAudioTrackPlaybackParams(params).setAudioProcessors(new AudioProcessor[] {leveler}).build();
+            }
+        };
+        player = new ExoPlayer.Builder(this, renderers)
+                .setMediaSourceFactory(new DefaultMediaSourceFactory(new ResolvingDataSource.Factory(new DefaultDataSource.Factory(this, http), this::choose)))
                 .setAudioAttributes(new AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).build(), true)
                 .setHandleAudioBecomingNoisy(true)
                 .setWakeMode(C.WAKE_MODE_NETWORK)
                 .build();
         player.addListener(new Watcher());
+        options.registerOnSharedPreferenceChangeListener(optionsChanged);
+        useOptions(LEVEL);
         PendingIntent open = PendingIntent.getActivity(this, 0, new Intent(this, MainActivity.class), PendingIntent.FLAG_IMMUTABLE);
         pictures = new Pictures(this);
         session = new MediaSession.Builder(this, new LivePlayer(player)).setBitmapLoader(new CacheBitmapLoader(pictures)).setSessionActivity(open).setCallback(new Callback()).build();
@@ -93,7 +130,8 @@ public class PlayerService extends MediaSessionService {
                 List<MediaItem> items = items(this, last.getString("items", "[]"));
                 if (!items.isEmpty()) {
                     addSession(session);
-                    session.getPlayer().setMediaItems(items, Math.min(last.getInt("index", 0), items.size() - 1), C.TIME_UNSET);
+                    int index = Math.min(last.getInt("index", 0), items.size() - 1);
+                    session.getPlayer().setMediaItems(items, index, startOf(items.get(index)));
                     session.getPlayer().prepare();
                     session.getPlayer().play();
                     return START_NOT_STICKY;
@@ -110,8 +148,130 @@ public class PlayerService extends MediaSessionService {
         return session;
     }
 
+    // Decided at each connection, so it follows the network: away from Wi-Fi the light address goes first.
+    private DataSpec choose(DataSpec asked) {
+        String lighter = light.get(asked.uri.toString());
+        boolean save = lighter != null && tries == 0 && options.getBoolean(SAVE_DATA, false) && getSystemService(ConnectivityManager.class).isActiveNetworkMetered();
+        return save ? asked.withUri(Uri.parse(lighter)) : asked;
+    }
+
+    private void useOptions(String key) {
+        if (LEVEL.equals(key)) {
+            leveler.turn(options.getBoolean(LEVEL, false));
+        } else if (SHUFFLE.equals(key)) {
+            mix();
+            useModes();
+        } else if (REPEAT.equals(key)) {
+            useModes();
+        }
+    }
+
+    // Stations go round in their order; the choice of the user is for music.
+    private void useModes() {
+        boolean radio = isRadio(player.getCurrentMediaItem());
+        player.setShuffleModeEnabled(!radio && options.getBoolean(SHUFFLE, false));
+        player.setRepeatMode(radio ? Player.REPEAT_MODE_ALL : options.getInt(REPEAT, Player.REPEAT_MODE_OFF));
+    }
+
+    // The current song goes first in the mixed order: otherwise those that fell before it would not be played.
+    private void mix() {
+        List<Integer> order = new ArrayList<>();
+        for (int place = 0; place < player.getMediaItemCount(); place++) {
+            order.add(place);
+        }
+        if (order.isEmpty()) {
+            return;
+        }
+        Collections.shuffle(order);
+        order.remove((Integer) player.getCurrentMediaItemIndex());
+        order.add(0, player.getCurrentMediaItemIndex());
+        player.setShuffleOrder(new ShuffleOrder.DefaultShuffleOrder(order.stream().mapToInt(Integer::intValue).toArray(), System.nanoTime()));
+    }
+
+    // ---- where a record was stopped ----
+
+    private static String folderOf(MediaItem item) {
+        Uri art = item == null ? null : item.mediaMetadata.artworkUri;
+        return art != null && "cover".equals(art.getAuthority()) ? art.getQueryParameter("folder") : null;
+    }
+
+    /** {id, position} of the song in which the record was stopped, or "". */
+    static String place(Context context, String folder) {
+        return context.getSharedPreferences("places", MODE_PRIVATE).getString(folder, "");
+    }
+
+    private void keepPlace() {
+        handler.removeCallbacks(placeKeeper);
+        MediaItem item = player.getCurrentMediaItem();
+        String folder = folderOf(item);
+        // Only a record played as a whole, not songs from here and there found with the search.
+        if (folder == null || !folder.equals(folderOf(player.getMediaItemAt(0))) || !folder.equals(folderOf(player.getMediaItemAt(player.getMediaItemCount() - 1)))) {
+            return;
+        }
+        SharedPreferences.Editor places = getSharedPreferences("places", MODE_PRIVATE).edit();
+        if (player.getPlaybackState() == Player.STATE_ENDED) {
+            places.remove(folder).apply();
+            return;
+        }
+        try {
+            places.putString(folder, new JSONObject().put("id", item.mediaId).put("position", player.getCurrentPosition()).toString()).apply();
+        } catch (JSONException exc) {
+            Log.w("Tuneport", "place", exc);
+        }
+        if (player.isPlaying()) {
+            handler.postDelayed(placeKeeper, PLACE_EVERY);
+        }
+    }
+
+    // ---- songs on the radio ----
+
+    private void newSong(MediaItem item, String song) {
+        String station = String.valueOf(item.mediaMetadata.station);
+        if (!Songs.isSong(song, station)) {
+            return;
+        }
+        Songs.heard(this, song, station);
+        if (!options.getBoolean(SONG_COVERS, true)) {
+            return;
+        }
+        worker.execute(() -> {
+            String cover;
+            try {
+                cover = Songs.cover(song);
+            } catch (Exception exc) {
+                Log.w("Tuneport", "song", exc);
+                return;
+            }
+            if (cover != null) {
+                handler.post(() -> showCover(item.mediaId, song, cover));
+            }
+        });
+    }
+
+    private void showCover(String station, String song, String cover) {
+        MediaItem now = player.getCurrentMediaItem();
+        if (now == null || !now.mediaId.equals(station) || !song.contentEquals(String.valueOf(now.mediaMetadata.title))) {
+            return; // meanwhile something else plays
+        }
+        MediaMetadata about = now.mediaMetadata.buildUpon().setArtworkUri(Pictures.song(cover)).build();
+        player.replaceMediaItem(player.getCurrentMediaItemIndex(), now.buildUpon().setMediaMetadata(about).build());
+    }
+
+    private void learnLight(List<MediaItem> items) {
+        light.clear();
+        for (MediaItem item : items) {
+            String address = item.mediaMetadata.extras == null ? "" : item.mediaMetadata.extras.getString(LIGHT, "");
+            if (!address.isEmpty()) {
+                light.put(urls(item).get(0), address);
+            }
+        }
+    }
+
     @Override
     public void onDestroy() {
+        keepPlace();
+        options.unregisterOnSharedPreferenceChangeListener(optionsChanged);
+        worker.shutdownNow();
         handler.removeCallbacksAndMessages(null);
         retrying = false;
         session.release();
@@ -130,7 +290,7 @@ public class PlayerService extends MediaSessionService {
     }
 
     /** A paused station comes back live, not from the place where it was paused, and "previous" never means "from the start". */
-    private static class LivePlayer extends ForwardingPlayer {
+    private class LivePlayer extends ForwardingPlayer {
         private boolean paused;
 
         LivePlayer(Player player) {
@@ -164,9 +324,18 @@ public class PlayerService extends MediaSessionService {
         }
 
         @Override
+        public void setMediaItem(MediaItem item, long position) {
+            setMediaItems(List.of(item), 0, position);
+        }
+
+        @Override
         public void setMediaItems(List<MediaItem> items, int index, long position) {
             paused = false;
+            keepPlace();
+            learnLight(items);
             super.setMediaItems(items, index, position);
+            mix();
+            useModes();
         }
 
         @Override
@@ -225,12 +394,23 @@ public class PlayerService extends MediaSessionService {
             try {
                 List<MediaItem> items = items(PlayerService.this, last.getString("items", "[]"));
                 if (!items.isEmpty()) {
-                    return Futures.immediateFuture(new MediaSession.MediaItemsWithStartPosition(items, Math.min(last.getInt("index", 0), items.size() - 1), C.TIME_UNSET));
+                    int index = Math.min(last.getInt("index", 0), items.size() - 1);
+                    return Futures.immediateFuture(new MediaSession.MediaItemsWithStartPosition(items, index, startOf(items.get(index))));
                 }
             } catch (JSONException exc) {
                 Log.w("Tuneport", "last", exc);
             }
             return Futures.immediateFailedFuture(new UnsupportedOperationException());
+        }
+    }
+
+    private long startOf(MediaItem item) {
+        String folder = folderOf(item);
+        try {
+            JSONObject place = new JSONObject(folder == null ? "{}" : place(this, folder));
+            return place.optString("id").equals(item.mediaId) ? place.getLong("position") : C.TIME_UNSET;
+        } catch (JSONException exc) {
+            return C.TIME_UNSET; // never played
         }
     }
 
@@ -280,12 +460,20 @@ public class PlayerService extends MediaSessionService {
             if (playing) {
                 handler.postDelayed(settled, 15000);
             }
+            keepPlace();
         }
 
         @Override
         public void onPlayWhenReadyChanged(boolean on, int reason) {
             if (!on) {
                 forget();
+            }
+        }
+
+        @Override
+        public void onPlaybackStateChanged(int state) {
+            if (state == Player.STATE_ENDED) {
+                keepPlace();
             }
         }
 
@@ -310,8 +498,8 @@ public class PlayerService extends MediaSessionService {
                 forget();
             }
             started = SystemClock.elapsedRealtime();
-            // Next after the last station is the first one. A record ends with its last song.
-            player.setRepeatMode(isRadio(item) ? Player.REPEAT_MODE_ALL : Player.REPEAT_MODE_OFF);
+            leveler.next(isRadio(item));
+            useModes();
         }
 
         // The song told by the station goes to the notification, with the station under it.
@@ -320,12 +508,19 @@ public class PlayerService extends MediaSessionService {
             MediaItem item = player.getCurrentMediaItem();
             for (int place = 0; place < metadata.length(); place++) {
                 if (metadata.get(place) instanceof IcyInfo && isRadio(item)) {
-                    String song = songOf((IcyInfo) metadata.get(place));
+                    String song = Songs.clean(songOf((IcyInfo) metadata.get(place)), String.valueOf(item.mediaMetadata.station));
                     CharSequence station = item.mediaMetadata.station;
                     MediaMetadata.Builder changed = item.mediaMetadata.buildUpon();
                     boolean named = song.isEmpty() || song.equalsIgnoreCase(String.valueOf(station));
-                    changed.setTitle(named ? station : song).setArtist(named ? null : station);
+                    if (!named && song.contentEquals(String.valueOf(item.mediaMetadata.title))) {
+                        continue; // told again
+                    }
+                    String logo = item.mediaMetadata.extras.getString(LOGO, "");
+                    changed.setTitle(named ? station : song).setArtist(named ? null : station).setArtworkUri(logo.isEmpty() ? null : Uri.parse(logo));
                     player.replaceMediaItem(player.getCurrentMediaItemIndex(), item.buildUpon().setMediaMetadata(changed.build()).build());
+                    if (!named) {
+                        newSong(item, song);
+                    }
                 }
             }
         }
@@ -383,7 +578,11 @@ public class PlayerService extends MediaSessionService {
                 logos.add(spares.getString(place));
             }
             logos.removeIf(String::isEmpty);
-            about.setArtworkUri(Pictures.logo(logos));
+            Uri logo = Pictures.logo(logos);
+            about.setArtworkUri(logo);
+            Bundle extras = about.build().extras;
+            extras.putString(LOGO, logo == null ? "" : logo.toString());
+            extras.putString(LIGHT, entry.optString("light"));
         } else {
             about.setArtist(entry.optString("artist")).setAlbumTitle(entry.optString("album"));
             about.setArtworkUri(Pictures.cover(context, entry.optString("folder"), entry.optLong("track")));

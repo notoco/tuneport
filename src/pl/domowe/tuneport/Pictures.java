@@ -44,6 +44,10 @@ class Pictures implements BitmapLoader {
         return addresses.isEmpty() ? null : all.build();
     }
 
+    static Uri song(String address) {
+        return new Uri.Builder().scheme("tuneport").authority("song").appendQueryParameter("url", address).build();
+    }
+
     void close() {
         worker.shutdownNow();
     }
@@ -60,7 +64,11 @@ class Pictures implements BitmapLoader {
 
     @Override
     public ListenableFuture<Bitmap> loadBitmap(Uri uri) {
-        return Futures.submit(() -> "cover".equals(uri.getAuthority()) ? cover(uri) : logo(uri), worker);
+        return Futures.submit(() -> switch (String.valueOf(uri.getAuthority())) {
+            case "cover" -> cover(uri);
+            case "song" -> decoded(MainActivity.bytes(uri.getQueryParameter("url"), MainActivity.PICTURE_LIMIT));
+            default -> logo(uri);
+        }, worker);
     }
 
     // One chosen or downloaded, else the one in the files or their folder.

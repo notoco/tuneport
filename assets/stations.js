@@ -124,6 +124,13 @@ function readPlaylist(text) {
         ? [{name: line.slice(line.indexOf(',') + 1), url: lines[index + 1], logo: '', tags: '', bitrate: 0, clicks: 0}] : []);
 }
 
+// The good ones first, and apart from them a light one for the phone's own network. HLS is left out of it: the player has to know it in advance.
+function addressesOf(streams) {
+    const urls = streams.sort((one, two) => one.poor - two.poor).slice(0, SPARES).map((stream) => stream.url);
+    const [lightest] = streams.filter((stream) => stream.bitrate >= 24 && stream.bitrate <= 80 && !stream.url.includes('.m3u8')).sort((one, two) => one.bitrate - two.bitrate);
+    return {urls, light: lightest && lightest.url !== urls[0] && !urls[0].includes('.m3u8') ? lightest.url : ''};
+}
+
 function joinStations(entries) {
     const byKey = new Map();
     const channels = new Set();
@@ -159,12 +166,12 @@ function joinStations(entries) {
             station.logos.add(entry.logo);
         }
         if (!station.streams.some((stream) => stream.url === entry.url)) {
-            station.streams.push({url: entry.url, poor: entry.bitrate > 0 && entry.bitrate < 96});
+            station.streams.push({url: entry.url, bitrate: entry.bitrate, poor: entry.bitrate > 0 && entry.bitrate < 96});
         }
     }
     return [...byKey.values()].sort((one, two) => two.clicks - one.clicks).map((station) => ({
         id: station.id, name: station.name, logo: [...station.logos][0] || '', logos: [...station.logos].slice(1, 4), cats: CATEGORIES.map(([id]) => id).filter((id) => station.cats.has(id)),
-        urls: station.streams.sort((one, two) => one.poor - two.poor).slice(0, SPARES).map((stream) => stream.url),
+        ...addressesOf(station.streams),
     }));
 }
 

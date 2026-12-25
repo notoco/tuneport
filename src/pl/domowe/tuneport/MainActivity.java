@@ -2,6 +2,8 @@ package pl.domowe.tuneport;
 
 import android.Manifest;
 import android.app.Activity;
+import android.content.ClipData;
+import android.content.ClipboardManager;
 import android.content.ComponentName;
 import android.content.ContentUris;
 import android.content.ContentValues;
@@ -140,6 +142,10 @@ public class MainActivity extends Activity {
             state.put("waiting", stage == Player.STATE_BUFFERING || PlayerService.retrying);
             MediaMetadata about = item == null ? MediaMetadata.EMPTY : item.mediaMetadata;
             state.put("song", radio && about.artist != null ? about.title : "");
+            Uri art = about.artworkUri;
+            state.put("art", art != null && "song".equals(art.getAuthority()) ? art.getQueryParameter("url") : "");
+            state.put("next", player.hasNextMediaItem());
+            state.put("previous", player.hasPreviousMediaItem());
             state.put("position", Math.max(0, player.getCurrentPosition()));
             state.put("duration", radio || player.getDuration() == C.TIME_UNSET ? 0 : player.getDuration());
             told = state.toString();
@@ -248,7 +254,7 @@ public class MainActivity extends Activity {
         }
 
         @JavascriptInterface
-        public void play(String json, int index) {
+        public void play(String json, int index, double position) {
             List<MediaItem> items;
             try {
                 items = PlayerService.items(MainActivity.this, json);
@@ -258,7 +264,7 @@ public class MainActivity extends Activity {
             }
             PlayerService.remember(MainActivity.this, json, index);
             onPlayer(() -> {
-                player.setMediaItems(items, index, C.TIME_UNSET);
+                player.setMediaItems(items, index, position > 0 ? (long) position : C.TIME_UNSET);
                 player.prepare();
                 player.play();
             });
@@ -299,6 +305,59 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public void seek(double place) {
             onPlayer(() -> player.seekTo((long) place));
+        }
+
+        // What the player has to know also when the page is closed.
+        @JavascriptInterface
+        public void options(boolean light, boolean level, boolean songCovers, boolean shuffle, int repeat) {
+            getSharedPreferences("options", MODE_PRIVATE).edit().putBoolean(PlayerService.SAVE_DATA, light).putBoolean(PlayerService.LEVEL, level)
+                    .putBoolean(PlayerService.SONG_COVERS, songCovers).putBoolean(PlayerService.SHUFFLE, shuffle).putInt(PlayerService.REPEAT, repeat).apply();
+        }
+
+        // The player on a phone lying on its side has little height, so the status bar gives its place back.
+        @JavascriptInterface
+        public void statusBar(boolean shown) {
+            runOnUiThread(() -> {
+                WindowInsetsController bars = getWindow().getInsetsController();
+                bars.setSystemBarsBehavior(WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+                if (shown) {
+                    bars.show(WindowInsets.Type.statusBars());
+                } else {
+                    bars.hide(WindowInsets.Type.statusBars());
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public String place(String folder) {
+            return PlayerService.place(MainActivity.this, folder);
+        }
+
+        @JavascriptInterface
+        public String songs() {
+            return Songs.list(MainActivity.this);
+        }
+
+        @JavascriptInterface
+        public void clearSongs() {
+            Songs.clear(MainActivity.this);
+        }
+
+        @JavascriptInterface
+        public void copy(String text) {
+            getSystemService(ClipboardManager.class).setPrimaryClip(ClipData.newPlainText("", text));
+        }
+
+        @JavascriptInterface
+        public void open(String address) {
+            if (!address.startsWith("https://")) {
+                return;
+            }
+            try {
+                startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(address)));
+            } catch (RuntimeException exc) {
+                toast("Nie znalazłem przeglądarki");
+            }
         }
 
         @JavascriptInterface

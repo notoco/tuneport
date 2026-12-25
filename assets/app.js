@@ -60,9 +60,10 @@ const DEFAULTS = {
     favorites: [], // whole stations, in the user's order
     category: '',
     last: null, // {items, index}: what played last, also after the app was closed
+    edition: 0, // of the list of stations shipped with the app
     listed: 0, // when the list of stations was downloaded
     covers: {}, // folder -> {at, found, query}: covers looked for in the net
-    options: {theme: 'auto', accent: 'green', size: 1, stations: 1, records: 1, folder: '', hidden: [], covers: true},
+    options: {theme: 'auto', accent: 'green', size: 1, stations: 1, records: 1, folder: '', hidden: [], covers: true, light: false, level: false, songCovers: true, shuffle: false, repeat: 0},
 };
 
 function readState(text) {
@@ -123,7 +124,7 @@ function choose(title, choices, current, onchoose) {
 
 // ---- player: in Android the service plays, on a computer (test/serve.py) the browser does ----
 
-let player = {id: null, playing: false, waiting: false, error: false, song: '', position: 0, duration: 0, at: 0};
+let player = {id: null, playing: false, waiting: false, error: false, song: '', art: '', position: 0, duration: 0, at: 0};
 
 const desk = android ? null : new Audio();
 if (desk) {
@@ -134,19 +135,30 @@ if (desk) {
 
 const currentItem = () => state.last?.items[state.last.index] || null;
 
-function start(items, index) {
+function start(items, index, position = 0, reach = 100) {
     // Long lists are cut: next and previous need only the neighbours.
-    const from = Math.max(0, index - 100);
-    state.last = {items: items.slice(from, index + 100), index: index - from};
+    const from = Math.max(0, index - reach);
+    state.last = {items: items.slice(from, index + reach), index: index - from};
     save();
-    resume();
+    resume(position);
 }
 
-function resume() {
+// Where the record was stopped: {id, position}, or null.
+function placeIn(folder) {
+    try {
+        return JSON.parse(android?.place(folder) || 'null');
+    } catch (error) {
+        return null;
+    }
+}
+
+function resume(position) {
     const {items, index} = state.last;
-    player = {...player, id: items[index].id, playing: true, waiting: true, error: false, song: '', position: 0, duration: 0, at: Date.now()};
+    const place = position === undefined && items[index].kind === 'track' ? placeIn(items[index].folder) : null;
+    const from = position ?? (place?.id === items[index].id ? place.position : 0);
+    player = {...player, id: items[index].id, playing: true, waiting: true, error: false, song: '', art: '', next: undefined, previous: undefined, position: from, duration: 0, at: Date.now()};
     if (android) {
-        android.play(JSON.stringify(items), index);
+        android.play(JSON.stringify(items), index, from);
     } else {
         desk.src = items[index].urls[0];
         desk.play().catch(() => {});
@@ -172,7 +184,8 @@ function neighbour(step) {
     const next = items[0]?.kind === 'radio' && items.length > 1 ? (index + step + items.length) % items.length : index + step;
     return items[next] ? next : -1;
 }
-const hasNeighbour = (step) => neighbour(step) >= 0;
+// Android knows better: the order may be mixed.
+const hasNeighbour = (step) => (player.id && (step > 0 ? player.next : player.previous)) ?? neighbour(step) >= 0;
 
 function skip(step) {
     if (!hasNeighbour(step)) {
@@ -181,15 +194,18 @@ function skip(step) {
     if (android && player.id && !player.error) {
         (step > 0 ? android.next() : android.previous());
     } else {
-        state.last.index = neighbour(step);
-        save();
-        resume();
+        const next = neighbour(step);
+        if (next >= 0) {
+            state.last.index = next;
+            save();
+            resume(0);
+        }
     }
 }
 
 // Called from Java at each change.
 window.playerState = (told) => {
-    player = {...told, at: Date.now()};
+    player = {art: '', ...told, at: Date.now()};
     const index = state.last?.items.findIndex((item) => item.id === told.id) ?? -1;
     if (index >= 0 && index !== state.last.index) {
         state.last.index = index;
@@ -225,10 +241,11 @@ function showPlayer() {
     const full = screenName === 'gra';
     document.body.classList.toggle('playing', Boolean(item));
     document.body.classList.toggle('full', full);
+    fitStatusBar();
     now.hidden = !item || full;
     if (item && !full) {
         now.replaceChildren(
-            make('button', {class: 'what', 'aria-label': 'Pokaż odtwarzacz: ' + item.name, onclick: () => go('#/gra')}, picture(item),
+            make('button', {class: 'what', 'aria-label': 'Pokaż odtwarzacz: ' + item.name, onclick: () => go('#/gra')}, playingPicture(item),
                 make('span', {class: 'grow words'}, make('span', {class: 'cut'}, item.name), make('span', {class: 'cut soft small'}, underTitle(item) || (item.kind === 'radio' ? 'Radio' : item.album)))),
             skipButton(-1), playButton(), skipButton(1));
     }
@@ -238,7 +255,58 @@ function showPlayer() {
     document.querySelectorAll('[data-id]').forEach((node) => node.classList.toggle('on', node.dataset.id === item?.id));
 }
 
+// The cover of the song on the radio, when it is known; else the logo, which is under it also when the cover fails.
+function playingPicture(item) {
+    const box = picture(item);
+    if (item.kind === 'radio' && player.id === item.id && player.art) {
+        const image = make('img', {alt: '', class: 'song-cover', src: '/logo?url=' + encodeURIComponent(player.art)});
+        image.addEventListener('error', () => image.remove());
+        box.append(image);
+    }
+    return box;
+}
+
+// Mixed order; and the round of: no repeating, the whole record, one song.
+const MIXED = 1000; // songs in one queue
+
+function startAll(items, mixed) {
+    state.options.shuffle = mixed;
+    save();
+    tellOptions();
+    const chosen = [...items];
+    while (chosen.length > MIXED) {
+        chosen.splice(Math.floor(Math.random() * chosen.length), 1);
+    }
+    start(chosen, mixed ? Math.floor(Math.random() * chosen.length) : 0, 0, MIXED);
+}
+
+function modeButton(name) {
+    const {options} = state;
+    const [image, label] = name === 'shuffle' ? ['arrows-shuffle', options.shuffle ? 'Losowo' : 'Po kolei']
+        : [['repeat', 'Bez powtarzania'], ['repeat-once', 'Powtarzaj utwór'], ['repeat', 'Powtarzaj wszystko']][options.repeat];
+    return iconButton(image, label, () => {
+        options[name] = name === 'shuffle' ? !options.shuffle : {0: 2, 2: 1, 1: 0}[options.repeat];
+        save();
+        tellOptions();
+        drawPlayer();
+        toast(view.querySelector('.' + name).title);
+    }, 'mode ' + name + (options[name] ? ' loved' : ''));
+}
+
 let seeking = false;
+
+const lying = matchMedia('(orientation: landscape) and (min-width: 34rem)');
+let barShown = true;
+
+function fitStatusBar() {
+    const shown = !(lying.matches && document.body.classList.contains('full'));
+    if (shown !== barShown) {
+        barShown = shown;
+        android?.statusBar(shown);
+    }
+}
+
+lying.addEventListener('change', fitStatusBar);
 
 function drawPlayer() {
     const item = currentItem();
@@ -262,14 +330,14 @@ function drawPlayer() {
             }}), make('span', {}, clock(position())), make('span', {}, clock(player.duration))) : '';
     const side = make('div', {class: 'side'}, make('h1', {}, item.name),
         make('p', {class: player.id === item.id && player.error ? 'song wrong' : 'song soft'}, underTitle(item)),
-        bar, make('div', {class: 'controls'}, skipButton(-1), playButton(), skipButton(1)));
+        bar, make('div', {class: 'controls'}, radio ? '' : modeButton('shuffle'), skipButton(-1), playButton(), skipButton(1), radio ? '' : modeButton('repeat')));
     // The picture stays in place, so it does not blink at each change.
     const drawn = node.querySelector('.cover');
-    if (drawn?.dataset.of === item.id) {
+    if (drawn?.dataset.of === item.id + player.art) {
         node.querySelector('.side').replaceWith(side);
     } else {
-        const art = picture(item);
-        art.dataset.of = item.id;
+        const art = playingPicture(item);
+        art.dataset.of = item.id + player.art;
         node.replaceChildren(art, side);
         const like = document.getElementById('like');
         like.replaceChildren(radio ? heart(item) : '');
@@ -325,6 +393,7 @@ function picture(item) {
 
 // ---- stations ----
 
+const EDITION = 3;
 const stationList = {all: [], ready: null};
 
 async function loadStations() {
@@ -333,9 +402,20 @@ async function loadStations() {
     } catch (error) {
         console.error(error);
     }
-    if (!stationList.all.length) {
+    // A new edition of the app may bring a better list than the one downloaded before.
+    if (!stationList.all.length || state.edition !== EDITION) {
         stationList.all = await (await fetch('stations.json')).json();
+        localStorage.removeItem('stations');
+        updateFavorites();
+        state.edition = EDITION;
+        save();
     }
+}
+
+// Their addresses change; the user's order stays.
+function updateFavorites() {
+    const byId = new Map(stationList.all.map((station) => [station.id, station]));
+    state.favorites = state.favorites.map((station) => byId.has(station.id) ? {...byId.get(station.id), kind: 'radio'} : station);
 }
 stationList.ready = loadStations();
 
@@ -346,8 +426,7 @@ async function refreshStations() {
     }
     stationList.all = fresh;
     localStorage.setItem('stations', JSON.stringify(fresh));
-    const byId = new Map(fresh.map((station) => [station.id, station]));
-    state.favorites = state.favorites.map((station) => byId.has(station.id) ? {...byId.get(station.id), kind: 'radio'} : station);
+    updateFavorites();
     state.listed = Date.now();
     save();
 }
@@ -449,7 +528,7 @@ function drawFavorites(node) {
 async function drawRadio(node) {
     const body = make('div', {}, spinner());
     const chips = make('div', {class: 'chips line'});
-    add(node, topLine('Radio', searchButton()), chips, body);
+    add(node, topLine('Radio', iconButton('history', 'Co leciało', () => go('#/piosenki')), searchButton()), chips, body);
     await stationList.ready;
     const paint = () => {
         const scrolled = chips.scrollLeft;
@@ -501,6 +580,37 @@ async function drawSearch(node) {
     paint();
     if (!searched) {
         input.focus();
+    }
+}
+
+// ---- songs heard on the radio ----
+
+function songSheet(one) {
+    const query = encodeURIComponent(one.song);
+    openSheet(one.song, make('p', {class: 'soft small'}, one.station),
+        choice('brand-youtube', 'Znajdź w YouTube', () => closeSheet(() => android?.open('https://www.youtube.com/results?search_query=' + query))),
+        choice('copy', 'Kopiuj tytuł', () => closeSheet(() => { android?.copy(one.song); toast('Skopiowano'); })));
+}
+
+function drawSongs(node) {
+    const songs = JSON.parse(android?.songs() || '[]');
+    const clear = () => openSheet('Wyczyścić listę piosenek?', wideButton('trash', 'Wyczyść', () => closeSheet(() => { android?.clearSongs(); route(); }), 'wide'));
+    add(node, underLine('Co leciało', songs.length ? iconButton('trash', 'Wyczyść listę', clear) : ''));
+    if (!songs.length) {
+        add(node, status('history', 'Tu zobaczysz piosenki, które grały stacje. Nie każda stacja podaje tytuły.'));
+        return;
+    }
+    let day = '';
+    for (const one of songs) {
+        const time = new Date(one.time);
+        const its = time.toDateString();
+        if (its !== day) {
+            day = its;
+            const ago = Math.round((new Date().setHours(12, 0, 0, 0) - new Date(time).setHours(12, 0, 0, 0)) / DAY);
+            add(node, make('h2', {}, ago === 0 ? 'Dzisiaj' : ago === 1 ? 'Wczoraj' : time.toLocaleDateString('pl-PL', {weekday: 'long', day: 'numeric', month: 'long'})), make('ul', {class: 'list'}));
+        }
+        add(node.lastChild, make('li', {}, make('button', {class: 'track', onclick: () => songSheet(one)}, make('span', {class: 'grow'}, one.song, make('span', {class: 'soft small block'}, one.station)),
+            make('span', {class: 'soft'}, time.toLocaleTimeString('pl-PL', {hour: '2-digit', minute: '2-digit'})))));
     }
 }
 
@@ -591,18 +701,59 @@ window.musicChanged = () => {
     }
 };
 
+const recordTile = (record) => make('div', {class: 'tile', oncontextmenu: (event) => { event.preventDefault(); if (!pinch) { recordSheet(record); } }},
+    make('button', {onclick: () => go('#/plyta/' + encodeURIComponent(record.folder))}, picture(record.items[0]), make('span', {class: 'name'}, record.name), record.artist ? make('span', {class: 'cut soft small'}, record.artist) : ''));
+
+let musicSearched = '';
+
+function drawMusicSearch(node) {
+    const found = make('div');
+    const input = make('input', {type: 'search', placeholder: 'Tytuł, wykonawca lub płyta', 'aria-label': 'Szukaj muzyki', value: musicSearched, enterkeyhint: 'search'});
+    add(node, underLine('Szukaj muzyki'), make('form', {class: 'field', onsubmit: (event) => { event.preventDefault(); input.blur(); }}, icon('search'), input), found);
+    if (!records) {
+        readMusic();
+    }
+    const songs = [...records.values()].flatMap((record) => record.items.map((item) => ({item, text: plain([item.name, item.artist, item.album].join(' '))})));
+    const paint = () => {
+        musicSearched = input.value.trim();
+        found.replaceChildren();
+        if (musicSearched.length < 2) {
+            return;
+        }
+        const words = plain(musicSearched).split(/\s+/);
+        const fits = (text) => words.every((word) => text.includes(word));
+        const albums = [...records.values()].filter((record) => fits(plain([record.name, record.artist, record.album].join(' '))));
+        const items = songs.filter(({text}) => fits(text)).slice(0, 100).map(({item}) => item);
+        add(found, albums.length ? [make('h2', {}, 'Płyty'), make('div', {class: 'tiles records'}, albums.map(recordTile))] : '',
+            items.length ? [make('h2', {}, 'Utwory'), make('ul', {class: 'list'}, items.map((item, index) => make('li', {'data-id': item.id}, make('button', {class: 'track', onclick: () => start(items, index)},
+                make('span', {class: 'grow'}, item.name, make('span', {class: 'soft small block'}, [...new Set([item.artist, item.album])].filter(Boolean).join(' · '))), make('span', {class: 'soft'}, clock(item.duration))))))] : '',
+            albums.length || items.length ? '' : make('p', {class: 'status'}, 'Nic nie pasuje.'));
+        showPlayer();
+    };
+    input.addEventListener('input', paint);
+    paint();
+    if (!musicSearched) {
+        input.focus();
+    }
+}
+
 function drawMusic(node) {
-    add(node, topLine('Muzyka'));
-    if (android && !android.musicAllowed()) {
+    const allowed = !android || android.musicAllowed();
+    const mixAll = () => {
+        const items = [...records?.values() ?? []].flatMap((record) => record.items);
+        if (items.length) {
+            startAll(items, true);
+        }
+    };
+    add(node, topLine('Muzyka', ...(allowed ? [iconButton('arrows-shuffle', 'Cała muzyka losowo', mixAll), iconButton('search', 'Szukaj muzyki', () => go('#/znajdz'))] : [])));
+    if (!allowed) {
         add(node, askForMusic());
         return;
     }
     if (!records) {
         readMusic();
     }
-    add(node, records.size ? make('div', {class: 'tiles records'}, [...records.values()].map((record) =>
-        make('div', {class: 'tile', oncontextmenu: (event) => { event.preventDefault(); if (!pinch) { recordSheet(record); } }}, make('button', {onclick: () => go('#/plyta/' + encodeURIComponent(record.folder))},
-            picture(record.items[0]), make('span', {class: 'name'}, record.name), record.artist ? make('span', {class: 'cut soft small'}, record.artist) : ''))))
+    add(node, records.size ? make('div', {class: 'tiles records'}, [...records.values()].map(recordTile))
         : status('music', state.options.hidden.length ? 'Nie ma nic do pokazania. Ukryte katalogi przywrócisz w ustawieniach.' : state.options.folder ? 'W wybranym katalogu nie ma muzyki. Zmienisz go w ustawieniach.' : 'Nie ma muzyki w telefonie. Wgraj ją np. do katalogu Music, każdą płytę w osobnym katalogu.'));
 }
 
@@ -615,10 +766,16 @@ function drawRecord(node, folder) {
         go('#/muzyka');
         return;
     }
+    // A few seconds into the first song is not worth coming back to.
+    const place = placeIn(folder);
+    const stopped = record.items.findIndex((item) => item.id === place?.id);
+    const again = stopped > 0 || (stopped === 0 && place.position > 15000);
     const length = record.items.reduce((sum, item) => sum + item.duration, 0);
     add(node, underLine('Płyta', iconButton('eye-off', 'Ukryj katalog', () => recordSheet(record)), iconButton('photo-search', 'Zmień okładkę', () => coverSheet(record))),
         make('div', {class: 'record'}, picture(record.items[0]), make('div', {}, make('h2', {}, record.name), make('div', {class: 'soft small'}, [record.artist, 'utwory: ' + record.items.length, Math.max(1, Math.round(length / 60000)) + ' min'].filter(Boolean).join(' · ')),
-            make('div', {class: 'row'}, wideButton('player-play', 'Graj', () => start(record.items, 0))))),
+            make('div', {class: 'row wrap'}, wideButton('player-play', 'Graj', () => startAll(record.items, false)), wideButton('arrows-shuffle', 'Losowo', () => startAll(record.items, true), 'quiet')))),
+        again ? make('button', {class: 'choice', onclick: () => start(record.items, stopped, place.position)}, icon('history'),
+            make('span', {class: 'grow'}, 'Wznów', make('span', {class: 'soft small block'}, record.items[stopped].name + ', ' + clock(place.position)))) : '',
         make('ul', {class: 'list'}, record.items.map((item, index) => make('li', {'data-id': item.id}, make('button', {class: 'track', onclick: () => start(record.items, index)},
             make('span', {class: 'soft'}, String(index + 1)), make('span', {class: 'grow'}, item.name, item.artist !== record.artist && item.artist !== record.name ? make('span', {class: 'soft small block'}, item.artist) : ''),
             make('span', {class: 'soft'}, clock(item.duration)))))));
@@ -642,7 +799,7 @@ const between = ({touches: [one, two]}) => ({
     apart: Math.hypot(one.clientX - two.clientX, one.clientY - two.clientY),
     across: (one.clientX + two.clientX) / 2, down: (one.clientY + two.clientY) / 2,
 });
-const pinched = {ulubione: 'stations', radio: 'stations', szukaj: 'stations', muzyka: 'records'};
+const pinched = {ulubione: 'stations', radio: 'stations', szukaj: 'stations', muzyka: 'records', znajdz: 'records'};
 view.addEventListener('touchstart', (event) => {
     if (event.touches.length !== 2 || !pinched[screenName] || !view.querySelector('.tiles')) {
         return;
@@ -778,6 +935,11 @@ const ACCENTS = {
 };
 const knownAccent = (name) => Object.hasOwn(ACCENTS, name) ? name : 'green';
 
+function tellOptions() {
+    const {light, level, songCovers, shuffle, repeat} = state.options;
+    android?.options(Boolean(light), Boolean(level), Boolean(songCovers), Boolean(shuffle), [0, 1, 2].includes(repeat) ? repeat : 0);
+}
+
 function applyOptions() {
     const {theme, accent, size} = state.options;
     const dark = theme === 'dark' || (theme === 'auto' && (android ? android.nightMode() : matchMedia('(prefers-color-scheme: dark)').matches));
@@ -787,6 +949,7 @@ function applyOptions() {
     document.documentElement.style.setProperty('--stations', tileSize(state.options.stations));
     document.documentElement.style.setProperty('--records', tileSize(state.options.records));
     android?.bars(dark);
+    tellOptions();
 }
 
 function musicFolders() {
@@ -814,6 +977,8 @@ function drawSettings(node) {
     const listed = make('span', {class: 'soft small block'}, state.listed ? 'Pobrana ' + new Date(state.listed).toLocaleDateString('pl-PL', {day: 'numeric', month: 'long'}) : 'Dołączona do apki');
     const tiles = (label, name) => make('button', {class: 'choice', onclick: () => choose(label, SIZES.map((value) => [value, percent(value)]), options[name], (value) => set(name, value))},
         make('span', {class: 'grow'}, label, make('span', {class: 'soft small block'}, percent(options[name]) + ', także dwoma palcami')), icon('chevron-right'));
+    const tick = (name, label, about) => make('li', {}, make('label', {}, make('input', {type: 'checkbox', checked: Boolean(options[name]), onchange: (event) => set(name, event.target.checked)}),
+        make('span', {}, label, make('span', {class: 'soft small block'}, about))));
     let busy = false;
     add(node, underLine('Ustawienia'),
         make('h2', {}, 'Wygląd'), make('div', {class: 'chips'}, theme('auto', 'Jak w telefonie', 'device-mobile'), theme('light', 'Jasny', 'sun'), theme('dark', 'Ciemny', 'moon')),
@@ -835,6 +1000,9 @@ function drawSettings(node) {
             }
             busy = false;
         }}, make('span', {class: 'grow'}, 'Odśwież listę stacji', listed), icon('refresh')),
+        make('ul', {class: 'ticks'}, tick('songCovers', 'Okładka granej piosenki', 'Wysyła wykonawcę i tytuł do Deezera'),
+            tick('light', 'Oszczędzaj dane poza Wi-Fi', 'Lżejszy strumień, jeśli stacja go ma. Działa od następnego połączenia')),
+        make('h2', {}, 'Dźwięk'), make('ul', {class: 'ticks'}, tick('level', 'Wyrównuj głośność', 'Stacje i płyty grają podobnie głośno')),
         make('h2', {}, 'Muzyka'), make('ul', {class: 'ticks'},
             make('li', {}, tiles('Wielkość okładek płyt', 'records')),
             make('li', {}, make('button', {class: 'choice', onclick: () => {
@@ -880,7 +1048,7 @@ window.restoreBackup = (text) => {
 
 // ---- moving between screens ----
 
-const SCREENS = {ulubione: drawFavorites, radio: drawRadio, muzyka: drawMusic, szukaj: drawSearch, plyta: drawRecord, gra: drawNow, ustawienia: drawSettings};
+const SCREENS = {ulubione: drawFavorites, radio: drawRadio, muzyka: drawMusic, szukaj: drawSearch, plyta: drawRecord, gra: drawNow, piosenki: drawSongs, znajdz: drawMusicSearch, ustawienia: drawSettings};
 const TABS = [['ulubione', 'heart', 'Ulubione'], ['radio', 'radio', 'Radio'], ['muzyka', 'music', 'Muzyka']];
 const scrolls = new Map(); // address -> place on the screen
 let screenName = '';
@@ -901,7 +1069,7 @@ function route() {
     pinch = null;
     view.classList.toggle('tight', Boolean(pinched[screenName]) && tileSize(state.options[pinched[screenName]]) < TIGHT);
     const drawn = SCREENS[screenName](node, decodeURIComponent(rest));
-    const active = {szukaj: 'radio', plyta: 'muzyka'}[screenName] || screenName;
+    const active = {szukaj: 'radio', piosenki: 'radio', plyta: 'muzyka', znajdz: 'muzyka'}[screenName] || screenName;
     tabs.replaceChildren(...TABS.map(([tab, image, label]) => make('button', {class: tab === active ? 'on' : '', 'aria-label': label, title: label, onclick: () => go('#/' + tab)}, icon(image))));
     showPlayer();
     const shown = address;
