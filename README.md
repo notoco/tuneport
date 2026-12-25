@@ -1,0 +1,17 @@
+# Tuneport
+
+Prywatna apka na Androida (11+): polskie radia z kafelków i muzyka z katalogów telefonu.
+
+- `assets/stations.js` – lista stacji: [Radio Browser](https://www.radio-browser.info) + [junguler/m3u-radio-music-playlists](https://github.com/junguler/m3u-radio-music-playlists), łączenie powtórzeń (`KNOWN`), kategorie (`CATEGORIES`)
+- `assets/stations.json` – lista na start; robi ją `test/make-list.sh`. Apka pobiera nową sama raz w tygodniu
+- `assets/app.js`, `app.css` – ekrany; `icons.js` – [Tabler Icons](https://tabler.io/icons) 3.36, MIT
+- `src/.../PlayerService.java` – odtwarzanie w tle (Media3), zapasowe adresy stacji, tytuły piosenek
+- `src/.../MainActivity.java` – WebView, spis muzyki, okładki (Deezer, iTunes), kopia zapasowa
+
+`./build.sh` buduje `build/tuneport.apk`, `./build.sh install` od razu instaluje przez adb.
+`./build.sh test` instaluje osobną apkę testową (`pl.domowe.tuneport.test`).
+`python3 test/serve.py` uruchamia stronę apki w przeglądarce na komputerze (radio gra, muzyki z telefonu nie ma).
+
+Nie zgub `debug.keystore` – aktualizacja podpisana innym kluczem wymaga odinstalowania (przepadają ulubione).
+
+Wygląd trzyma się `DESIGN.md`, wspólnego dla wszystkich moich aplikacji.

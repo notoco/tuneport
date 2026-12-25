@@ -1,0 +1,56 @@
+plugins { id("com.android.application") version "8.5.2" }
+
+android {
+    namespace = "pl.domowe.tuneport"
+    compileSdk = 35
+    defaultConfig {
+        applicationId = "pl.domowe.tuneport"
+        minSdk = 30
+        targetSdk = 35
+        versionCode = 1
+        versionName = "1.0"
+        manifestPlaceholders["label"] = "Tuneport"
+    }
+    sourceSets["main"].apply {
+        manifest.srcFile("AndroidManifest.xml")
+        java.setSrcDirs(listOf("src"))
+        res.setSrcDirs(listOf("res"))
+        assets.setSrcDirs(listOf("assets"))
+    }
+    signingConfigs {
+        create("own") {
+            storeFile = file("debug.keystore")
+            storePassword = "android"
+            keyAlias = "tuneport"
+            keyPassword = "android"
+        }
+    }
+    buildTypes {
+        release {
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
+            signingConfig = signingConfigs["own"]
+        }
+        // A separate app, which can be driven from a computer and leaves the real favorites alone.
+        debug {
+            applicationIdSuffix = ".test"
+            manifestPlaceholders["label"] = "Tuneport test"
+            isMinifyEnabled = true // the same code as in the real one
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
+            signingConfig = signingConfigs["own"]
+        }
+    }
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+    lint { checkReleaseBuilds = false }
+}
+
+dependencies {
+    val media3 = "1.8.0"
+    implementation("androidx.media3:media3-exoplayer:$media3")
+    implementation("androidx.media3:media3-exoplayer-hls:$media3")
+    implementation("androidx.media3:media3-session:$media3")
+}
