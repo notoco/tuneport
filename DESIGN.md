@@ -270,7 +270,7 @@ Kolor paska stanu i tła okna w `MainActivity.java`: jasny `0xfff2f6f0`, ciemny 
 Cały `ui/theme/Theme.kt`:
 
 ```kotlin
-package com.tomasz.brickscanner.ui.theme
+package com.example.app.ui.theme
 
 import android.app.Activity
 import androidx.compose.foundation.isSystemInDarkTheme

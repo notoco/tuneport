@@ -1,6 +1,6 @@
 # Tuneport
 
-Prywatna apka na Androida (11+): polskie radia z kafelków i muzyka z katalogów telefonu.
+Apka na Androida (11+): polskie radia z kafelków i muzyka z katalogów telefonu.
 
 - `assets/stations.js` – lista stacji: [Radio Browser](https://www.radio-browser.info) + [junguler/m3u-radio-music-playlists](https://github.com/junguler/m3u-radio-music-playlists), łączenie powtórzeń (`KNOWN`), kategorie (`CATEGORIES`)
 - `assets/stations.json` – lista na start; robi ją `test/make-list.sh`. Apka pobiera nową sama raz w tygodniu
@@ -25,3 +25,8 @@ Prywatna apka na Androida (11+): polskie radia z kafelków i muzyka z katalogów
 Nie zgub `debug.keystore` – aktualizacja podpisana innym kluczem wymaga odinstalowania (przepadają ulubione).
 
 Wygląd trzyma się `DESIGN.md`, wspólnego dla wszystkich moich aplikacji.
+
+## Licencja
+
+Kod: MIT (`LICENSE`). Czcionki: SIL OFL, ikony: Tabler Icons, MIT, odtwarzacz: AndroidX Media3, Apache 2.0.
+Nazwy i loga stacji należą do ich właścicieli; w repozytorium są tylko ich adresy.
