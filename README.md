@@ -1,6 +1,6 @@
 # Tuneport
 
-Apka na Androida (11+): polskie radia z kafelków i muzyka z katalogów telefonu.
+Apka na Androida (10+) i Android TV: polskie radia z kafelków i muzyka z katalogów telefonu.
 
 - `assets/stations.js` – lista stacji: [Radio Browser](https://www.radio-browser.info) + [junguler/m3u-radio-music-playlists](https://github.com/junguler/m3u-radio-music-playlists), łączenie powtórzeń (`KNOWN`), kategorie (`CATEGORIES`)
 - `assets/stations.json` – lista na start; robi ją `test/make-list.sh`. Apka pobiera nową sama raz w tygodniu
@@ -12,6 +12,9 @@ Apka na Androida (11+): polskie radia z kafelków i muzyka z katalogów telefonu
   Także dziury w zasięgu: gdy dźwięk ucichnie, obok starego połączenia powstaje drugie, zszywane z pamięcią w miejscu, gdzie oba mają te same bajty
 - `src/.../CarStart.java` – granie po połączeniu z wybranym urządzeniem Bluetooth (opcja)
 - `src/.../Updates.java`, `assets/updates.js` – nowe wersje z wydań na GitHubie: sprawdzanie raz na dobę (opcja), lista zmian i instalacja jednym stuknięciem
+- `assets/remote.js` – Android TV: ramka przesuwana strzałkami pilota; ta sama aplikacja działa na telefonie i telewizorze
+- `assets/own.js` – własne stacje: adres strumienia albo listy m3u lub pls
+- `assets/laser.js` – dźwięk szukającego lasera odtwarzacza CD (opcja), liczony, nie nagrany
 - `src/.../Recorder.java` – nagrywanie radia do `Music/Nagrania z radia`: strumień zapisany bez zmian (MP3 lub AAC)
 - `assets/panel.js` – pełny ekran jak wyświetlacz wieży z lat 90. i jego samoczynne włączanie
 - `assets/fonts` – czcionki motywu „Wieża z lat 90.”: Michroma i Handjet, licencja SIL OFL (pliki obok)

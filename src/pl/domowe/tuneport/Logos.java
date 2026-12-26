@@ -16,7 +16,6 @@ import java.nio.file.attribute.FileTime;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.Base64;
-import java.util.HexFormat;
 import java.util.stream.Stream;
 
 /** Logos of the stations, kept on the phone after the first download. Android may clear them when it runs out of space. */
@@ -94,7 +93,7 @@ class Logos {
 
     private static String name(String address) {
         try {
-            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(address.getBytes(StandardCharsets.UTF_8)), 0, 16);
+            return Bytes.hex(MessageDigest.getInstance("SHA-256").digest(address.getBytes(StandardCharsets.UTF_8)), 16);
         } catch (NoSuchAlgorithmException exc) {
             throw new IllegalStateException(exc);
         }

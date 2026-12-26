@@ -85,7 +85,7 @@ class Library {
 
     private JSONObject shipped() throws IOException, JSONException {
         try (InputStream all = context.getAssets().open("stations.json")) {
-            return new JSONObject().put("stations", new JSONArray(new String(all.readAllBytes(), StandardCharsets.UTF_8)));
+            return new JSONObject().put("stations", new JSONArray(new String(Bytes.read(all, Integer.MAX_VALUE), StandardCharsets.UTF_8)));
         }
     }
 

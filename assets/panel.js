@@ -459,10 +459,6 @@ function drawFullScreen(node) {
 }
 
 // It moves a little each minute, so the screen does not wear out in one place.
-setInterval(() => {
-    const minute = Math.floor(Date.now() / 60000);
-    panelCanvas.style.transform = `translate(${minute * 7 % 9 - 4}px, ${minute * 5 % 7 - 3}px)`;
-}, 5000);
 
 // ---- it comes by itself, when something plays and nobody touches the phone ----
 

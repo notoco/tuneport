@@ -98,7 +98,7 @@ svg.danger.danger { color: var(--danger); }
 .chip.letter:nth-child(2) span { font-size: 1rem; }
 .chip.letter:nth-child(3) span { font-size: 1.2rem; }
 .chip.letter:nth-child(4) span { font-size: 1.45rem; line-height: 1; }
-input[type=search] { width: 100%; min-height: 3.1rem; padding: .6rem 1.1rem .6rem 3rem; border: 0; border-radius: .875rem; background: var(--card); }
+input:is([type=search], [type=url], [type=text]) { width: 100%; min-height: 3.1rem; padding: .6rem 1.1rem .6rem 3rem; border: 0; border-radius: .875rem; background: var(--card); }
 input::placeholder { color: var(--soft); }
 .field { position: relative; margin: .4rem 0; }
 .field > svg { position: absolute; left: 1rem; top: .85rem; width: 1.4rem; height: 1.4rem; color: var(--soft); pointer-events: none; }
@@ -359,7 +359,7 @@ body { --meter: 5.5rem; }
 .whole { display: flex; flex-direction: column; height: 100vh; overflow: hidden; background: #000; cursor: pointer; touch-action: none; }
 .panel { display: block; flex: 1; width: 100vw; height: 0; min-height: 0; }
 /* wide keys, easy to hit in a car */
-.keys { display: flex; justify-content: center; gap: .6rem; padding: 0 1rem 1rem; }
+.keys { position: relative; z-index: 1; display: flex; justify-content: center; gap: .6rem; padding: 0 1rem 1rem; }
 .keys > div { display: flex; flex: 1; justify-content: center; gap: .6rem; }
 @media (orientation: portrait) { .keys { flex-direction: column; } .keys > div { flex: none; } }
 .whole .keys button { display: flex; flex: 1; align-items: center; justify-content: center; gap: .5rem; width: auto; max-width: 15rem; height: 4.5rem; border: 0; border-radius: .3rem; color: #aeb6ba; background: linear-gradient(#212327, #131417); box-shadow: inset 0 1px 0 #ffffff14, 0 0 0 1px #000; }
@@ -396,7 +396,7 @@ body { --meter: 5.5rem; }
 .hifi .tile .name { font-size: .6875rem; line-height: 1.35; }
 .hifi .tight .tile .name { font-size: .5625rem; }
 .hifi :is(.cover, #now .cover, .player .cover) { border-radius: .2rem; box-shadow: 0 0 0 1px #0b0c0d; }
-.hifi input[type=search] { border-radius: .3rem; background: var(--glass); box-shadow: inset 0 0 0 1px #23282b; color: var(--accent); font: 400 1.25rem Display, monospace; }
+.hifi input:is([type=search], [type=url], [type=text]) { border-radius: .3rem; background: var(--glass); box-shadow: inset 0 0 0 1px #23282b; color: var(--accent); font: 400 1.25rem Display, monospace; }
 .hifi input[type=checkbox] { border-radius: .15rem; }
 /* What is on: a little lamp in the key. */
 .hifi :is(.chip.on, .choice.on, .list li.on, .tile.on > button:first-child, #tabs .on) { background: linear-gradient(#33373b, #1d2023); color: var(--accent); }
@@ -426,8 +426,8 @@ body { --meter: 5.5rem; }
 .hifi .controls { gap: min(.6rem, 1.5vw); margin: 1rem 0 1.6rem; }
 .hifi .controls button { position: relative; border-radius: .3rem; height: 48px; overflow: visible; }
 .hifi .controls .play { width: 88px; height: 56px; }
-.hifi :is(#view, #now) .play { background: linear-gradient(#e4e6e9, #a9adb3 55%, #8d9197); color: #17181b; }
-.hifi :is(#view, #now) .play:active { background: linear-gradient(#8d9197, #b9bdc2); }
+.hifi :is(#view, #now) .play { color: var(--lit); background: linear-gradient(#2a2d32, #181a1d); }
+.hifi :is(#view, #now) .play:active { background: var(--pressed); }
 .hifi .controls button::after { position: absolute; top: calc(100% + .45rem); left: 50%; transform: translateX(-50%); font: .5rem/1 Case, sans-serif; letter-spacing: .06em; white-space: nowrap; color: var(--soft); }
 .hifi .controls .before::after { content: 'PREV'; }
 .hifi .controls .after::after { content: 'NEXT'; }
@@ -467,7 +467,7 @@ body { --meter: 5.5rem; }
 .amp .tile .name { font-size: .6875rem; line-height: 1.35; }
 .amp .tight .tile .name { font-size: .5625rem; }
 .amp :is(.cover, #now .cover, .player .cover) { border-radius: .25rem; box-shadow: 0 0 0 1px #8f897c; }
-.amp input[type=search] { border-radius: .4rem; background: #1a120b; color: var(--lit); }
+.amp input:is([type=search], [type=url], [type=text]) { border-radius: .4rem; background: #1a120b; color: var(--lit); }
 .amp :is(.chip.on, .choice.on, .list li.on, .tile.on > button:first-child) { background: linear-gradient(#fff0cd, #edd19a); color: #6b2c0a; }
 .amp #sheet { border-radius: .6rem .6rem 0 0; border-top: .7rem solid #5b3015; }
 /* walnut, with the glass of the tuner in it */
@@ -511,3 +511,37 @@ body { --meter: 5.5rem; }
 .notes li { margin: .35rem 0; }
 .updating { margin-bottom: 1rem; }
 .updating .button { width: 100%; }
+
+/* Adding a station */
+.own { display: grid; gap: .6rem; padding: .5rem .25rem; }
+#sheet { scroll-padding-top: 5rem; }
+.own p { margin: 0; }
+.own input:is([type=url], [type=text]) { padding-left: 1rem; }
+
+/* A TV: seen from a sofa, moved by a remote, and its edges may be cut */
+.tv { font-size: 17px; }
+/* A key is lit all around, as if the light came through the gap between it and the case: under a finger for a moment, with a remote as long as it is chosen. */
+:where(button, li:has(> label > input)) { position: relative; }
+:is(button, input):focus { outline: none; }
+:is(button:not(.live), li:has(> label > input))::before {
+    --light: var(--accent);
+    content: ''; position: absolute; inset: 0; z-index: 1; border: var(--beam, 2px) solid var(--light); border-radius: inherit; pointer-events: none;
+    background: linear-gradient(transparent 55%, color-mix(in srgb, var(--light) 22%, transparent)); opacity: 0; transition: opacity .5s ease-out;
+}
+:is(.hifi, .amp) :is(button:not(.live), li:has(> label > input))::before { --light: var(--lit); }
+:is(button:not(:disabled), li:has(> label > input)):active::before, .framed :is(button:focus, li:has(> label > input:focus))::before { opacity: 1; transition: none; }
+.tile.tile.tile > button::before { background: none; } /* the picture keeps its colours */
+:is(.field, .own) input:focus { box-shadow: inset 0 0 0 1px var(--accent), inset 0 -2px 0 var(--accent) !important; }
+.tv { --beam: 3px; }
+/* Keys with a sign alone are keys too, not circles. */
+:is(.hifi, .amp) button.icon.icon { border-radius: .35rem; }
+input[type=range]:focus { outline: 2px solid var(--accent); outline-offset: 2px; }
+.tv .chips.line { padding-block: .4rem; }
+.tv ::-webkit-scrollbar { display: none; }
+.tv #tabs { inset: 1.4rem auto 1.4rem 1.6rem; }
+.tv #now { inset: 1.4rem 1.6rem 1.4rem auto; }
+.tv .whole { box-sizing: border-box; width: 100vw; margin-left: calc(50% - 50vw); padding: 1.2rem 1.6rem; }
+.tv .full .corner { margin: 0; }
+.tv .full .head { padding: 1.4rem 1.6rem; }
+.tv .panel { width: 100%; }
+.tv #sheet { inset: 1rem 0 auto; border-radius: 1rem; } /* the keyboard comes from below */

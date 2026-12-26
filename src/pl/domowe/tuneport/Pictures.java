@@ -23,7 +23,6 @@ import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
 import java.security.MessageDigest;
 import java.security.SecureRandom;
-import java.util.HexFormat;
 import java.util.List;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -61,13 +60,13 @@ class Pictures implements BitmapLoader {
         if (secret.isEmpty()) {
             byte[] random = new byte[32];
             new SecureRandom().nextBytes(random);
-            secret = HexFormat.of().formatHex(random);
+            secret = Bytes.hex(random, random.length);
             kept.edit().putString("secret", secret).apply();
         }
         try {
             Mac mac = Mac.getInstance("HmacSHA256");
             mac.init(new SecretKeySpec(secret.getBytes(StandardCharsets.US_ASCII), "HmacSHA256"));
-            return HexFormat.of().formatHex(mac.doFinal(text.getBytes(StandardCharsets.UTF_8)), 0, 16);
+            return Bytes.hex(mac.doFinal(text.getBytes(StandardCharsets.UTF_8)), 16);
         } catch (GeneralSecurityException exc) {
             throw new IllegalStateException(exc);
         }

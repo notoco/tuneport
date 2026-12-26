@@ -60,6 +60,7 @@ const DAY = 24 * 3600 * 1000;
 const DEFAULTS = {
     liked: [], // songs from the radio: {song, station, time}
     favorites: [], // whole stations, in the user's order
+    own: [], // the user's stations, as in stations.json
     category: '',
     last: null, // {items, index}: what played last, also after the app was closed
     edition: 0, // of the list of stations shipped with the app
@@ -67,7 +68,7 @@ const DEFAULTS = {
     update: null, // {at, list}: what GitHub told about versions
     listed: 0, // when the list of stations was downloaded
     covers: {}, // folder -> {at, found, query}: covers looked for in the net
-    options: {theme: 'tower', accent: 'green', size: 1, stations: 1, records: 1, folder: '', hidden: [], covers: true, light: false, level: false, songCovers: true, shuffle: false, repeat: 0, sound: [0, 0, 0, 0, 0, 0, 0], spectrum: 'tower', glow: 'turquoise', timeLeft: false, timeShift: false, stock: false, resume: false, updates: true, car: ['', ''], wholeAfter: 30, whole: 'zegar'},
+    options: {theme: 'tower', accent: 'green', size: 1, stations: 1, records: 1, folder: '', hidden: [], covers: true, light: false, level: false, songCovers: true, shuffle: false, repeat: 0, sound: [0, 0, 0, 0, 0, 0, 0], spectrum: 'tower', glow: 'turquoise', timeLeft: false, timeShift: false, stock: false, resume: false, laser: false, updates: true, car: ['', ''], wholeAfter: 30, whole: 'zegar'},
 };
 
 function readState(text) {
@@ -108,7 +109,7 @@ function tellCar(wait = 3000) {
             readMusic();
         }
         const lists = {
-            stations: {stations: stationList.all, cats: CATEGORIES.map(([id, name]) => [id, name])},
+            stations: {stations: stationList.all, cats: [...state.own.length ? [[MINE, 'Własne']] : [], ...CATEGORIES.map(([id, name]) => [id, name])]},
             own: {favorites: state.favorites, records: [...records?.values() ?? []]},
         };
         for (const [name, list] of Object.entries(lists)) {
@@ -180,9 +181,16 @@ const currentItem = () => state.last?.items[state.last.index] || null;
 function start(items, index, position = 0, reach = 100) {
     // Long lists are cut: next and previous need only the neighbours.
     const from = Math.max(0, index - reach);
+    const before = currentItem();
     state.last = {items: items.slice(from, index + reach), index: index - from};
     save();
-    resume(position);
+    if (items[index].kind === 'track') {
+        const old = items.findIndex((item) => item.id === before?.id);
+        withLaser(old < 0 ? .8 : Math.abs(index - old) / Math.max(8, items.length), () => resume(position));
+        showPlayer();
+    } else {
+        resume(position);
+    }
 }
 
 // Where the record was stopped: {id, position}, or null.
@@ -237,7 +245,12 @@ function skip(step, swiped) {
         return;
     }
     if (android && player.id && !player.error) {
-        (step > 0 ? android.next() : swiped ? android.before() : android.previous());
+        const action = () => step > 0 ? android.next() : swiped ? android.before() : android.previous();
+        if (currentItem()?.kind === 'track') {
+            withLaser(.1, action);
+        } else {
+            action();
+        }
     } else {
         const next = neighbour(step);
         if (next >= 0) {
@@ -251,6 +264,9 @@ function skip(step, swiped) {
 // Called from Java at each change.
 let opened = false;
 window.playerState = (told) => {
+    if (laserBusy()) {
+        return; // the player still tells about the song before
+    }
     player = {art: '', ...told, at: Date.now()};
     // The first word from the player itself: only now it is known that nothing plays yet.
     if (told.ready && !opened) {
@@ -883,10 +899,12 @@ async function loadStations() {
         state.edition = EDITION;
         save();
     }
+    stationList.all = withOwn(stationList.all);
 }
 
 // Their addresses change; the user's order stays.
 function updateFavorites() {
+    stationList.all = withOwn(stationList.all);
     const byId = new Map(stationList.all.map((station) => [station.id, station]));
     state.favorites = state.favorites.map((station) => byId.has(station.id) ? {...byId.get(station.id), kind: 'radio'} : station);
 }
@@ -964,7 +982,8 @@ function stationSheet(station) {
     openSheet(station.name,
         choice('heart', place >= 0 ? 'Usuń z ulubionych' : 'Dodaj do ulubionych', () => closeSheet(() => { toggleFavorite(station); route(); })),
         place > 0 ? choice('arrow-up', 'Przesuń wcześniej', move(-1)) : '',
-        place >= 0 && place < state.favorites.length - 1 ? choice('arrow-down', 'Przesuń dalej', move(1)) : '');
+        place >= 0 && place < state.favorites.length - 1 ? choice('arrow-down', 'Przesuń dalej', move(1)) : '',
+        station.cats?.includes(MINE) ? [choice('pencil', 'Zmień nazwę lub adres', () => ownSheet(station)), choice('trash', 'Usuń stację', () => closeSheet(() => dropOwn(station)))] : '');
 }
 
 // What was searched for is mostly to be kept, so each found station has its heart, whatever the size of the tiles.
@@ -1008,11 +1027,14 @@ function drawFavorites(node) {
 async function drawRadio(node) {
     const body = make('div', {}, spinner());
     const chips = make('div', {class: 'chips line'});
-    add(node, topLine('Radio', iconButton('history', 'Co leciało', () => go('#/piosenki')), searchButton()), chips, body);
+    add(node, topLine('Radio', iconButton('history', 'Co leciało', () => go('#/piosenki')), iconButton('plus', 'Dodaj własną stację', () => ownSheet()), searchButton()), chips, body);
     await stationList.ready;
+    if (state.category === MINE && !state.own.length) {
+        state.category = '';
+    }
     const paint = () => {
         const scrolled = chips.scrollLeft;
-        chips.replaceChildren(...[['', 'Popularne', 'trending-up'], ...CATEGORIES].map(([id, label, image]) => chip(label, state.category === id, () => {
+        chips.replaceChildren(...[['', 'Popularne', 'trending-up'], ...state.own.length ? [[MINE, 'Własne', 'link']] : [], ...CATEGORIES].map(([id, label, image]) => chip(label, state.category === id, () => {
             state.category = id;
             save();
             paint();
@@ -1048,7 +1070,7 @@ async function drawSearch(node) {
         found.replaceChildren();
         if (isUrl(searched)) {
             const own = {id: 'url:' + searched, name: new URL(searched).hostname, logo: '', cats: [], urls: [searched]};
-            add(found, make('h2', {}, 'Własny adres'), tileGrid([own], true, true));
+            add(found, make('h2', {}, 'Własny adres'), tileGrid([own], true, true), wideButton('plus', 'Dodaj do własnych stacji', () => ownSheet(null, searched), 'quiet wide'));
         } else if (searched.length > 1) {
             const words = plain(searched).split(/\s+/);
             const list = stationList.all.filter((station) => words.every((word) => plain(station.name).includes(word)));
@@ -1992,7 +2014,7 @@ function drawSettings(node) {
         make('h2', {}, 'Samo włączanie'), make('ul', {class: 'ticks'}, tick('resume', 'Graj od razu po otwarciu', 'Ostatnią stację albo płytę'),
             android ? make('li', {}, make('button', {class: 'choice', onclick: chooseCar}, make('span', {class: 'grow'}, 'Graj po połączeniu z Bluetooth', make('span', {class: 'soft small block'}, options.car[0] ? options.car[1] : 'Wyłączone. Na przykład z autem')), icon('chevron-right'))) : ''),
         make('h2', {}, 'Dźwięk'), make('ul', {class: 'ticks'}, make('li', {}, make('button', {class: 'choice', onclick: () => soundSheet(() => { soundLabel.textContent = soundName(); })}, make('span', {class: 'grow'}, 'Korektor dźwięku', soundLabel), icon('chevron-right'))), make('li', {}, make('button', {class: 'choice', onclick: () => choose('Analizator widma', SPECTRA, options.spectrum, (value) => set('spectrum', value))},
-            make('span', {class: 'grow'}, 'Analizator widma', make('span', {class: 'soft small block'}, (SPECTRA.find(([name]) => name === spectrumStyle()) || SPECTRA.at(-1))[1] + ', na ekranie odtwarzania i na pasku na dole')), icon('chevron-right'))), tick('level', 'Wyrównuj głośność', 'Stacje i płyty grają podobnie głośno')),
+            make('span', {class: 'grow'}, 'Analizator widma', make('span', {class: 'soft small block'}, (SPECTRA.find(([name]) => name === spectrumStyle()) || SPECTRA.at(-1))[1] + ', na ekranie odtwarzania i na pasku na dole')), icon('chevron-right'))), tick('level', 'Wyrównuj głośność', 'Stacje i płyty grają podobnie głośno'), tick('laser', 'Dźwięk lasera CD', 'Silniczek odtwarzacza przy ręcznej zmianie utworu')),
         make('h2', {}, 'Muzyka'), make('ul', {class: 'ticks'},
             make('li', {}, tiles('Wielkość okładek płyt', 'records')),
             make('li', {}, make('button', {class: 'choice', onclick: () => {
@@ -2006,7 +2028,7 @@ function drawSettings(node) {
             make('li', {}, make('label', {}, make('input', {type: 'checkbox', checked: options.covers, onchange: (event) => set('covers', event.target.checked)}),
                 make('span', {}, 'Szukaj brakujących okładek w sieci', make('span', {class: 'soft small block'}, 'Wysyła wykonawcę i tytuł płyty do Deezera i iTunes'))))),
         make('h2', {}, 'Kopia zapasowa'), make('p', {class: 'soft small'}, 'Ulubione stacje i ustawienia w jednym pliku w Pobranych.'),
-        make('div', {class: 'chips'}, chip('Zapisz', false, () => android?.save(JSON.stringify({app: 'tuneport', favorites: state.favorites, options})), 'download'), chip('Wczytaj', false, () => android?.pick(), 'upload')),
+        make('div', {class: 'chips'}, chip('Zapisz', false, () => android?.save(JSON.stringify({app: 'tuneport', favorites: state.favorites, own: state.own, options})), 'download'), chip('Wczytaj', false, () => android?.pick(), 'upload')),
         make('h2', {}, 'O aplikacji'), make('p', {}, 'Tuneport ' + (android?.version() || '')),
         android ? make('ul', {class: 'ticks'}, make('li', {}, updateButton()), tick('updates', 'Sprawdzaj nowe wersje', 'Raz na dobę pyta GitHuba, nic o Tobie nie wysyła')) : '',
         make('p', {class: 'small soft'}, 'Stacje: Radio Browser i lista junguler/m3u-radio-music-playlists z GitHuba. Okładki: Deezer i iTunes. Ikony: Tabler Icons.'));
@@ -2020,13 +2042,14 @@ window.restoreBackup = (text) => {
     } catch (error) {
         console.error(error);
     }
-    const stations = Array.isArray(backup?.favorites) ? backup.favorites.filter((one) => one?.id && one.name && Array.isArray(one.urls) && one.urls.length && one.urls.every((url) => typeof url === 'string' && isUrl(url))) : [];
+    const stations = Array.isArray(backup?.favorites) ? backup.favorites.filter(isStation) : [];
     if (backup?.app !== 'tuneport' || stations.length !== backup.favorites?.length) {
         toast('To nie jest kopia z Tuneporta');
         return;
     }
-    openSheet('Wczytać kopię?', make('p', {}, 'Ulubionych stacji w kopii: ' + stations.length + '. Zastąpią obecne ulubione i ustawienia.'), wideButton('check', 'Wczytaj kopię', () => closeSheet(() => {
+    openSheet('Wczytać kopię?', make('p', {}, 'Ulubionych stacji w kopii: ' + stations.length + '. Kopia zastąpi obecne ulubione, własne stacje i ustawienia.'), wideButton('check', 'Wczytaj kopię', () => closeSheet(() => {
         state.favorites = stations;
+        setOwn((Array.isArray(backup.own) ? backup.own : []).filter(isStation).map((one) => ({...one, cats: [MINE]})));
         state.options = {...DEFAULTS.options, ...backup.options};
         state.options.hidden = Array.isArray(state.options.hidden) ? state.options.hidden.filter((one) => typeof one === 'string') : [];
         records = null;

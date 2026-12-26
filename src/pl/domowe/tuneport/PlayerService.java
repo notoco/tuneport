@@ -349,13 +349,15 @@ public class PlayerService extends MediaLibraryService {
             return;
         }
         // Some stations send a stock of sound at the start: that is their usual delay, not turning back.
-        if (player.isPlaying() && System.nanoTime() - recording.since < 8_000_000_000L) {
+        // Later it may grow too, when a station sends more at once or a hole in the network was joined.
+        recording.turned |= !player.getPlayWhenReady();
+        if (!recording.turned || (player.isPlaying() && System.nanoTime() - recording.since < 8_000_000_000L)) {
             recording.base = Math.max(recording.base, lag);
         }
         if (recording.base >= 0) {
             long behind = lag - recording.base;
             long back = (long) ((recording.written() - recording.oldest()) / bytesPerMs(recording)) - recording.base - 1000;
-            shifted = new long[] {behind < LIVE ? 0 : behind, Math.max(behind, back)};
+            shifted = new long[] {behind < LIVE || !recording.turned ? 0 : behind, Math.max(behind, back)};
         }
     }
 
@@ -376,6 +378,7 @@ public class PlayerService extends MediaLibraryService {
         if (recording == null || recording.base < 0) {
             return;
         }
+        recording.turned = behind >= LIVE;
         if (behind < LIVE && recording.ended()) {
             timeShift.stop(); // a new connection is the only live sound
         } else {

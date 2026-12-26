@@ -37,7 +37,12 @@ class Songs {
     /** Some stations put their name first: "Eska ROCK: Lombard - Gołębi puch". */
     static String clean(String told, String station) {
         // ESKA writes an apostrophe as a code, a backslash and u0027.
-        String text = CODE.matcher(told).replaceAll((code) -> Matcher.quoteReplacement(String.valueOf((char) Integer.parseInt(code.group(1), 16))));
+        Matcher code = CODE.matcher(told);
+        StringBuffer read = new StringBuffer(); // a StringBuilder needs Android 14 here
+        while (code.find()) {
+            code.appendReplacement(read, Matcher.quoteReplacement(String.valueOf((char) Integer.parseInt(code.group(1), 16))));
+        }
+        String text = code.appendTail(read).toString();
         int colon = text.indexOf(": ");
         if (colon < 0) {
             return text;

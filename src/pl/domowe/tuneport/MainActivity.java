@@ -8,6 +8,7 @@ import android.bluetooth.BluetoothDevice;
 import android.bluetooth.BluetoothManager;
 import android.content.ClipData;
 import android.content.ClipboardManager;
+import android.content.ActivityNotFoundException;
 import android.content.ComponentName;
 import android.content.ContentUris;
 import android.content.ContentValues;
@@ -64,6 +65,7 @@ import java.nio.file.Files;
 import java.nio.file.StandardCopyOption;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import org.json.JSONArray;
@@ -102,6 +104,10 @@ public class MainActivity extends Activity {
         root = new FrameLayout(this);
         root.addView(web);
         root.setOnApplyWindowInsetsListener((View view, WindowInsets insets) -> {
+            if (Build.VERSION.SDK_INT < 30) {
+                view.setPadding(insets.getSystemWindowInsetLeft(), insets.getSystemWindowInsetTop(), insets.getSystemWindowInsetRight(), insets.getSystemWindowInsetBottom());
+                return insets.consumeSystemWindowInsets();
+            }
             Insets edges = insets.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout() | WindowInsets.Type.ime());
             view.setPadding(edges.left, edges.top, edges.right, edges.bottom);
             return WindowInsets.CONSUMED;
@@ -125,6 +131,7 @@ public class MainActivity extends Activity {
             }
         });
         web.loadUrl(HOME);
+        web.requestFocus(); // the lit frame shows only in a chosen window
 
         connecting = new MediaController.Builder(this, new SessionToken(this, new ComponentName(this, PlayerService.class))).buildAsync();
         connecting.addListener(() -> {
@@ -259,6 +266,11 @@ public class MainActivity extends Activity {
             }
         }
 
+        @JavascriptInterface
+        public boolean tv() {
+            return getPackageManager().hasSystemFeature(PackageManager.FEATURE_LEANBACK);
+        }
+
         // Tells the page how it goes by window.updateTold.
         @JavascriptInterface
         public void update(String address) {
@@ -278,6 +290,10 @@ public class MainActivity extends Activity {
                 root.setBackgroundColor(color);
                 web.setBackgroundColor(color);
                 getWindow().setStatusBarColor(color);
+                if (Build.VERSION.SDK_INT < 30) {
+                    root.setSystemUiVisibility(dark ? 0 : View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
+                    return;
+                }
                 int flags = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS | WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
                 getWindow().getInsetsController().setSystemBarsAppearance(dark ? 0 : flags, flags);
             });
@@ -319,6 +335,12 @@ public class MainActivity extends Activity {
                 }
                 player.play();
             });
+        }
+
+        // Silence for the sound of the laser.
+        @JavascriptInterface
+        public void hush() {
+            onPlayer(() -> player.pause());
         }
 
         @JavascriptInterface
@@ -446,6 +468,9 @@ public class MainActivity extends Activity {
                 } else {
                     getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
                 }
+                if (Build.VERSION.SDK_INT < 30) {
+                    return; // the bar stays
+                }
                 WindowInsetsController bars = getWindow().getInsetsController();
                 if (whole) {
                     bars.hide(WindowInsets.Type.navigationBars());
@@ -474,6 +499,9 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public void statusBar(boolean shown) {
             runOnUiThread(() -> {
+                if (Build.VERSION.SDK_INT < 30) {
+                    return;
+                }
                 WindowInsetsController bars = getWindow().getInsetsController();
                 bars.setSystemBarsBehavior(WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
                 if (shown) {
@@ -602,7 +630,13 @@ public class MainActivity extends Activity {
             Intent open = new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*")
                     .putExtra(DocumentsContract.EXTRA_INITIAL_URI, DocumentsContract.buildDocumentUri(
                             "com.android.externalstorage.documents", "primary:" + Environment.DIRECTORY_DOWNLOADS));
-            runOnUiThread(() -> startActivityForResult(open, PICK_BACKUP));
+            runOnUiThread(() -> {
+                try {
+                    startActivityForResult(open, PICK_BACKUP);
+                } catch (ActivityNotFoundException exc) {
+                    web.evaluateJavascript("toast('Na tym urządzeniu nie ma wyboru plików')", null);
+                }
+            });
         }
     }
 
@@ -641,7 +675,7 @@ public class MainActivity extends Activity {
             return;
         }
         try (InputStream in = getContentResolver().openInputStream(data.getData())) {
-            String json = new String(in.readNBytes(TEXT_LIMIT), StandardCharsets.UTF_8);
+            String json = new String(Bytes.read(in, TEXT_LIMIT), StandardCharsets.UTF_8);
             web.evaluateJavascript("restoreBackup(" + JSONObject.quote(json) + ")", null);
         } catch (IOException | RuntimeException exc) {
             toast("Nie udało się odczytać pliku");
@@ -681,7 +715,7 @@ public class MainActivity extends Activity {
                     throw new IOException("HTTP " + status);
                 }
                 try (InputStream in = connection.getInputStream()) {
-                    byte[] body = in.readNBytes(limit + 1);
+                    byte[] body = Bytes.read(in, limit + 1);
                     if (body.length > limit) {
                         throw new IOException("za duże");
                     }
@@ -692,6 +726,64 @@ public class MainActivity extends Activity {
             }
         }
         throw new IOException("przekierowania");
+    }
+
+    // What an address typed by the user is: {name} of a stream or {list} with the text of a playlist.
+    private WebResourceResponse stream(String address) {
+        HttpURLConnection connection = null;
+        try {
+            URL url = new URL(address);
+            for (int hop = 0; ; hop++) {
+                connection = (HttpURLConnection) url.openConnection();
+                connection.setConnectTimeout(8000);
+                connection.setReadTimeout(8000);
+                connection.setInstanceFollowRedirects(false); // it would not go between http and https
+                connection.setRequestProperty("User-Agent", "Tuneport");
+                connection.setRequestProperty("Icy-MetaData", "0");
+                String next = connection.getResponseCode() / 100 == 3 ? connection.getHeaderField("Location") : null;
+                if (next == null || hop == 5) {
+                    break;
+                }
+                connection.disconnect();
+                url = new URL(url, next);
+                if (!url.getProtocol().startsWith("http")) {
+                    return error(400, "To nie jest adres radia.");
+                }
+            }
+            int code = connection.getResponseCode();
+            if (code != HttpURLConnection.HTTP_OK) {
+                return error(502, "Serwer odpowiada błędem " + code + ".");
+            }
+            String type = String.valueOf(connection.getContentType()).toLowerCase(Locale.ROOT);
+            JSONObject told = new JSONObject();
+            String name = connection.getHeaderField("icy-name");
+            // Headers come as Latin letters, but stations send UTF-8.
+            told.put("name", name == null ? "" : new String(name.getBytes(StandardCharsets.ISO_8859_1), StandardCharsets.UTF_8).trim());
+            boolean listed = type.contains("mpegurl") || type.contains("scpls") || url.getPath().toLowerCase(Locale.ROOT).matches(".*\\.(m3u8?|pls)");
+            if (listed) {
+                byte[] start = new byte[262_144];
+                int size = 0;
+                try (InputStream in = connection.getInputStream()) {
+                    for (int count; size < start.length && (count = in.read(start, size, start.length - size)) > 0; ) {
+                        size += count;
+                    }
+                }
+                String text = new String(start, 0, size, StandardCharsets.UTF_8).replace("\uFEFF", "");
+                if (!text.contains("#EXT-X-")) { // with it, the list is a stream itself
+                    told.put("list", text);
+                }
+            } else if (!type.startsWith("audio/") && !type.startsWith("video/") && !type.contains("ogg") && !type.contains("octet-stream")) {
+                return error(415, "Pod tym adresem nie ma radia, tylko " + (type.startsWith("text/html") ? "strona internetowa." : "plik innego rodzaju."));
+            }
+            return reply("application/json", "no-store", new ByteArrayInputStream(told.toString().getBytes(StandardCharsets.UTF_8)));
+        } catch (IOException | JSONException | RuntimeException exc) {
+            Log.w(TAG, "stream", exc);
+            return error(502, "Serwer nie odpowiada.");
+        } finally {
+            if (connection != null) {
+                connection.disconnect();
+            }
+        }
     }
 
     private WebResourceResponse fetch(String address) {
@@ -750,6 +842,7 @@ public class MainActivity extends Activity {
             }
             switch (path) {
                 case "/fetch": return fetch(uri.getQueryParameter("url"));
+                case "/stream": return stream(uri.getQueryParameter("url"));
                 case "/logo": return logo(uri.getQueryParameter("url"), uri.getQueryParameter("on"));
                 case "/art": return art(uri.getQueryParameter("folder"), uri.getQueryParameter("id"), uri.getQueryParameter("any") != null);
                 default:

@@ -5,10 +5,10 @@ android {
     compileSdk = 35
     defaultConfig {
         applicationId = "pl.domowe.tuneport"
-        minSdk = 30
+        minSdk = 29
         targetSdk = 35
-        versionCode = 17
-        versionName = "2.4"
+        versionCode = 18
+        versionName = "2.5"
         manifestPlaceholders["label"] = "Tuneport"
     }
     sourceSets["main"].apply {
@@ -45,7 +45,7 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
-    lint { checkReleaseBuilds = false }
+    lint { checkReleaseBuilds = false; checkOnly += "NewApi" } // ./gradlew lintDebug finds what older Android does not have
 }
 
 dependencies {

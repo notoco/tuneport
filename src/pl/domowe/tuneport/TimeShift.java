@@ -138,6 +138,7 @@ class TimeShift implements DataSource.Factory {
         int joined;
         int holes; // of those joined
         long base = -1; // ms: how far behind the newest byte the sound is when it is "live"
+        boolean turned; // back by the user or by a pause; any other delay is only a stock and is not shown
         final long since = System.nanoTime();
 
         Recording(DataSource source, int metaint, int kilobits, long kept, DataSource.Factory net, DataSpec asked, String kind) {
