@@ -1,9 +1,12 @@
 package pl.domowe.tuneport;
 
 import android.app.PendingIntent;
+import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
+import android.content.IntentFilter;
 import android.content.SharedPreferences;
+import android.database.Cursor;
 import android.net.ConnectivityManager;
 import android.net.Uri;
 import android.os.Bundle;
@@ -34,9 +37,14 @@ import androidx.media3.exoplayer.source.ShuffleOrder;
 import androidx.media3.extractor.DefaultExtractorsFactory;
 import androidx.media3.extractor.metadata.icy.IcyInfo;
 import androidx.media3.session.CacheBitmapLoader;
+import androidx.media3.session.CommandButton;
+import androidx.media3.session.LibraryResult;
+import androidx.media3.session.MediaLibraryService;
 import androidx.media3.session.MediaNotification;
 import androidx.media3.session.MediaSession;
-import androidx.media3.session.MediaSessionService;
+import androidx.media3.session.SessionCommand;
+import androidx.media3.session.SessionResult;
+import com.google.common.collect.ImmutableList;
 import com.google.common.util.concurrent.Futures;
 import com.google.common.util.concurrent.ListenableFuture;
 import java.io.File;
@@ -50,6 +58,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -61,11 +70,12 @@ import org.json.JSONObject;
 
 /** Plays in the background; Media3 adds the notification, the lock screen and the buttons of headphones. */
 @UnstableApi
-public class PlayerService extends MediaSessionService {
+public class PlayerService extends MediaLibraryService {
     static final String RADIO = "radio"; // extras of each item: is it a station
     static final String URLS = "urls"; // and its addresses, the first one and the spares
     private static final String LIGHT = "light"; // the address with a low bitrate
     private static final String LOGO = "logo";
+    static final String GLOW = "glow";
     // Settings of the page the player needs also without it, in the preferences "options".
     static final String SAVE_DATA = "light";
     static final String LEVEL = "level";
@@ -109,7 +119,19 @@ public class PlayerService extends MediaSessionService {
     private long pausedAt;
     private final Runnable retry = this::tryAgain;
     private ExoPlayer player;
-    private MediaSession session;
+    private MediaLibrarySession session;
+    private Library library;
+    private String buttons = "";
+    private boolean inCar;
+    private final BroadcastReceiver carWatch = new BroadcastReceiver() {
+        @Override
+        public void onReceive(Context context, Intent intent) {
+            askCar();
+        }
+    };
+    private static final SessionCommand BACK = new SessionCommand("back", Bundle.EMPTY);
+    private static final SessionCommand TAPE = new SessionCommand("tape", Bundle.EMPTY);
+    private static final long JUMP = 30_000;
     private Pictures pictures;
     private volatile int tries;
     private final Leveler leveler = new Leveler();
@@ -117,6 +139,7 @@ public class PlayerService extends MediaSessionService {
     static final Spectrum spectrum = new Spectrum(); // the page of the same process asks it directly
     private final Map<String, String> light = new ConcurrentHashMap<>(); // the usual address -> the light one
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
+    private final ExecutorService reader = Executors.newSingleThreadExecutor(); // of the lists for the car
     private final Runnable placeKeeper = this::keepPlace;
     private SharedPreferences options;
     private final SharedPreferences.OnSharedPreferenceChangeListener optionsChanged = (all, key) -> useOptions(key);
@@ -155,7 +178,10 @@ public class PlayerService extends MediaSessionService {
         useOptions(SOUND);
         PendingIntent open = PendingIntent.getActivity(this, 0, new Intent(this, MainActivity.class), PendingIntent.FLAG_IMMUTABLE);
         pictures = new Pictures(this);
-        session = new MediaSession.Builder(this, new LivePlayer(player)).setBitmapLoader(new CacheBitmapLoader(pictures)).setSessionActivity(open).setCallback(new Callback()).build();
+        library = new Library(this);
+        registerReceiver(carWatch, new IntentFilter("androidx.car.app.connection.action.CAR_CONNECTION_UPDATED"), Context.RECEIVER_EXPORTED);
+        askCar();
+        session = new MediaLibrarySession.Builder(this, new LivePlayer(player), new Callback()).setBitmapLoader(new CacheBitmapLoader(pictures)).setSessionActivity(open).build();
     }
 
     // Started by "play" of a car or headphones with the app closed: the last station or record plays again.
@@ -187,7 +213,7 @@ public class PlayerService extends MediaSessionService {
     }
 
     @Override
-    public MediaSession onGetSession(MediaSession.ControllerInfo controller) {
+    public MediaLibrarySession onGetSession(MediaSession.ControllerInfo controller) {
         return session;
     }
 
@@ -263,6 +289,7 @@ public class PlayerService extends MediaSessionService {
             unheard = unheard();
             recordedFor = Math.max(0, recorder.size() - unheard) * 1000 / timeShift.bytesPerSecond();
         }
+        showButtons();
         recordable = timeShift.kind != null && player.isPlaying() && isRadio(player.getCurrentMediaItem());
         TimeShift.Recording recording = timeShift.current();
         if (recording == null || !timeShift.on || !isRadio(player.getCurrentMediaItem())) {
@@ -303,6 +330,67 @@ public class PlayerService extends MediaSessionService {
         player.seekToDefaultPosition();
         player.prepare();
         session.getPlayer().play();
+    }
+
+    // ---- the car and the notification ----
+
+    static void libraryChanged() {
+        if (running != null) {
+            running.session.notifyChildrenChanged(Library.ROOT, Integer.MAX_VALUE, null);
+        }
+    }
+
+    // Android Auto tells this to every app; the answer 2 is a phone showing itself on the car's screen.
+    private void askCar() {
+        reader.execute(() -> {
+            boolean now = false;
+            try (Cursor answer = getContentResolver().query(Uri.parse("content://androidx.car.app.connection"), new String[]{"CarConnectionState"}, null, null, null)) {
+                now = answer != null && answer.moveToFirst() && answer.getInt(0) == 2;
+            } catch (RuntimeException exc) {
+                Log.i("Tuneport", "no Android Auto", exc);
+            }
+            boolean there = now;
+            handler.post(() -> {
+                inCar = there;
+                dress();
+            });
+        });
+    }
+
+    // In the car a station without a song's cover shows its name on the display of a tower.
+    private Uri stationArt(MediaItem item) {
+        String logo = item.mediaMetadata.extras.getString(LOGO, "");
+        return inCar ? Pictures.tower(this, String.valueOf(item.mediaMetadata.station), options.getString(GLOW, "turquoise")) : logo.isEmpty() ? null : Uri.parse(logo);
+    }
+
+    private void dress() {
+        MediaItem item = player.getCurrentMediaItem();
+        if (!isRadio(item) || Pictures.is(item.mediaMetadata.artworkUri, "song")) {
+            return;
+        }
+        Uri art = stationArt(item);
+        if (!Objects.equals(art, item.mediaMetadata.artworkUri)) {
+            player.replaceMediaItem(player.getCurrentMediaItemIndex(), item.buildUpon().setMediaMetadata(item.mediaMetadata.buildUpon().setArtworkUri(art).build()).build());
+        }
+    }
+
+    // Next to play, next and previous, which are always there.
+    private void showButtons() {
+        boolean radio = isRadio(player.getCurrentMediaItem()) && timeShift.kind != null;
+        String wanted = radio + " " + (shifted != null) + " " + (recorder != null);
+        if (wanted.equals(buttons) || session == null) {
+            return;
+        }
+        buttons = wanted;
+        List<CommandButton> all = new ArrayList<>();
+        if (radio && shifted != null) {
+            all.add(new CommandButton.Builder(CommandButton.ICON_SKIP_BACK_30).setSessionCommand(BACK).setDisplayName("Cofnij o 30 sekund").setSlots(CommandButton.SLOT_BACK_SECONDARY, CommandButton.SLOT_OVERFLOW).build());
+        }
+        if (radio) {
+            all.add(new CommandButton.Builder(CommandButton.ICON_UNDEFINED).setCustomIconResId(recorder == null ? R.drawable.tape : R.drawable.tape_stop).setSessionCommand(TAPE)
+                    .setDisplayName(recorder == null ? "Nagrywaj" : "Zakończ nagrywanie").setSlots(CommandButton.SLOT_FORWARD_SECONDARY, CommandButton.SLOT_OVERFLOW).build());
+        }
+        session.setMediaButtonPreferences(all);
     }
 
     // ---- recording ----
@@ -390,7 +478,7 @@ public class PlayerService extends MediaSessionService {
 
     private static String folderOf(MediaItem item) {
         Uri art = item == null ? null : item.mediaMetadata.artworkUri;
-        return art != null && "cover".equals(art.getAuthority()) ? art.getQueryParameter("folder") : null;
+        return Pictures.is(art, "cover") ? art.getQueryParameter("folder") : null;
     }
 
     /** {id, position} of the song in which the record was stopped, or "". */
@@ -458,7 +546,7 @@ public class PlayerService extends MediaSessionService {
         if (now == null || !now.mediaId.equals(station) || !song.contentEquals(String.valueOf(now.mediaMetadata.title))) {
             return; // meanwhile something else plays
         }
-        MediaMetadata about = now.mediaMetadata.buildUpon().setArtworkUri(Pictures.song(cover, Uri.parse(now.mediaMetadata.extras.getString(LOGO, "")))).build();
+        MediaMetadata about = now.mediaMetadata.buildUpon().setArtworkUri(Pictures.song(this, cover, Uri.parse(now.mediaMetadata.extras.getString(LOGO, "")))).build();
         player.replaceMediaItem(player.getCurrentMediaItemIndex(), now.buildUpon().setMediaMetadata(about).build());
     }
 
@@ -489,7 +577,9 @@ public class PlayerService extends MediaSessionService {
         }
         recordable = false;
         options.unregisterOnSharedPreferenceChangeListener(optionsChanged);
+        unregisterReceiver(carWatch);
         worker.shutdownNow();
+        reader.shutdownNow();
         handler.removeCallbacksAndMessages(null);
         retrying = false;
         session.release();
@@ -627,7 +717,89 @@ public class PlayerService extends MediaSessionService {
         }
     }
 
-    private class Callback implements MediaSession.Callback {
+    private class Callback implements MediaLibrarySession.Callback {
+        @Override
+        public MediaSession.ConnectionResult onConnect(MediaSession session, MediaSession.ControllerInfo controller) {
+            // The system asks this way whether to keep a card of a player that was closed. Closed means closed.
+            if (controller.getConnectionHints().getBoolean(android.service.media.MediaBrowserService.BrowserRoot.EXTRA_RECENT)) {
+                return MediaSession.ConnectionResult.reject();
+            }
+            return new MediaSession.ConnectionResult.AcceptedResultBuilder(session)
+                    .setAvailableSessionCommands(MediaSession.ConnectionResult.DEFAULT_SESSION_AND_LIBRARY_COMMANDS.buildUpon().add(BACK).add(TAPE).build()).build();
+        }
+
+        @Override
+        public ListenableFuture<SessionResult> onCustomCommand(MediaSession session, MediaSession.ControllerInfo controller, SessionCommand command, Bundle about) {
+            long[] turned = shifted;
+            if (command.equals(BACK) && turned != null) {
+                shiftTo(Math.min(turned[1], turned[0] + JUMP));
+            } else if (command.equals(TAPE)) {
+                record(recorder == null);
+            }
+            tellShift();
+            return Futures.immediateFuture(new SessionResult(SessionResult.RESULT_SUCCESS));
+        }
+
+        @Override
+        public ListenableFuture<LibraryResult<MediaItem>> onGetLibraryRoot(MediaLibrarySession session, MediaSession.ControllerInfo browser, LibraryParams params) {
+            return Futures.immediateFuture(LibraryResult.ofItem(library.root(), params));
+        }
+
+        @Override
+        public ListenableFuture<LibraryResult<MediaItem>> onGetItem(MediaLibrarySession session, MediaSession.ControllerInfo browser, String id) {
+            return Futures.submit(() -> {
+                MediaItem found = library.item(id);
+                return found == null ? LibraryResult.ofError(LibraryResult.RESULT_ERROR_BAD_VALUE) : LibraryResult.ofItem(found, null);
+            }, reader);
+        }
+
+        @Override
+        public ListenableFuture<LibraryResult<ImmutableList<MediaItem>>> onGetChildren(MediaLibrarySession session, MediaSession.ControllerInfo browser, String parent, int page, int size, LibraryParams params) {
+            return Futures.submit(() -> LibraryResult.ofItemList(cut(library.children(parent), page, size), params), reader);
+        }
+
+        @Override
+        public ListenableFuture<LibraryResult<Void>> onSearch(MediaLibrarySession session, MediaSession.ControllerInfo browser, String query, LibraryParams params) {
+            return Futures.submit(() -> {
+                int count = library.search(query).size();
+                handler.post(() -> session.notifySearchResultChanged(browser, query, count, params));
+                return LibraryResult.ofVoid();
+            }, reader);
+        }
+
+        @Override
+        public ListenableFuture<LibraryResult<ImmutableList<MediaItem>>> onGetSearchResult(MediaLibrarySession session, MediaSession.ControllerInfo browser, String query, int page, int size, LibraryParams params) {
+            return Futures.submit(() -> LibraryResult.ofItemList(cut(library.search(query), page, size), params), reader);
+        }
+
+        private List<MediaItem> cut(List<MediaItem> all, int page, int size) {
+            long from = Math.min(all.size(), (long) page * size);
+            return all.subList((int) from, (int) Math.min(all.size(), from + size));
+        }
+
+        // One item from the car, or words said to the assistant, become a whole list to play.
+        @Override
+        public ListenableFuture<MediaSession.MediaItemsWithStartPosition> onSetMediaItems(MediaSession session, MediaSession.ControllerInfo controller, List<MediaItem> items, int index, long position) {
+            MediaItem asked = items.size() == 1 ? items.get(0) : null;
+            String words = asked == null ? null : asked.requestMetadata.searchQuery;
+            if (asked == null || (words == null && !Library.isOurs(asked.mediaId))) {
+                return MediaLibrarySession.Callback.super.onSetMediaItems(session, controller, items, index, position);
+            }
+            if (words != null && words.isBlank()) {
+                return onPlaybackResumption(session, controller); // just "play something"
+            }
+            return Futures.submit(() -> {
+                Library.Picked picked = words == null ? library.pick(asked.mediaId) : library.asked(words);
+                if (picked == null) {
+                    throw new UnsupportedOperationException("nothing found");
+                }
+                String json = picked.items().toString();
+                remember(PlayerService.this, json, picked.index());
+                List<MediaItem> ready = items(PlayerService.this, json);
+                return new MediaSession.MediaItemsWithStartPosition(ready, picked.index(), words == null ? C.TIME_UNSET : startOf(ready.get(picked.index())));
+            }, reader);
+        }
+
         // Addresses do not travel with items sent by a controller, so they are put back from the extras.
         @Override
         public ListenableFuture<List<MediaItem>> onAddMediaItems(MediaSession session, MediaSession.ControllerInfo controller, List<MediaItem> items) {
@@ -758,6 +930,7 @@ public class PlayerService extends MediaSessionService {
             started = SystemClock.elapsedRealtime();
             leveler.next(isRadio(item));
             useModes();
+            dress();
         }
 
         // The song told by the station goes to the notification, with the station under it.
@@ -773,8 +946,7 @@ public class PlayerService extends MediaSessionService {
                     if (!named && song.contentEquals(String.valueOf(item.mediaMetadata.title))) {
                         continue; // told again
                     }
-                    String logo = item.mediaMetadata.extras.getString(LOGO, "");
-                    changed.setTitle(named ? station : song).setArtist(named ? null : station).setArtworkUri(logo.isEmpty() ? null : Uri.parse(logo));
+                    changed.setTitle(named ? station : song).setArtist(named ? null : station).setArtworkUri(stationArt(item));
                     player.replaceMediaItem(player.getCurrentMediaItemIndex(), item.buildUpon().setMediaMetadata(changed.build()).build());
                     if (!named) {
                         newSong(item, song);
@@ -818,7 +990,7 @@ public class PlayerService extends MediaSessionService {
         }
     }
 
-    private static MediaItem itemOf(Context context, JSONObject entry) throws JSONException {
+    static MediaItem itemOf(Context context, JSONObject entry) throws JSONException {
         boolean radio = "radio".equals(entry.optString("kind"));
         ArrayList<String> urls = new ArrayList<>();
         JSONArray given = entry.getJSONArray("urls");
@@ -836,7 +1008,7 @@ public class PlayerService extends MediaSessionService {
                 logos.add(spares.getString(place));
             }
             logos.removeIf(String::isEmpty);
-            Uri logo = Pictures.logo(logos);
+            Uri logo = Pictures.logo(context, logos);
             about.setArtworkUri(logo);
             Bundle extras = about.build().extras;
             extras.putString(LOGO, logo == null ? "" : logo.toString());

@@ -8,6 +8,7 @@ import android.content.ComponentName;
 import android.content.ContentUris;
 import android.content.ContentValues;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageManager;
 import android.content.res.Configuration;
@@ -150,7 +151,7 @@ public class MainActivity extends Activity {
             MediaMetadata about = item == null ? MediaMetadata.EMPTY : item.mediaMetadata;
             state.put("song", radio && about.artist != null ? about.title : "");
             Uri art = about.artworkUri;
-            state.put("art", art != null && "song".equals(art.getAuthority()) ? art.getQueryParameter("url") : "");
+            state.put("art", Pictures.is(art, "song") ? art.getQueryParameter("url") : "");
             state.put("next", player.hasNextMediaItem());
             state.put("previous", player.hasPreviousMediaItem());
             state.put("position", Math.max(0, player.getCurrentPosition()));
@@ -328,10 +329,10 @@ public class MainActivity extends Activity {
 
         // What the player has to know also when the page is closed.
         @JavascriptInterface
-        public void options(boolean light, boolean level, boolean songCovers, boolean shuffle, int repeat, String sound, boolean timeShift) {
+        public void options(boolean light, boolean level, boolean songCovers, boolean shuffle, int repeat, String sound, boolean timeShift, String glow) {
             getSharedPreferences("options", MODE_PRIVATE).edit().putBoolean(PlayerService.SAVE_DATA, light).putBoolean(PlayerService.LEVEL, level)
                     .putBoolean(PlayerService.SONG_COVERS, songCovers).putBoolean(PlayerService.SHUFFLE, shuffle).putInt(PlayerService.REPEAT, repeat)
-                    .putString(PlayerService.SOUND, sound).putBoolean(PlayerService.TIME_SHIFT, timeShift).apply();
+                    .putString(PlayerService.SOUND, sound).putBoolean(PlayerService.TIME_SHIFT, timeShift).putString(PlayerService.GLOW, glow).apply();
         }
 
         // [ms behind the live sound, ms it can go back], or "" when it cannot.
@@ -344,6 +345,26 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public void shift(double behind) {
             onPlayer(() -> PlayerService.shift((long) behind));
+        }
+
+        // The lists for the car: "stations" or "own", see Library.
+        @JavascriptInterface
+        public void library(String name, String json) {
+            new Thread(() -> {
+                try {
+                    Library.keep(MainActivity.this, name, json);
+                    runOnUiThread(PlayerService::libraryChanged);
+                } catch (IOException exc) {
+                    Log.w(TAG, "library", exc);
+                }
+            }).start();
+        }
+
+        // What plays may have been chosen in the car: {items, index}.
+        @JavascriptInterface
+        public String last() {
+            SharedPreferences last = getSharedPreferences("last", MODE_PRIVATE);
+            return "{\"items\":" + last.getString("items", "[]") + ",\"index\":" + last.getInt("index", 0) + "}";
         }
 
         @JavascriptInterface
@@ -543,7 +564,7 @@ public class MainActivity extends Activity {
         for (int place = 0; place < player.getMediaItemCount(); place++) {
             MediaItem item = player.getMediaItemAt(place);
             Uri art = item.mediaMetadata.artworkUri;
-            if (art != null && "cover".equals(art.getAuthority()) && folder.equals(art.getQueryParameter("folder"))) {
+            if (Pictures.is(art, "cover") && folder.equals(art.getQueryParameter("folder"))) {
                 Uri changed = Pictures.cover(this, folder, Long.parseLong(art.getQueryParameter("id")));
                 player.replaceMediaItem(place, item.buildUpon().setMediaMetadata(item.mediaMetadata.buildUpon().setArtworkUri(changed).build()).build());
             }

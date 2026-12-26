@@ -83,12 +83,41 @@ function readState(text) {
 }
 
 let state = readState(localStorage.getItem('state') || '{}');
+// The car may have played something else since; Java always knows the last one.
+const lastPlayed = android ? JSON.parse(android.last()) : {items: []};
+if (lastPlayed.items[lastPlayed.index]) {
+    state.last = lastPlayed;
+}
 for (const item of state.last?.items ?? []) {
     if (item.kind === 'track') {
         item.name = tidy(item.name);
     }
 }
-const save = () => localStorage.setItem('state', JSON.stringify(state));
+const save = () => { localStorage.setItem('state', JSON.stringify(state)); tellCar(); };
+
+// The lists for the car, given to Java a moment after the last change.
+const toldCar = {};
+let carTimer;
+function tellCar(wait = 3000) {
+    clearTimeout(carTimer);
+    carTimer = android && setTimeout(async () => {
+        await stationList.ready;
+        if (!records && android.musicAllowed()) {
+            readMusic();
+        }
+        const lists = {
+            stations: {stations: stationList.all, cats: CATEGORIES.map(([id, name]) => [id, name])},
+            own: {favorites: state.favorites, records: [...records?.values() ?? []]},
+        };
+        for (const [name, list] of Object.entries(lists)) {
+            const json = JSON.stringify(list);
+            if (json !== toldCar[name]) {
+                toldCar[name] = json;
+                android.library(name, json);
+            }
+        }
+    }, wait);
+}
 
 // ---- sheet ----
 
@@ -220,7 +249,15 @@ function skip(step, swiped) {
 // Called from Java at each change.
 window.playerState = (told) => {
     player = {art: '', ...told, at: Date.now()};
-    const index = state.last?.items.findIndex((item) => item.id === told.id) ?? -1;
+    let index = state.last?.items.findIndex((item) => item.id === told.id) ?? -1;
+    if (index < 0 && told.id && android) {
+        const chosen = JSON.parse(android.last()); // in the car
+        if (chosen.items.some((item) => item.id === told.id)) {
+            state.last = chosen;
+            index = chosen.items.findIndex((item) => item.id === told.id);
+            save();
+        }
+    }
     if (index >= 0 && index !== state.last.index) {
         state.last.index = index;
         save();
@@ -854,6 +891,7 @@ function updateFavorites() {
     state.favorites = state.favorites.map((station) => byId.has(station.id) ? {...byId.get(station.id), kind: 'radio'} : station);
 }
 stationList.ready = loadStations();
+tellCar(5000);
 
 async function refreshStations() {
     const fresh = await downloadStations();
@@ -1338,6 +1376,7 @@ const askForMusic = () => status('folder', 'Tuneport potrzebuje zgody na odczyt 
 // Called from Java after the user's answer, and on each return to the app.
 window.musicChanged = () => {
     records = null;
+    tellCar();
     if (screenName === 'muzyka' || screenName === 'plyta') {
         route();
     }
@@ -1857,8 +1896,8 @@ const OWN = ['tower', 'amp']; // looks with colours of their own
 const knownAccent = (name) => Object.hasOwn(ACCENTS, name) ? name : 'green';
 
 function tellOptions() {
-    const {light, level, songCovers, shuffle, repeat, timeShift} = state.options;
-    android?.options(Boolean(light), Boolean(level), Boolean(songCovers), Boolean(shuffle), [0, 1, 2].includes(repeat) ? repeat : 0, soundNow().join(), Boolean(timeShift));
+    const {light, level, songCovers, shuffle, repeat, timeShift, glow} = state.options;
+    android?.options(Boolean(light), Boolean(level), Boolean(songCovers), Boolean(shuffle), [0, 1, 2].includes(repeat) ? repeat : 0, soundNow().join(), Boolean(timeShift), String(glow));
 }
 
 function applyOptions() {

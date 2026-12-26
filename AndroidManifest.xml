@@ -7,6 +7,9 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
     <uses-permission android:name="android.permission.READ_MEDIA_AUDIO" />
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
+    <queries>
+        <provider android:authorities="androidx.car.app.connection" />
+    </queries>
     <!-- Many stations still broadcast over plain http. -->
     <application android:label="${label}" android:icon="@drawable/icon" android:allowBackup="true" android:usesCleartextTraffic="true"
         android:theme="@android:style/Theme.DeviceDefault.DayNight">
@@ -20,9 +23,14 @@
         </activity>
         <service android:name=".PlayerService" android:exported="true" android:foregroundServiceType="mediaPlayback">
             <intent-filter>
+                <action android:name="androidx.media3.session.MediaLibraryService" />
                 <action android:name="androidx.media3.session.MediaSessionService" />
+                <action android:name="android.media.browse.MediaBrowserService" />
             </intent-filter>
         </service>
+        <!-- Android Auto: a player with lists. -->
+        <meta-data android:name="com.google.android.gms.car.application" android:resource="@xml/automotive_app_desc" />
+        <provider android:name=".CarPictures" android:authorities="${applicationId}.pictures" android:exported="true" />
         <!-- "Play" of a car or headphones when the app is closed. -->
         <receiver android:name="androidx.media3.session.MediaButtonReceiver" android:exported="true">
             <intent-filter>

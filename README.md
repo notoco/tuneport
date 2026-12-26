@@ -16,12 +16,19 @@ Apka na Androida (11+): polskie radia z kafelków i muzyka z katalogów telefonu
 - `src/.../Leveler.java` – wyrównywanie głośności (opcja)
 - `src/.../Logos.java`, `LogoPlan.java` – logo stacji: pamięć na telefonie i tło, na którym je widać
 - `src/.../Pictures.java` – okładki i logo dla powiadomienia, ekranu blokady i auta
+- `src/.../Library.java`, `CarPictures.java`, `Tower.java` – Android Auto: listy, obrazki i okładka stacji jak wyświetlacz wieży
 - `src/.../MainActivity.java` – WebView, spis muzyki, okładki (Deezer, iTunes), kopia zapasowa
 
 `./build.sh` buduje `build/tuneport.apk`, `./build.sh install` od razu instaluje przez adb.
 `./build.sh test` instaluje osobną apkę testową (`pl.domowe.tuneport.test`).
 `python3 test/serve.py` uruchamia stronę apki w przeglądarce na komputerze (radio gra, muzyki z telefonu nie ma).
 
+
+## Android Auto
+
+Ulubione, stacje według kategorii, płyty i nagrania; nagrywanie i cofanie radia z ekranu auta.
+Apka nie jest ze Sklepu Play, więc trzeba to raz odblokować: Ustawienia → Android Auto → stukać w „Wersja”, aż włączy się tryb programisty,
+potem ⋮ → Ustawienia programisty → „Nieznane źródła”.
 
 ## Licencja
 

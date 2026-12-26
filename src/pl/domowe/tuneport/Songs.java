@@ -11,6 +11,8 @@ import java.text.Normalizer;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
@@ -20,6 +22,7 @@ import org.json.JSONObject;
 class Songs {
     private static final int KEPT = 300;
     private static final long SAME = 15 * 60_000;
+    private static final Pattern CODE = Pattern.compile("\\\\u([0-9a-fA-F]{4})");
 
     private Songs() {
     }
@@ -32,7 +35,9 @@ class Songs {
     }
 
     /** Some stations put their name first: "Eska ROCK: Lombard - Gołębi puch". */
-    static String clean(String text, String station) {
+    static String clean(String told, String station) {
+        // ESKA writes an apostrophe as a code, a backslash and u0027.
+        String text = CODE.matcher(told).replaceAll((code) -> Matcher.quoteReplacement(String.valueOf((char) Integer.parseInt(code.group(1), 16))));
         int colon = text.indexOf(": ");
         if (colon < 0) {
             return text;
@@ -104,7 +109,7 @@ class Songs {
         return shared > 0 && shared >= 0.6 * Math.min(one.size(), two.size());
     }
 
-    private static String plain(String text) {
+    static String plain(String text) {
         return Normalizer.normalize(text.toLowerCase(Locale.ROOT).replace('ł', 'l'), Normalizer.Form.NFD).replaceAll("\\p{M}+", "");
     }
 

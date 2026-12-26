@@ -2,6 +2,7 @@ package pl.domowe.tuneport;
 
 import android.content.ContentUris;
 import android.content.Context;
+import android.content.SharedPreferences;
 import android.content.res.Configuration;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
@@ -18,14 +19,23 @@ import com.google.common.util.concurrent.Futures;
 import com.google.common.util.concurrent.ListenableFuture;
 import java.io.File;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.security.GeneralSecurityException;
+import java.security.MessageDigest;
+import java.security.SecureRandom;
+import java.util.HexFormat;
 import java.util.List;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.function.UnaryOperator;
+import javax.crypto.Mac;
+import javax.crypto.spec.SecretKeySpec;
 
 /** Pictures for the notification, the lock screen and the car: the same ones as in the app. */
 @UnstableApi
 class Pictures implements BitmapLoader {
     private static final int SIDE = 640;
+    private static final String SIGN = "&k=";
     private final Context context;
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
 
@@ -33,25 +43,67 @@ class Pictures implements BitmapLoader {
         this.context = context;
     }
 
-    /** The address of a record's cover; it changes with the cover, as pictures are kept by address. */
-    static Uri cover(Context context, String folder, long track) {
-        return new Uri.Builder().scheme("tuneport").authority("cover").appendQueryParameter("folder", folder).appendQueryParameter("id", String.valueOf(track))
-                .appendQueryParameter("v", String.valueOf(PlayerService.coverFile(context, folder).lastModified())).build();
+    // Also the car asks for them (CarPictures), so the address is signed: nobody else can make this app download anything.
+    private static Uri signed(Context context, String kind, UnaryOperator<Uri.Builder> about) {
+        Uri plain = about.apply(new Uri.Builder().scheme("content").authority(context.getPackageName() + ".pictures").appendPath(kind)).build();
+        return Uri.parse(plain + SIGN + signature(context, plain.toString()));
     }
 
-    static Uri logo(List<String> addresses) {
-        Uri.Builder all = new Uri.Builder().scheme("tuneport").authority("logo");
-        addresses.forEach((address) -> all.appendQueryParameter("url", address));
-        return addresses.isEmpty() ? null : all.build();
+    static boolean isSigned(Context context, Uri uri) {
+        String all = uri.toString();
+        int cut = all.lastIndexOf(SIGN);
+        return cut > 0 && MessageDigest.isEqual(signature(context, all.substring(0, cut)).getBytes(StandardCharsets.US_ASCII), all.substring(cut + SIGN.length()).getBytes(StandardCharsets.US_ASCII));
+    }
+
+    private static synchronized String signature(Context context, String text) {
+        SharedPreferences kept = context.getSharedPreferences("pictures", Context.MODE_PRIVATE);
+        String secret = kept.getString("secret", "");
+        if (secret.isEmpty()) {
+            byte[] random = new byte[32];
+            new SecureRandom().nextBytes(random);
+            secret = HexFormat.of().formatHex(random);
+            kept.edit().putString("secret", secret).apply();
+        }
+        try {
+            Mac mac = Mac.getInstance("HmacSHA256");
+            mac.init(new SecretKeySpec(secret.getBytes(StandardCharsets.US_ASCII), "HmacSHA256"));
+            return HexFormat.of().formatHex(mac.doFinal(text.getBytes(StandardCharsets.UTF_8)), 0, 16);
+        } catch (GeneralSecurityException exc) {
+            throw new IllegalStateException(exc);
+        }
+    }
+
+    static boolean is(Uri uri, String kind) {
+        return uri != null && kind.equals(uri.getLastPathSegment());
+    }
+
+    /** The address of a record's cover; it changes with the cover, as pictures are kept by address. */
+    static Uri cover(Context context, String folder, long track) {
+        return signed(context, "cover", (uri) -> uri.appendQueryParameter("folder", folder).appendQueryParameter("id", String.valueOf(track))
+                .appendQueryParameter("v", String.valueOf(PlayerService.coverFile(context, folder).lastModified())));
+    }
+
+    static Uri logo(Context context, List<String> addresses) {
+        return addresses.isEmpty() ? null : signed(context, "logo", (uri) -> {
+            addresses.forEach((address) -> uri.appendQueryParameter("url", address));
+            return uri;
+        });
+    }
+
+    static Uri tower(Context context, String station, String glow) {
+        return signed(context, "tower", (uri) -> uri.appendQueryParameter("name", station).appendQueryParameter("glow", glow)
+                .appendQueryParameter("v", "2")); // of the drawing: the car keeps pictures by address
     }
 
     /** The cover of a song on the radio, with the logo of the station in its corner. */
-    static Uri song(String address, Uri logo) {
-        Uri.Builder all = new Uri.Builder().scheme("tuneport").authority("song").appendQueryParameter("url", address);
-        if (logo != null) {
-            logo.getQueryParameters("url").forEach((one) -> all.appendQueryParameter("logo", one));
-        }
-        return all.build();
+    static Uri song(Context context, String address, Uri logo) {
+        return signed(context, "song", (uri) -> {
+            uri.appendQueryParameter("url", address);
+            if (logo.isHierarchical()) {
+                logo.getQueryParameters("url").forEach((one) -> uri.appendQueryParameter("logo", one));
+            }
+            return uri;
+        });
     }
 
     void close() {
@@ -70,15 +122,16 @@ class Pictures implements BitmapLoader {
 
     @Override
     public ListenableFuture<Bitmap> loadBitmap(Uri uri) {
-        return Futures.submit(() -> switch (String.valueOf(uri.getAuthority())) {
-            case "cover" -> cover(uri);
-            case "song" -> song(uri);
-            default -> logo(uri.getQueryParameters("url"), SIDE);
-        }, worker);
+        return Futures.submit(() -> load(context, uri), worker);
+    }
+
+    static Bitmap load(Context context, Uri uri) throws IOException {
+        return is(uri, "cover") ? cover(context, uri) : is(uri, "song") ? song(context, uri)
+                : is(uri, "tower") ? Tower.draw(uri.getQueryParameter("name"), uri.getQueryParameter("glow")) : logo(context, uri.getQueryParameters("url"), SIDE);
     }
 
     // One chosen or downloaded, else the one in the files or their folder.
-    private Bitmap cover(Uri uri) throws IOException {
+    private static Bitmap cover(Context context, Uri uri) throws IOException {
         File file = PlayerService.coverFile(context, uri.getQueryParameter("folder"));
         if (file.exists()) {
             return decoded(java.nio.file.Files.readAllBytes(file.toPath()));
@@ -87,11 +140,11 @@ class Pictures implements BitmapLoader {
         return context.getContentResolver().loadThumbnail(track, new Size(SIDE, SIDE), null);
     }
 
-    private Bitmap song(Uri uri) throws IOException {
+    private static Bitmap song(Context context, Uri uri) throws IOException {
         Bitmap cover = decoded(MainActivity.bytes(uri.getQueryParameter("url"), MainActivity.PICTURE_LIMIT));
         Bitmap logo;
         try {
-            logo = logo(uri.getQueryParameters("logo"), Math.round(Math.min(cover.getWidth(), cover.getHeight()) * .21f));
+            logo = logo(context, uri.getQueryParameters("logo"), Math.round(Math.min(cover.getWidth(), cover.getHeight()) * .21f));
         } catch (IOException exc) {
             return cover;
         }
@@ -106,7 +159,7 @@ class Pictures implements BitmapLoader {
         return both;
     }
 
-    private Bitmap logo(List<String> addresses, int side) throws IOException {
+    private static Bitmap logo(Context context, List<String> addresses, int side) throws IOException {
         boolean dark = (context.getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
         IOException last = new IOException("brak logo");
         for (String address : addresses) {
