@@ -64,7 +64,7 @@ const DEFAULTS = {
     edition: 0, // of the list of stations shipped with the app
     listed: 0, // when the list of stations was downloaded
     covers: {}, // folder -> {at, found, query}: covers looked for in the net
-    options: {theme: 'auto', accent: 'green', size: 1, stations: 1, records: 1, folder: '', hidden: [], covers: true, light: false, level: false, songCovers: true, shuffle: false, repeat: 0, sound: [0, 0, 0, 0, 0, 0, 0]},
+    options: {theme: 'auto', accent: 'green', size: 1, stations: 1, records: 1, folder: '', hidden: [], covers: true, light: false, level: false, songCovers: true, shuffle: false, repeat: 0, sound: [0, 0, 0, 0, 0, 0, 0], spectrum: 'tower'},
 };
 
 function readState(text) {
@@ -130,11 +130,11 @@ function choose(title, choices, current, onchoose) {
 
 // ---- player: in Android the service plays, on a computer (test/serve.py) the browser does ----
 
-let player = {id: null, playing: false, waiting: false, error: false, song: '', art: '', position: 0, duration: 0, at: 0};
+let player = {id: null, playing: false, muted: false, waiting: false, error: false, song: '', art: '', position: 0, duration: 0, at: 0};
 
 const desk = android ? null : new Audio();
 if (desk) {
-    const tell = () => window.playerState({id: state.last?.items[state.last.index].id, playing: !desk.paused, waiting: !desk.paused && desk.readyState < 3, error: Boolean(desk.error),
+    const tell = () => window.playerState({id: state.last?.items[state.last.index].id, playing: !desk.paused, muted: desk.muted, waiting: !desk.paused && desk.readyState < 3, error: Boolean(desk.error),
         song: '', position: desk.currentTime * 1000, duration: Number.isFinite(desk.duration) ? desk.duration * 1000 : 0});
     ['play', 'playing', 'pause', 'waiting', 'error', 'durationchange', 'seeked'].forEach((name) => desk.addEventListener(name, tell));
 }
@@ -162,7 +162,10 @@ function resume(position) {
     const {items, index} = state.last;
     const place = position === undefined && items[index].kind === 'track' ? placeIn(items[index].folder) : null;
     const from = position ?? (place?.id === items[index].id ? place.position : 0);
-    player = {...player, id: items[index].id, playing: true, waiting: true, error: false, song: '', art: '', next: undefined, previous: undefined, position: from, duration: 0, at: Date.now()};
+    if (desk) {
+        desk.muted = false;
+    }
+    player = {...player, id: items[index].id, playing: true, muted: false, waiting: true, error: false, song: '', art: '', next: undefined, previous: undefined, position: from, duration: 0, at: Date.now()};
     if (android) {
         android.play(JSON.stringify(items), index, from);
     } else {
@@ -225,8 +228,22 @@ const clock = (time) => Math.floor(time / 60000) + ':' + String(Math.floor(time 
 
 const playButton = () => make('button', {class: player.waiting && player.playing ? 'play waiting' : 'play', 'aria-label': player.playing ? 'Pauza' : 'Graj', onclick: toggle}, icon(player.playing ? 'player-pause' : 'player-play'));
 
+function muteButton() {
+    const label = player.muted ? 'Włącz dźwięk' : 'Wycisz';
+    return iconButton(player.muted ? 'volume-off' : 'volume', label, () => {
+        const muted = !player.muted;
+        if (android) {
+            android.mute(muted);
+        } else {
+            desk.muted = muted;
+        }
+        player = {...player, position: position(), at: Date.now(), muted};
+        showPlayer();
+    }, player.muted ? 'mute muted' : 'mute');
+}
+
 function skipButton(step) {
-    const node = iconButton(step > 0 ? 'player-skip-forward' : 'player-skip-back', step > 0 ? 'Następny' : 'Poprzedni', () => skip(step), step > 0 ? '' : 'before');
+    const node = iconButton(step > 0 ? 'player-skip-forward' : 'player-skip-back', step > 0 ? 'Następny' : 'Poprzedni', () => skip(step), step > 0 ? 'after' : 'before');
     node.disabled = !hasNeighbour(step);
     return node;
 }
@@ -247,13 +264,14 @@ function showPlayer() {
     const full = screenName === 'gra';
     document.body.classList.toggle('playing', Boolean(item));
     document.body.classList.toggle('full', full);
+    document.body.classList.toggle('spectral', SPECTRA.some(([name]) => name && name === state.options.spectrum));
     fitStatusBar();
     now.hidden = !item || full;
     if (item && !full) {
-        now.replaceChildren(
+        now.replaceChildren(spectrumNode(),
             make('button', {class: 'what', 'aria-label': 'Pokaż odtwarzacz: ' + item.name, onclick: () => go('#/gra')}, playingPicture(item),
                 make('span', {class: 'grow words'}, make('span', {class: 'cut'}, item.name), make('span', {class: 'cut soft small'}, underTitle(item) || (item.kind === 'radio' ? 'Radio' : item.album)))),
-            skipButton(-1), playButton(), skipButton(1));
+            skipButton(-1), playButton(), skipButton(1), muteButton());
         if (now.dataset.of !== item.id) {
             slideIn(now.querySelector('.what'));
         }
@@ -346,8 +364,13 @@ function drawPlayer() {
                     desk.currentTime = place / 1000;
                 }
             }}), make('span', {}, clock(position())), make('span', {}, clock(player.duration))) : '';
-    const side = make('div', {class: 'side'}, make('h1', {}, item.name),
-        make('p', {class: player.id === item.id && player.error ? 'song wrong' : 'song soft'}, underTitle(item)),
+    document.getElementById('quiet').replaceChildren(muteButton());
+    const {level, shuffle, repeat} = state.options;
+    // Seen only in the look of a hi-fi tower.
+    const lamps = [['Tuner', radio], ['Music', !radio], ['EQ', soundNow().some(Boolean)], ['Level', level], ['Shuf', !radio && shuffle], ['Rep', !radio && repeat], ['Mute', player.muted]];
+    const side = make('div', {class: 'side'}, make('div', {class: 'screen'},
+        make('div', {class: 'lamps', 'aria-hidden': 'true'}, lamps.map(([name, lit]) => make('span', {class: lit ? 'lit' : ''}, name))),
+        spectrumNode(), make('h1', {}, item.name), make('p', {class: player.id === item.id && player.error ? 'song wrong' : 'song soft'}, underTitle(item))),
         bar, make('div', {class: 'controls'}, radio ? '' : modeButton('shuffle'), skipButton(-1), playButton(), skipButton(1), radio ? '' : modeButton('repeat')));
     // The picture stays in place, so it does not blink at each change.
     const drawn = node.querySelector('.cover');
@@ -370,6 +393,129 @@ setInterval(() => {
         range.nextSibling.textContent = clock(position());
     }
 }, 500);
+
+// ---- the spectrum: how loud each part of the sound is, from bass to treble ----
+
+const SPECTRA = [['tower', 'Wieża z lat 90.'], ['dots', 'Kropki'], ['bars', 'Paski'], ['', 'Wyłączony']];
+const TONES = 28; // as in Spectrum.java
+const ROWS = 7;
+const SMALL = 34; // px: over the bar of what is playing
+const spectrumCanvas = make('canvas', {class: 'spectrum', role: 'img', 'aria-label': 'Analizator widma', onclick: () => {
+    if (screenName !== 'gra') {
+        go('#/gra');
+        return;
+    }
+    const names = SPECTRA.map(([name]) => name).filter(Boolean);
+    state.options.spectrum = names[(names.indexOf(state.options.spectrum) + 1) % names.length];
+    spectrumCanvas.classList.toggle('tower', state.options.spectrum === 'tower');
+    save();
+}});
+let tones = new Array(TONES).fill(0);
+const peaks = Array.from({length: TONES / 2}, () => ({level: 0, since: 0}));
+let spectrumRuns = false;
+let spectrumAt = 0;
+
+// One canvas goes from drawing to drawing of the player, so it does not blink.
+function spectrumNode() {
+    if (!SPECTRA.some(([name]) => name && name === state.options.spectrum)) {
+        return '';
+    }
+    if (!spectrumRuns) {
+        spectrumRuns = true;
+        requestAnimationFrame(drawSpectrum);
+    }
+    spectrumCanvas.classList.toggle('tower', state.options.spectrum === 'tower');
+    return spectrumCanvas;
+}
+
+// As on the hi-fi towers of the nineties: glowing segments, red at the top, and the highest one hangs for a moment before it falls.
+function drawTower(pen, width, height, time, passed) {
+    const rows = spectrumCanvas.clientHeight < SMALL ? 5 : 14;
+    const red = Math.ceil(rows / 5);
+    const across = width / peaks.length;
+    const down = height / rows;
+    peaks.forEach((peak, index) => {
+        const level = Math.max(tones[index * 2], tones[index * 2 + 1]);
+        if (level >= peak.level) {
+            peak.level = level;
+            peak.since = time;
+        } else if (time - peak.since > 600) {
+            peak.level = Math.max(level, peak.level - passed * .7);
+        }
+        const lit = Math.round(level * rows);
+        const top = Math.round(peak.level * rows) - 1;
+        for (let row = 0; row < rows; row++) {
+            const on = row < lit || row === top;
+            pen.fillStyle = row >= rows - red ? (on ? '#ff5a3c' : '#2b1411') : (on ? '#5ff2e0' : '#0f2826');
+            pen.fillRect(across * (index + .09), height - down * (row + .82), across * .82, down * .64);
+        }
+    });
+}
+
+const spectrumLook = () => [state.options.spectrum, screenName === 'gra', spectrumCanvas.clientWidth, document.documentElement.className, ...Object.values(document.documentElement.dataset)].join();
+
+function drawSpectrum(time) {
+    // When nothing plays the bars fall, and then there is nothing to draw until the next start.
+    if (!spectrumCanvas.clientWidth || (!player.playing && !tones.some((tone) => tone > .01) && !peaks.some((peak) => peak.level > .01) && spectrumCanvas.dataset.drawn === spectrumLook())) {
+        spectrumRuns = false;
+        return;
+    }
+    requestAnimationFrame(drawSpectrum);
+    if (time - spectrumAt < 28) {
+        return;
+    }
+    const passed = Math.min(.1, (time - spectrumAt) / 1000);
+    spectrumAt = time;
+    const told = player.playing ? android?.spectrum() || '' : '';
+    tones = tones.map((tone, index) => {
+        const heard = told ? (told.charCodeAt(index) - 32) / 90 : 0;
+        return heard > tone ? tone + (heard - tone) * .75 : Math.max(heard, tone - passed * 1.6);
+    });
+    const {clientWidth, clientHeight} = spectrumCanvas;
+    const sharp = window.devicePixelRatio || 1;
+    const width = Math.round(clientWidth * sharp);
+    const height = Math.round(clientHeight * sharp);
+    if (spectrumCanvas.width !== width || spectrumCanvas.height !== height) {
+        spectrumCanvas.width = width;
+        spectrumCanvas.height = height;
+    }
+    const colors = getComputedStyle(document.documentElement);
+    const accent = colors.getPropertyValue('--accent');
+    const pale = colors.getPropertyValue('--line');
+    const pen = spectrumCanvas.getContext('2d');
+    pen.clearRect(0, 0, width, height);
+    if (state.options.spectrum === 'tower') {
+        const edge = Math.round((clientHeight < SMALL ? 3 : 8) * sharp);
+        pen.save();
+        pen.translate(edge, edge);
+        drawTower(pen, width - 2 * edge, height - 2 * edge, time, passed);
+        pen.restore();
+    }
+    const across = width / TONES;
+    const rows = clientHeight < SMALL ? 4 : ROWS;
+    const down = height / rows;
+    (state.options.spectrum === 'tower' ? [] : tones).forEach((tone, index) => {
+        const middle = across * (index + .5);
+        if (state.options.spectrum === 'dots') {
+            const lit = Math.round(tone * rows);
+            const size = Math.min(across, down) * .33;
+            for (let row = 0; row < rows; row++) {
+                pen.fillStyle = row < lit ? accent : pale;
+                pen.beginPath();
+                pen.arc(middle, height - down * (row + .5), size, 0, 2 * Math.PI);
+                pen.fill();
+            }
+        } else {
+            const thick = across * .55;
+            const tall = Math.max(thick, tone * height);
+            pen.fillStyle = tone > .02 ? accent : pale;
+            pen.beginPath();
+            pen.roundRect(middle - thick / 2, height - tall, thick, tall, thick / 2);
+            pen.fill();
+        }
+    });
+    spectrumCanvas.dataset.drawn = spectrumLook();
+}
 
 // ---- equalizer ----
 
@@ -423,7 +569,7 @@ function drawNow(node) {
         go('#/radio');
         return;
     }
-    add(node, make('header', {class: 'head'}, iconButton('chevron-down', 'Wstecz', goBack), make('span', {class: 'grow'}), make('span', {id: 'like'}), iconButton('adjustments-horizontal', 'Korektor dźwięku', () => soundSheet())), make('div', {class: 'player'}));
+    add(node, make('header', {class: 'head'}, iconButton('chevron-down', 'Wstecz', goBack), make('span', {class: 'grow'}), make('span', {class: 'corner'}, make('span', {id: 'like'}), make('span', {id: 'quiet'}), iconButton('adjustments-horizontal', 'Korektor dźwięku', () => soundSheet()))), make('div', {class: 'player'}));
 }
 
 // ---- pictures ----
@@ -1289,13 +1435,15 @@ function tellOptions() {
 
 function applyOptions() {
     const {theme, accent, size} = state.options;
-    const dark = theme === 'dark' || (theme === 'auto' && (android ? android.nightMode() : matchMedia('(prefers-color-scheme: dark)').matches));
+    const tower = theme === 'tower';
+    const dark = tower || theme === 'dark' || (theme === 'auto' && (android ? android.nightMode() : matchMedia('(prefers-color-scheme: dark)').matches));
     document.documentElement.dataset.theme = dark ? 'dark' : 'light';
     document.documentElement.dataset.accent = knownAccent(accent);
     document.documentElement.style.setProperty('--text-scale', size);
     document.documentElement.style.setProperty('--stations', tileSize(state.options.stations));
     document.documentElement.style.setProperty('--records', tileSize(state.options.records));
-    android?.bars(dark);
+    document.documentElement.classList.toggle('hifi', tower);
+    android?.bars(dark, tower ? 0x17181b : dark ? 0 : 0xf2f6f0);
     tellOptions();
 }
 
@@ -1330,7 +1478,9 @@ function drawSettings(node) {
     let busy = false;
     add(node, underLine('Ustawienia'),
         make('h2', {}, 'Wygląd'), make('div', {class: 'chips'}, theme('auto', 'Jak w telefonie', 'device-mobile'), theme('light', 'Jasny', 'sun'), theme('dark', 'Ciemny', 'moon')),
-        make('h2', {}, 'Kolor akcentu'), make('div', {class: 'swatches'}, Object.entries(ACCENTS).map(([name, label]) => make('button', {
+        make('button', {class: options.theme === 'tower' ? 'choice on' : 'choice', 'aria-pressed': String(options.theme === 'tower'), onclick: () => set('theme', options.theme === 'tower' ? 'auto' : 'tower')}, icon('radio'),
+            make('span', {class: 'grow'}, 'Wieża z lat 90.', make('span', {class: 'soft small block'}, 'Klawisze i świecący wyświetlacz, własne kolory')), options.theme === 'tower' ? icon('check') : ''),
+        options.theme === 'tower' ? '' : make('h2', {}, 'Kolor akcentu'), options.theme === 'tower' ? '' : make('div', {class: 'swatches'}, Object.entries(ACCENTS).map(([name, label]) => make('button', {
             class: 'swatch', 'data-accent': name, title: label, 'aria-label': label, 'aria-pressed': String(name === knownAccent(options.accent)), onclick: () => set('accent', name)}, make('i')))),
         make('h2', {}, 'Wielkość tekstu'), make('div', {class: 'chips'}, letters(.9, 'Mała'), letters(1, 'Zwykła'), letters(1.15, 'Duża'), letters(1.3, 'Bardzo duża')),
         make('h2', {}, 'Radio'), tiles('Wielkość kafelków stacji', 'stations'), make('button', {class: 'choice', onclick: async () => {
@@ -1350,7 +1500,8 @@ function drawSettings(node) {
         }}, make('span', {class: 'grow'}, 'Odśwież listę stacji', listed), icon('refresh')),
         make('ul', {class: 'ticks'}, tick('songCovers', 'Okładka granej piosenki', 'Wysyła wykonawcę i tytuł do Deezera'),
             tick('light', 'Oszczędzaj dane poza Wi-Fi', 'Lżejszy strumień, jeśli stacja go ma. Działa od następnego połączenia')),
-        make('h2', {}, 'Dźwięk'), make('ul', {class: 'ticks'}, make('li', {}, make('button', {class: 'choice', onclick: () => soundSheet(() => { soundLabel.textContent = soundName(); })}, make('span', {class: 'grow'}, 'Korektor dźwięku', soundLabel), icon('chevron-right'))), tick('level', 'Wyrównuj głośność', 'Stacje i płyty grają podobnie głośno')),
+        make('h2', {}, 'Dźwięk'), make('ul', {class: 'ticks'}, make('li', {}, make('button', {class: 'choice', onclick: () => soundSheet(() => { soundLabel.textContent = soundName(); })}, make('span', {class: 'grow'}, 'Korektor dźwięku', soundLabel), icon('chevron-right'))), make('li', {}, make('button', {class: 'choice', onclick: () => choose('Analizator widma', SPECTRA, options.spectrum, (value) => set('spectrum', value))},
+            make('span', {class: 'grow'}, 'Analizator widma', make('span', {class: 'soft small block'}, (SPECTRA.find(([name]) => name === options.spectrum) || SPECTRA[0])[1] + ', na ekranie odtwarzania i na pasku na dole')), icon('chevron-right'))), tick('level', 'Wyrównuj głośność', 'Stacje i płyty grają podobnie głośno')),
         make('h2', {}, 'Muzyka'), make('ul', {class: 'ticks'},
             make('li', {}, tiles('Wielkość okładek płyt', 'records')),
             make('li', {}, make('button', {class: 'choice', onclick: () => {

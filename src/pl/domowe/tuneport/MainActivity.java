@@ -123,7 +123,10 @@ public class MainActivity extends Activity {
             player.addListener(new Player.Listener() {
                 @Override
                 public void onEvents(Player changed, Player.Events events) {
-                    tell();
+                    // While the sound fades the volume changes many times a second.
+                    if (events.size() > 1 || !events.contains(Player.EVENT_VOLUME_CHANGED)) {
+                        tell();
+                    }
                 }
             });
             tell();
@@ -138,6 +141,7 @@ public class MainActivity extends Activity {
             boolean radio = PlayerService.isRadio(item);
             int stage = player.getPlaybackState();
             boolean failed = player.getPlayerError() != null && !PlayerService.retrying;
+            state.put("muted", PlayerService.muted);
             state.put("error", failed);
             state.put("playing", player.getPlayWhenReady() && !failed && stage != Player.STATE_ENDED);
             state.put("waiting", stage == Player.STATE_BUFFERING || PlayerService.retrying);
@@ -238,8 +242,8 @@ public class MainActivity extends Activity {
 
         // The page's background behind the system bars, with icons that can be seen on it.
         @JavascriptInterface
-        public void bars(boolean dark) {
-            int color = dark ? 0xff000000 : 0xfff2f6f0;
+        public void bars(boolean dark, int ground) {
+            int color = 0xff000000 | ground;
             runOnUiThread(() -> {
                 root.setBackgroundColor(color);
                 web.setBackgroundColor(color);
@@ -323,6 +327,16 @@ public class MainActivity extends Activity {
             getSharedPreferences("options", MODE_PRIVATE).edit().putBoolean(PlayerService.SAVE_DATA, light).putBoolean(PlayerService.LEVEL, level)
                     .putBoolean(PlayerService.SONG_COVERS, songCovers).putBoolean(PlayerService.SHUFFLE, shuffle).putInt(PlayerService.REPEAT, repeat)
                     .putString(PlayerService.SOUND, sound).apply();
+        }
+
+        @JavascriptInterface
+        public void mute(boolean on) {
+            onPlayer(() -> player.setVolume(on ? 0 : 1));
+        }
+
+        @JavascriptInterface
+        public String spectrum() {
+            return PlayerService.spectrum.now();
         }
 
         @JavascriptInterface
@@ -614,7 +628,7 @@ public class MainActivity extends Activity {
                 case "/art": return art(uri.getQueryParameter("folder"), uri.getQueryParameter("id"), uri.getQueryParameter("any") != null);
                 default:
             }
-            String type = path.endsWith(".html") ? "text/html" : path.endsWith(".js") ? "text/javascript" : path.endsWith(".json") ? "application/json" : "text/css";
+            String type = path.endsWith(".html") ? "text/html" : path.endsWith(".js") ? "text/javascript" : path.endsWith(".json") ? "application/json" : path.endsWith(".woff2") ? "font/woff2" : "text/css";
             try {
                 return reply(type, "no-store", getAssets().open(path.substring(1)));
             } catch (IOException | RuntimeException exc) {

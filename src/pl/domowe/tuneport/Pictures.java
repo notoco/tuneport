@@ -91,7 +91,7 @@ class Pictures implements BitmapLoader {
         Bitmap cover = decoded(MainActivity.bytes(uri.getQueryParameter("url"), MainActivity.PICTURE_LIMIT));
         Bitmap logo;
         try {
-            logo = logo(uri.getQueryParameters("logo"), Math.round(Math.min(cover.getWidth(), cover.getHeight()) * .3f));
+            logo = logo(uri.getQueryParameters("logo"), Math.round(Math.min(cover.getWidth(), cover.getHeight()) * .21f));
         } catch (IOException exc) {
             return cover;
         }

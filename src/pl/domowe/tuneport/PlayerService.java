@@ -79,7 +79,13 @@ public class PlayerService extends MediaSessionService {
     /** True between a failure and the next try, so that the page does not show an error yet. */
     static volatile boolean retrying;
 
+    /** Silenced by the button; the sound goes on, unheard. */
+    static volatile boolean muted;
+    private static final long FADE = 450; // ms from full to silent
+    private static final long FADE_STEP = 15;
+
     private final Handler handler = new Handler(Looper.getMainLooper());
+    private final Runnable fade = this::fade;
     private final Runnable retry = this::tryAgain;
     private ExoPlayer player;
     private MediaSession session;
@@ -87,6 +93,7 @@ public class PlayerService extends MediaSessionService {
     private volatile int tries;
     private final Leveler leveler = new Leveler();
     private final Equalizer equalizer = new Equalizer();
+    static final Spectrum spectrum = new Spectrum(); // the page of the same process asks it directly
     private final Map<String, String> light = new ConcurrentHashMap<>(); // the usual address -> the light one
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
     private final Runnable placeKeeper = this::keepPlace;
@@ -105,7 +112,7 @@ public class PlayerService extends MediaSessionService {
         DefaultRenderersFactory renderers = new DefaultRenderersFactory(this) {
             @Override
             protected AudioSink buildAudioSink(Context context, boolean floats, boolean params) {
-                return new DefaultAudioSink.Builder(context).setEnableFloatOutput(floats).setEnableAudioTrackPlaybackParams(params).setAudioProcessors(new AudioProcessor[] {equalizer, leveler}).build();
+                return new DefaultAudioSink.Builder(context).setEnableFloatOutput(floats).setEnableAudioTrackPlaybackParams(params).setAudioProcessors(new AudioProcessor[] {equalizer, leveler, spectrum}).build();
             }
         };
         player = new ExoPlayer.Builder(this, renderers)
@@ -114,6 +121,7 @@ public class PlayerService extends MediaSessionService {
                 .setHandleAudioBecomingNoisy(true)
                 .setWakeMode(C.WAKE_MODE_NETWORK)
                 .build();
+        muted = false;
         player.addListener(new Watcher());
         options.registerOnSharedPreferenceChangeListener(optionsChanged);
         useOptions(LEVEL);
@@ -156,6 +164,22 @@ public class PlayerService extends MediaSessionService {
         String lighter = light.get(asked.uri.toString());
         boolean save = lighter != null && tries == 0 && options.getBoolean(SAVE_DATA, false) && getSystemService(ConnectivityManager.class).isActiveNetworkMetered();
         return save ? asked.withUri(Uri.parse(lighter)) : asked;
+    }
+
+    // Smoothly, a step nearer each time; pressed again on the way it turns back from where it is.
+    private void fade() {
+        handler.removeCallbacks(fade);
+        float step = (float) FADE_STEP / FADE;
+        float volume = player.getVolume() + (muted ? -step : step);
+        player.setVolume(Math.max(0, Math.min(1, volume)));
+        if (volume > 0 && volume < 1) {
+            handler.postDelayed(fade, FADE_STEP);
+        }
+    }
+
+    private void mute(boolean on) {
+        muted = on;
+        fade();
     }
 
     private void useOptions(String key) {
@@ -277,6 +301,13 @@ public class PlayerService extends MediaSessionService {
         }
     }
 
+    // Taken off the list of open apps: that is the end of playing.
+    @Override
+    public void onTaskRemoved(Intent root) {
+        keepPlace();
+        pauseAllPlayersAndStopSelf();
+    }
+
     @Override
     public void onDestroy() {
         keepPlace();
@@ -308,11 +339,20 @@ public class PlayerService extends MediaSessionService {
         }
 
         @Override
+        public void setVolume(float volume) {
+            mute(volume == 0);
+        }
+
+        @Override
         public void play() {
             if (paused && isRadio(getCurrentMediaItem())) {
                 super.stop();
                 super.seekToDefaultPosition();
                 super.prepare();
+            }
+            // Who starts it wants to hear it.
+            if (muted && !getPlayWhenReady()) {
+                mute(false);
             }
             paused = false;
             super.play();
@@ -341,6 +381,9 @@ public class PlayerService extends MediaSessionService {
         @Override
         public void setMediaItems(List<MediaItem> items, int index, long position) {
             paused = false;
+            if (muted) {
+                mute(false);
+            }
             keepPlace();
             learnLight(items);
             super.setMediaItems(items, index, position);
@@ -465,6 +508,7 @@ public class PlayerService extends MediaSessionService {
 
         @Override
         public void onIsPlayingChanged(boolean playing) {
+            spectrum.playing(playing);
             // An address is good only after a while: some play a second and break.
             handler.removeCallbacks(settled);
             if (playing) {
