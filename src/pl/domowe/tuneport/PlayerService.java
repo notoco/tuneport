@@ -31,8 +31,10 @@ import androidx.media3.exoplayer.audio.AudioSink;
 import androidx.media3.exoplayer.audio.DefaultAudioSink;
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory;
 import androidx.media3.exoplayer.source.ShuffleOrder;
+import androidx.media3.extractor.DefaultExtractorsFactory;
 import androidx.media3.extractor.metadata.icy.IcyInfo;
 import androidx.media3.session.CacheBitmapLoader;
+import androidx.media3.session.MediaNotification;
 import androidx.media3.session.MediaSession;
 import androidx.media3.session.MediaSessionService;
 import com.google.common.util.concurrent.Futures;
@@ -94,6 +96,16 @@ public class PlayerService extends MediaSessionService {
     private static final long LIVE = 2500; // ms: nearer than that is as good as live
     private final Runnable shiftTeller = this::tellShift;
     private TimeShift timeShift;
+
+    /** For the page: can the station of now be recorded, how long it already is (ms, or -1), how many recordings were ended, and did the last one succeed. */
+    static volatile boolean recordable;
+    static volatile long recordedFor = -1;
+    static volatile int recordings;
+    static volatile boolean recordingKept;
+    private static final long LONGEST = 3 * 3600_000; // a forgotten recording must not fill the phone
+    private Recorder recorder;
+    private long unheard; // bytes
+    private String recorded; // "mp3" or "aac"
     private long pausedAt;
     private final Runnable retry = this::tryAgain;
     private ExoPlayer player;
@@ -119,6 +131,7 @@ public class PlayerService extends MediaSessionService {
                 .setUserAgent("Tuneport/1.0").setConnectTimeoutMs(8000).setReadTimeoutMs(10000);
         timeShift = new TimeShift(http);
         running = this;
+        worker.execute(() -> Recorder.rescue(getContentResolver()));
         options = getSharedPreferences("options", MODE_PRIVATE);
         DefaultRenderersFactory renderers = new DefaultRenderersFactory(this) {
             @Override
@@ -127,7 +140,8 @@ public class PlayerService extends MediaSessionService {
             }
         };
         player = new ExoPlayer.Builder(this, renderers)
-                .setMediaSourceFactory(new DefaultMediaSourceFactory(new ResolvingDataSource.Factory(new DefaultDataSource.Factory(this, timeShift), this::choose)))
+                .setMediaSourceFactory(new DefaultMediaSourceFactory(new ResolvingDataSource.Factory(new DefaultDataSource.Factory(this, timeShift), this::choose),
+                        new DefaultExtractorsFactory().setConstantBitrateSeekingEnabled(true))) // so a recording in AAC can be moved along
                 .setAudioAttributes(new AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).build(), true)
                 .setHandleAudioBecomingNoisy(true)
                 .setWakeMode(C.WAKE_MODE_NETWORK)
@@ -148,6 +162,11 @@ public class PlayerService extends MediaSessionService {
     // Media3 has a way of its own for it (onPlaybackResumption below), but right after the start its command got lost.
     @Override
     public int onStartCommand(Intent intent, int flags, int id) {
+        if (intent != null && intent.getBooleanExtra(MediaNotification.NOTIFICATION_DISMISSED_EVENT_KEY, false)) {
+            int answer = super.onStartCommand(intent, flags, id); // it only hides the notification and would play on
+            session.getPlayer().stop();
+            return answer;
+        }
         if (intent != null && Intent.ACTION_MEDIA_BUTTON.equals(intent.getAction()) && player.getMediaItemCount() == 0) {
             SharedPreferences last = getSharedPreferences("last", MODE_PRIVATE);
             try {
@@ -236,6 +255,15 @@ public class PlayerService extends MediaSessionService {
         if (!player.getPlayWhenReady() && SystemClock.elapsedRealtime() - pausedAt > TimeShift.KEPT) {
             timeShift.stop();
         }
+        if (recorder != null && (recorder.failed() || (timeShift.kind != null && !timeShift.kind.equals(recorded)) || recordedFor > LONGEST
+                || (!player.getPlayWhenReady() && timeShift.current() == null))) {
+            endRecording();
+        }
+        if (recorder != null && timeShift.kind != null) {
+            unheard = unheard();
+            recordedFor = Math.max(0, recorder.size() - unheard) * 1000 / timeShift.bytesPerSecond();
+        }
+        recordable = timeShift.kind != null && player.isPlaying() && isRadio(player.getCurrentMediaItem());
         TimeShift.Recording recording = timeShift.current();
         if (recording == null || !timeShift.on || !isRadio(player.getCurrentMediaItem())) {
             shifted = null;
@@ -275,6 +303,65 @@ public class PlayerService extends MediaSessionService {
         player.seekToDefaultPosition();
         player.prepare();
         session.getPlayer().play();
+    }
+
+    // ---- recording ----
+
+    static void record(boolean on) {
+        if (running == null) {
+            return;
+        }
+        if (on) {
+            running.startRecording();
+        } else {
+            running.endRecording();
+        }
+    }
+
+    // A station that is remembered is recorded from the start of the song heard now, others from now.
+    private void startRecording() {
+        MediaItem item = player.getCurrentMediaItem();
+        if (recorder != null || timeShift.kind == null || !isRadio(item)) {
+            return;
+        }
+        String station = String.valueOf(item.mediaMetadata.station);
+        String song = String.valueOf(item.mediaMetadata.title);
+        boolean named = Songs.isSong(song, station);
+        TimeShift.Recording memory = timeShift.current();
+        unheard = unheard();
+        long before = 0; // bytes heard already
+        if (memory != null && named) {
+            long heard = memory.written() - unheard;
+            before = Math.max(0, heard - memory.songStart(heard));
+        }
+        recorded = timeShift.kind;
+        recorder = new Recorder(getContentResolver(), station, recorded, before * 1000 / timeShift.bytesPerSecond());
+        if (named) {
+            recorder.song(song);
+        }
+        recordedFor = before * 1000 / timeShift.bytesPerSecond();
+        timeShift.record(recorder, unheard + before);
+    }
+
+    // Bytes that came from the station and were not played yet.
+    private long unheard() {
+        TimeShift.Recording memory = timeShift.current();
+        long stock = Math.max(0, player.getTotalBufferedDuration()) * timeShift.bytesPerSecond() / 1000;
+        return memory == null ? stock : Math.min(memory.written() - memory.oldest(), memory.written() - memory.read() + stock);
+    }
+
+    private void endRecording() {
+        if (recorder == null) {
+            return;
+        }
+        timeShift.record(null, 0);
+        // It ends at what was heard. Counted a moment ago: at a change of the station the player has already forgotten its stock.
+        recorder.finish(unheard, (kept) -> {
+            recordingKept = kept;
+            recordings++;
+        });
+        recorder = null;
+        recordedFor = -1;
     }
 
     // Stations go round in their order; the choice of the user is for music.
@@ -341,6 +428,9 @@ public class PlayerService extends MediaSessionService {
         if (!Songs.isSong(song, station)) {
             return;
         }
+        if (recorder != null) {
+            recorder.song(song);
+        }
         // A station turned back tells the same songs again.
         long[] turned = shifted;
         if (turned == null || turned[0] == 0) {
@@ -392,6 +482,12 @@ public class PlayerService extends MediaSessionService {
     @Override
     public void onDestroy() {
         keepPlace();
+        Recorder last = recorder;
+        endRecording();
+        if (last != null) {
+            last.await();
+        }
+        recordable = false;
         options.unregisterOnSharedPreferenceChangeListener(optionsChanged);
         worker.shutdownNow();
         handler.removeCallbacksAndMessages(null);
@@ -432,6 +528,7 @@ public class PlayerService extends MediaSessionService {
             // A station that is remembered goes on from where it was stopped.
             boolean waits = timeShift.on && timeShift.current() != null && getPlaybackState() == Player.STATE_READY && SystemClock.elapsedRealtime() - pausedAt < TimeShift.KEPT;
             if (paused && !waits && isRadio(getCurrentMediaItem())) {
+                endRecording();
                 timeShift.stop();
                 super.stop();
                 super.seekToDefaultPosition();
@@ -443,6 +540,17 @@ public class PlayerService extends MediaSessionService {
             }
             paused = false;
             super.play();
+        }
+
+        // The notification swiped away, the card of the player dismissed, or "stop" of a car: that is the end of playing.
+        @Override
+        public void stop() {
+            keepPlace();
+            endRecording();
+            pause();
+            timeShift.stop();
+            super.stop();
+            stopSelf();
         }
 
         @Override
@@ -471,6 +579,7 @@ public class PlayerService extends MediaSessionService {
         @Override
         public void setMediaItems(List<MediaItem> items, int index, long position) {
             paused = false;
+            endRecording();
             timeShift.stop();
             if (muted) {
                 mute(false);
@@ -638,6 +747,7 @@ public class PlayerService extends MediaSessionService {
                 return;
             }
             if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_SEEK || !isRadio(item)) {
+                endRecording();
                 timeShift.stop();
             }
             current = player.getCurrentMediaItemIndex();

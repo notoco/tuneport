@@ -24,7 +24,17 @@ class TimeShift implements DataSource.Factory {
     private static final int TITLE_EVERY = 16000; // bytes of sound between the titles, as the player is told
     private static final int USUAL = 128; // kbit/s, when the station does not tell
 
+    /** Gets the sound alone, without the titles between its pieces. */
+    interface Tap {
+        void sound(byte[] data, int offset, int count);
+    }
+
     private final DataSource.Factory net;
+    private volatile Tap tap;
+    private Tail tail; // when the last minutes are not remembered
+    private volatile int plainRate = USUAL * 125;
+    /** "mp3" or "aac" when the station of now can be recorded, else null. */
+    volatile String kind;
     volatile boolean on;
     private Recording current;
     private long from = -1; // where the next opening starts, or -1: a new connection
@@ -46,11 +56,68 @@ class TimeShift implements DataSource.Factory {
     synchronized void stop() {
         keep(null);
         from = -1;
+        kind = null;
+        tail = null;
+    }
+
+    /** From so many bytes before the newest one: the player always has a stock it has not played yet. Null ends it. */
+    synchronized void record(Tap next, long back) {
+        tap = next;
+        if (current != null) {
+            current.tapFrom(next, current.written() - back);
+        } else if (tail != null) {
+            tail.tapFrom(next, back);
+        }
     }
 
     /** The next opening goes back to this byte of what is remembered. */
     synchronized void startFrom(long place) {
         from = place;
+    }
+
+    /** Bytes in a second of the station of now, as it tells. */
+    synchronized int bytesPerSecond() {
+        return current != null ? current.bytesPerSecond : plainRate;
+    }
+
+    private synchronized Tail follow(int kilobits) {
+        plainRate = kilobits * 125;
+        tail = new Tail(tap);
+        return tail;
+    }
+
+    /** The last megabyte of a station that is not remembered: what the player still has to play, for a recording. */
+    private static class Tail {
+        private final byte[] ring = new byte[1 << 20];
+        private long written;
+        private Tap tap;
+
+        Tail(Tap tap) {
+            this.tap = tap;
+        }
+
+        synchronized void add(byte[] data, int offset, int count) {
+            for (int done = 0; done < count;) {
+                int place = (int) (written % ring.length);
+                int part = Math.min(count - done, ring.length - place);
+                System.arraycopy(data, offset + done, ring, place, part);
+                written += part;
+                done += part;
+            }
+            if (tap != null) {
+                tap.sound(data, offset, count);
+            }
+        }
+
+        synchronized void tapFrom(Tap next, long back) {
+            tap = next;
+            for (long at = written - Math.max(0, Math.min(back, Math.min(written, ring.length))); next != null && at < written;) {
+                int place = (int) (at % ring.length);
+                int count = (int) Math.min(ring.length - place, written - at);
+                next.sound(ring, place, count);
+                at += count;
+            }
+        }
     }
 
     private synchronized void keep(Recording next) {
@@ -83,6 +150,7 @@ class TimeShift implements DataSource.Factory {
         private long read; // by the player
         private Object reader; // the last who opened it: one being closed may still read for a while
         private boolean ended;
+        private Tap tap;
         private IOException failure;
         long base = -1; // ms: how far behind the newest byte the sound is when it is "live"
         final long since = System.nanoTime();
@@ -181,6 +249,9 @@ class TimeShift implements DataSource.Factory {
                 written += part;
                 done += part;
             }
+            if (tap != null) {
+                tap.sound(data, 0, count);
+            }
             // The title from before the oldest byte is still needed: it tells what plays there.
             while (titles.size() > 1 && second().place <= oldest()) {
                 titles.poll();
@@ -224,6 +295,27 @@ class TimeShift implements DataSource.Factory {
                 }
             }
             return text;
+        }
+
+        /** Where the song heard at this place began, or the oldest byte when it is not remembered from its start. */
+        synchronized long songStart(long place) {
+            Title found = null;
+            for (Title title : titles) {
+                if (title.place <= place && (found == null || !java.util.Arrays.equals(found.text, title.text))) {
+                    found = title;
+                }
+            }
+            return found == null ? place : Math.max(oldest(), found.place);
+        }
+
+        synchronized void tapFrom(Tap next, long place) {
+            tap = next;
+            for (long at = Math.max(oldest(), place); next != null && at < written;) {
+                int start = (int) (at % PIECE);
+                int count = (int) Math.min(PIECE - start, written - at);
+                next.sound(pieces[(int) (at / PIECE % pieces.length)], start, count);
+                at += count;
+            }
         }
 
         synchronized long startAt(Object who, long place) {
@@ -272,6 +364,10 @@ class TimeShift implements DataSource.Factory {
         private byte[] block; // a title on its way to the player
         private int sent;
         private byte[] told;
+        private int metaint; // of the plain one
+        private int untilText;
+        private int textLeft;
+        private Tail follower;
 
         @Override
         public void addTransferListener(TransferListener listener) {
@@ -303,13 +399,17 @@ class TimeShift implements DataSource.Factory {
                 }
             });
             String type = first(headers, "Content-Type").toLowerCase(java.util.Locale.ROOT);
-            if (!on || length != C.LENGTH_UNSET || !type.matches("audio/(mpeg|mp3|aac|aacp|x-aac)\\b.*")) {
+            boolean known = length == C.LENGTH_UNSET && type.matches("audio/(mpeg|mp3|aac|aacp|x-aac)\\b.*");
+            kind = !known ? null : type.contains("aac") ? "aac" : "mp3";
+            if (!on || !known) {
                 keep(null);
+                metaint = untilText = number(first(headers, "icy-metaint"), 0);
+                follower = known ? follow(kilobits(headers)) : null;
                 return length;
             }
-            int kilobits = number(first(headers, "icy-br"), USUAL);
-            Recording started = new Recording(opened, number(first(headers, "icy-metaint"), 0), Math.max(24, Math.min(320, kilobits)));
+            Recording started = new Recording(opened, number(first(headers, "icy-metaint"), 0), kilobits(headers));
             plain = null;
+            started.tap = tap;
             keep(started);
             use(started, 0);
             new Thread(started::run, "nagranie").start();
@@ -325,7 +425,11 @@ class TimeShift implements DataSource.Factory {
         @Override
         public int read(byte[] target, int offset, int length) throws IOException {
             if (recording == null) {
-                return plain.read(target, offset, length);
+                int count = plain.read(target, offset, length);
+                if (follower != null && count > 0) {
+                    pass(target, offset, count);
+                }
+                return count;
             }
             if (length == 0) {
                 return 0;
@@ -361,6 +465,26 @@ class TimeShift implements DataSource.Factory {
             return count;
         }
 
+        // The player takes the titles out by itself, and a recording must not have them.
+        private void pass(byte[] data, int offset, int count) {
+            for (int at = offset, end = offset + count; at < end;) {
+                int part = end - at;
+                if (textLeft > 0) {
+                    part = Math.min(part, textLeft);
+                    textLeft -= part;
+                } else if (metaint > 0 && untilText == 0) {
+                    part = 1;
+                    textLeft = (data[at] & 255) * 16;
+                    untilText = metaint;
+                } else {
+                    part = metaint > 0 ? Math.min(part, untilText) : part;
+                    untilText -= part;
+                    follower.add(data, at, part);
+                }
+                at += part;
+            }
+        }
+
         private int sound(byte[] target, int offset, int length) throws IOException {
             int count = recording.next(this, at, target, offset, length);
             at = count > 0 ? recording.read() : at;
@@ -389,6 +513,10 @@ class TimeShift implements DataSource.Factory {
                 closed.close();
             }
         }
+    }
+
+    private static int kilobits(Map<String, List<String>> headers) {
+        return Math.max(24, Math.min(320, number(first(headers, "icy-br"), USUAL)));
     }
 
     private static String first(Map<String, List<String>> headers, String name) {

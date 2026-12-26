@@ -313,6 +313,7 @@ body { --meter: 5.5rem; }
 
 /* what the analysers are drawn with */
 :root { --lit: #5ff2e0; --unlit: #0f2826; --hot: #ff5a3c; --cold: #2b1411; --song: #ffb347; }
+[data-glow=ice] { --lit: #d3ecff; --unlit: #1a2229; --song: #7fd0ff; }
 [data-glow=amber] { --lit: #ffb02e; --unlit: #2b1d08; --song: #ffe0a3; }
 [data-glow=green] { --lit: #7dff6b; --unlit: #10290d; --song: #e2ffb0; }
 [data-glow=red] { --lit: #ff5d4d; --unlit: #2b100d; --hot: #ffd0c4; --cold: #2e1c18; --song: #ffc1b3; }
@@ -322,6 +323,13 @@ body { --meter: 5.5rem; }
 .spectrum.vu { height: 6rem; }
 #now .spectrum.vu { border-radius: 0; }
 
+.tape { color: var(--danger); }
+.tape .time { font-variant-numeric: tabular-nums; font-size: 1rem; }
+.icon.tape.on { display: flex; align-items: center; gap: .3rem; width: auto; padding: 0 .4rem; }
+.whole .keys .tape { color: var(--hot); }
+.tape .time:empty { display: none; }
+.whole .keys .tape .time { font: 1.5rem/1 Display, monospace; }
+:is(.hifi, .amp) .songline .icon.tape { color: var(--hot); }
 .songline { display: flex; align-items: center; justify-content: center; min-height: 3rem; }
 .songline .song.song.song { min-width: 0; min-height: 0; margin: 0; }
 :is(.hifi, .amp) .songline { min-height: 1.7rem; }
@@ -344,18 +352,21 @@ body { --meter: 5.5rem; }
 .run > span { padding-right: 3.5rem; white-space: pre; }
 @keyframes roll { to { transform: translateX(var(--way)); } }
 
-/* a clock for a desk: black, so on the phone's screen only the signs are lit */
+/* the whole screen, drawn in panel.js: black, so on the phone only the signs are lit */
 .clocked, .hifi .clocked, .amp .clocked { background: #000; }
 .clocked #view { max-width: none; margin: 0; padding: 0; }
-.clock { display: grid; place-items: center; min-height: 100vh; overflow: hidden; text-align: center; cursor: pointer; }
-.drift { width: min(88vw, 56rem); transition: transform 2s; }
-.clock time { display: block; font: min(34vw, 52vh)/.95 Display, monospace; color: var(--lit); text-shadow: 0 0 .12em color-mix(in srgb, var(--lit) 45%, transparent); }
-.clock .date { margin: 0 0 1rem; color: #9eada1; font-size: 1.1rem; }
-.clock h1, .clock .song { overflow: hidden; white-space: nowrap; }
-.clock h1 { margin-top: .5rem; font: 1.9rem/1.15 Display, monospace; letter-spacing: .04em; text-transform: uppercase; color: var(--lit); }
-.clock .song { margin: 0; font: 1.5rem/1.2 Display, monospace; letter-spacing: .03em; text-transform: uppercase; color: var(--song); }
-.clock .spectrum { width: 100%; height: min(24vh, 9rem); margin: 0; }
-@media (orientation: landscape) { .clock .spectrum { height: 19vh; } .clock .date { margin-bottom: .4rem; } .clock h1 { font-size: 1.6rem; } }
+.whole { display: flex; flex-direction: column; height: 100vh; overflow: hidden; background: #000; cursor: pointer; touch-action: none; }
+.panel { display: block; flex: 1; width: 100vw; height: 0; min-height: 0; }
+/* wide keys, easy to hit in a car */
+.keys { display: flex; justify-content: center; gap: .6rem; padding: 0 1rem 1rem; }
+.keys > div { display: flex; flex: 1; justify-content: center; gap: .6rem; }
+@media (orientation: portrait) { .keys { flex-direction: column; } .keys > div { flex: none; } }
+.whole .keys button { display: flex; flex: 1; align-items: center; justify-content: center; gap: .5rem; width: auto; max-width: 15rem; height: 4.5rem; border: 0; border-radius: .3rem; color: #aeb6ba; background: linear-gradient(#212327, #131417); box-shadow: inset 0 1px 0 #ffffff14, 0 0 0 1px #000; }
+.whole .keys button:active { background: #0c0d0f; }
+.whole .keys button:disabled { opacity: .35; }
+#view .whole .keys .play { color: var(--lit); background: linear-gradient(#2a2d32, #181a1d); }
+.whole .keys svg { width: 2rem; height: 2rem; }
+@media (max-height: 420px) { .keys { padding-bottom: .6rem; } .whole .keys button { height: 3.6rem; } }
 
 /* ---- The look of a hi-fi tower of the nineties: a graphite case, keys with captions, a glowing display. Has colours of its own. ---- */
 @font-face { font-family: Case; src: url(fonts/michroma-latin-400-normal.woff2); }

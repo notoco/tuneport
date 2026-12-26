@@ -65,7 +65,7 @@ const DEFAULTS = {
     edition: 0, // of the list of stations shipped with the app
     listed: 0, // when the list of stations was downloaded
     covers: {}, // folder -> {at, found, query}: covers looked for in the net
-    options: {theme: 'auto', accent: 'green', size: 1, stations: 1, records: 1, folder: '', hidden: [], covers: true, light: false, level: false, songCovers: true, shuffle: false, repeat: 0, sound: [0, 0, 0, 0, 0, 0, 0], spectrum: 'tower', glow: 'turquoise', timeShift: false},
+    options: {theme: 'tower', accent: 'green', size: 1, stations: 1, records: 1, folder: '', hidden: [], covers: true, light: false, level: false, songCovers: true, shuffle: false, repeat: 0, sound: [0, 0, 0, 0, 0, 0, 0], spectrum: 'tower', glow: 'turquoise', timeShift: false, wholeAfter: 30, whole: 'zegar'},
 };
 
 function readState(text) {
@@ -74,6 +74,10 @@ function readState(text) {
         saved = JSON.parse(text) || {};
     } catch (error) {
         console.error(error);
+    }
+    // Up to 2.0 'auto' was what everybody had without choosing it; since 2.1 (it brought wholeAfter) the tower is.
+    if (saved.options?.theme === 'auto' && !('wholeAfter' in saved.options)) {
+        saved.options.theme = 'tower';
     }
     return {...DEFAULTS, ...saved, covers: {...saved.covers}, options: {...DEFAULTS.options, ...saved.options}};
 }
@@ -243,6 +247,40 @@ function muteButton() {
     }, player.muted ? 'mute muted' : 'mute');
 }
 
+// ---- recording of a station ----
+
+const TAPES = 'Music/Nagrania z radia/'; // as in Recorder.java
+let taped = null; // {can, time: ms or -1, ended: how many}
+
+function readTape() {
+    const [can, time, ended, kept] = JSON.parse(android?.recorded() || '[false,-1,0,false]');
+    const before = taped;
+    taped = {can, time, ended};
+    if (before && ended > before.ended) {
+        records = null;
+        if (kept) {
+            toast('Nagranie zapisane', 'Pokaż', () => go('#/plyta/' + encodeURIComponent(TAPES)));
+        } else {
+            toast('Nagranie się nie udało');
+        }
+    }
+    if (before && (before.can !== can || before.time < 0 !== time < 0)) {
+        showPlayer();
+    }
+    document.querySelectorAll('.tape .time').forEach((node) => { node.textContent = time < 0 ? '' : clock(time); });
+}
+setInterval(() => !document.hidden && readTape(), 500);
+
+function tapeButton() {
+    const on = taped?.time >= 0;
+    if (currentItem()?.kind !== 'radio' || !(on || taped?.can)) {
+        return '';
+    }
+    const node = iconButton(on ? 'player-stop' : 'player-record', on ? 'Zakończ nagrywanie' : 'Nagrywaj', () => { android?.record(!on); setTimeout(readTape, 150); }, on ? 'tape on' : 'tape');
+    add(node, make('span', {class: 'time'}, on ? clock(taped.time) : ''));
+    return node;
+}
+
 function skipButton(step) {
     const node = iconButton(step > 0 ? 'player-skip-forward' : 'player-skip-back', step > 0 ? 'Następny' : 'Poprzedni', () => skip(step), step > 0 ? 'after' : 'before');
     node.disabled = !hasNeighbour(step);
@@ -282,9 +320,8 @@ function showPlayer() {
     if (item && full) {
         drawPlayer();
     }
-    if (screenName === 'zegar') {
-        paintClock();
-    }
+    drawKeys();
+
     document.querySelectorAll('[data-id]').forEach((node) => node.classList.toggle('on', node.dataset.id === item?.id));
 }
 
@@ -400,11 +437,17 @@ function jumpButton(back) {
 }
 
 setInterval(() => {
-    if (screenName !== 'gra' || seeking || document.hidden) {
+    if (!['gra', 'zegar'].includes(screenName) || seeking || document.hidden) {
         return;
     }
     const before = Boolean(shifted);
     readShift();
+    if (screenName === 'zegar') {
+        if (keysLook() !== panelKeys.dataset.look) {
+            drawKeys();
+        }
+        return;
+    }
     if (Boolean(shifted) !== before) {
         drawPlayer();
     } else if (shifted && view.querySelector('.shift')) {
@@ -438,7 +481,7 @@ function drawPlayer() {
     const lamps = [['Tuner', radio], ['Music', !radio], ['EQ', soundNow().some(Boolean)], ['Level', level], ['Shuf', !radio && shuffle], ['Rep', !radio && repeat], ['Mute', player.muted]];
     const side = make('div', {class: 'side'}, make('div', {class: 'screen'},
         make('div', {class: 'lamps', 'aria-hidden': 'true'}, lamps.map(([name, lit]) => make('span', {class: lit ? 'lit' : ''}, name))),
-        spectrumNode(), make('h1', {class: 'rolls'}, item.name), make('div', {class: 'songline'}, make('p', {class: player.id === item.id && player.error ? 'song wrong rolls' : 'song soft rolls'}, underTitle(item)), radio && songNow() ? likeButton(player.song, item.name) : '')),
+        spectrumNode(), make('h1', {class: 'rolls'}, item.name), make('div', {class: 'songline'}, make('p', {class: player.id === item.id && player.error ? 'song wrong rolls' : 'song soft rolls'}, underTitle(item)), radio && songNow() ? likeButton(player.song, item.name) : '', tapeButton())),
         bar, make('div', {class: 'controls'}, radio ? shifted ? jumpButton(true) : '' : modeButton('shuffle'), skipButton(-1), playButton(), skipButton(1), radio ? shifted ? jumpButton(false) : '' : modeButton('repeat')));
     // The picture stays in place, so it does not blink at each change.
     const drawn = node.querySelector('.cover');
@@ -472,9 +515,6 @@ const TONES = 28; // as in Spectrum.java
 const ROWS = 7;
 const SMALL = 34; // px: over the bar of what is playing
 const spectrumCanvas = make('canvas', {class: 'spectrum', role: 'img', 'aria-label': 'Analizator widma', onclick: () => {
-    if (screenName === 'zegar') {
-        return;
-    }
     if (screenName !== 'gra') {
         go('#/gra');
         return;
@@ -547,8 +587,9 @@ function moveNeedles(told, passed) {
     });
 }
 
-function drawNeedles(pen, width, height, sharp, color) {
-    const small = height < SMALL * sharp;
+function drawNeedles(pen, width, whole, sharp, color, stacked) {
+    const small = whole < SMALL * sharp;
+    const height = stacked ? (whole - 10 * sharp) / 2 : whole;
     needles.forEach(({at}, side) => {
         if (small) {
             const tall = height * .3;
@@ -562,9 +603,10 @@ function drawNeedles(pen, width, height, sharp, color) {
             return;
         }
         const gap = 10 * sharp;
-        const wide = Math.min((width - gap) / 2, height * 2.1);
-        const left = width / 2 + (side ? gap / 2 : -gap / 2 - wide);
+        const wide = Math.min(stacked ? width : (width - gap) / 2, height * 2.1);
+        const left = stacked ? (width - wide) / 2 : width / 2 + (side ? gap / 2 : -gap / 2 - wide);
         pen.save();
+        pen.translate(0, stacked && side ? height + gap : 0);
         pen.beginPath();
         pen.roundRect(left, 0, wide, height, 5 * sharp);
         pen.clip();
@@ -624,6 +666,16 @@ function drawNeedles(pen, width, height, sharp, color) {
 
 const spectrumLook = () => [state.options.spectrum, screenName, spectrumCanvas.clientWidth, document.documentElement.className, ...Object.values(document.documentElement.dataset)].join();
 
+function hear(passed) {
+    const told = player.playing ? android?.spectrum() || '' : '';
+    tones = tones.map((tone, index) => {
+        const heard = told ? (told.charCodeAt(index) - 32) / 90 : 0;
+        return heard > tone ? tone + (heard - tone) * .75 : Math.max(heard, tone - passed * 1.6);
+    });
+    moveNeedles(told, passed);
+    return told;
+}
+
 function drawSpectrum(time) {
     // When nothing plays the bars fall, and then there is nothing to draw until the next start.
     if (!spectrumCanvas.clientWidth || (!player.playing && !tones.some((tone) => tone > .01) && !peaks.some((peak) => peak.level > .01) && !needles.some(({at}) => at > .01) && spectrumCanvas.dataset.drawn === spectrumLook())) {
@@ -636,12 +688,7 @@ function drawSpectrum(time) {
     }
     const passed = Math.min(.1, (time - spectrumAt) / 1000);
     spectrumAt = time;
-    const told = player.playing ? android?.spectrum() || '' : '';
-    tones = tones.map((tone, index) => {
-        const heard = told ? (told.charCodeAt(index) - 32) / 90 : 0;
-        return heard > tone ? tone + (heard - tone) * .75 : Math.max(heard, tone - passed * 1.6);
-    });
-    moveNeedles(told, passed);
+    hear(passed);
     const style = spectrumStyle();
     const {clientWidth, clientHeight} = spectrumCanvas;
     const sharp = window.devicePixelRatio || 1;
@@ -745,7 +792,7 @@ function drawNow(node) {
         go('#/radio');
         return;
     }
-    add(node, make('header', {class: 'head'}, iconButton('chevron-down', 'Wstecz', goBack), make('span', {class: 'grow'}), make('span', {class: 'corner'}, make('span', {id: 'like'}), make('span', {id: 'quiet'}), iconButton('microphone-2', 'Tekst piosenki', () => { lyricsShown = !lyricsShown; drawPlayer(); }, 'words-on'), iconButton('clock', 'Zegar na cały ekran', () => go('#/zegar')), iconButton('adjustments-horizontal', 'Korektor dźwięku', () => soundSheet()))), make('div', {class: 'player'}));
+    add(node, make('header', {class: 'head'}, iconButton('chevron-down', 'Wstecz', goBack), make('span', {class: 'grow'}), make('span', {class: 'corner'}, make('span', {id: 'like'}), make('span', {id: 'quiet'}), iconButton('microphone-2', 'Tekst piosenki', () => { lyricsShown = !lyricsShown; drawPlayer(); }, 'words-on'), iconButton('maximize', 'Pełny ekran', () => go('#/zegar')), iconButton('adjustments-horizontal', 'Korektor dźwięku', () => soundSheet()), iconButton('settings', 'Ustawienia', () => go('#/ustawienia')))), make('div', {class: 'player'}));
 }
 
 // ---- pictures ----
@@ -1106,7 +1153,7 @@ setInterval(() => {
 // ---- long titles roll over the display ----
 
 function roll(place) {
-    if (!OWN.includes(state.options.theme) && screenName !== 'zegar' || calm.matches) {
+    if (!OWN.includes(state.options.theme) || calm.matches) {
         return;
     }
     for (const node of place.querySelectorAll('.rolls')) {
@@ -1124,43 +1171,6 @@ function roll(place) {
         }
     }
 }
-
-// ---- a clock for a phone standing on a desk ----
-
-function drawClock(node) {
-    add(node, make('div', {class: 'clock', role: 'button', 'aria-label': 'Zamknij zegar', onclick: (event) => { if (event.target !== spectrumCanvas) { goBack(); } }},
-        make('div', {class: 'drift'}, make('time', {}), make('p', {class: 'date'}), make('div', {class: 'clock-spectrum'}), make('h1', {class: 'rolls'}), make('p', {class: 'song rolls'}))));
-    paintClock();
-}
-
-function paintClock() {
-    const box = view.querySelector('.drift');
-    if (!box) {
-        return;
-    }
-    const time = new Date();
-    const [clockNode, date, place, name, song] = box.children;
-    clockNode.textContent = time.toLocaleTimeString('pl-PL', {hour: '2-digit', minute: '2-digit'});
-    date.textContent = time.toLocaleDateString('pl-PL', {weekday: 'long', day: 'numeric', month: 'long'});
-    // It moves a little each minute, so the screen does not wear out in one place.
-    const minute = Math.floor(time / 60000);
-    box.style.transform = `translate(${minute * 7 % 23 - 11}px, ${minute * 5 % 17 - 8}px)`;
-    const item = player.playing ? currentItem() : null;
-    const canvas = item && spectrumNode();
-    if (canvas && canvas.parentNode !== place) {
-        place.replaceChildren(canvas);
-    }
-    place.hidden = !canvas;
-    for (const [target, text] of [[name, item?.name || ''], [song, item ? underTitle(item) || '' : '']]) {
-        if (target.dataset.of !== text) {
-            target.dataset.of = text;
-            target.textContent = text;
-        }
-    }
-    roll(box);
-}
-
-setInterval(() => screenName === 'zegar' && !document.hidden && paintClock(), 1000);
 
 // ---- songs heard on the radio ----
 
@@ -1287,6 +1297,16 @@ function tidy(title) {
     return /^\p{Ll}\p{Lu}/u.test(text) ? text : text.replace(/^([^\p{L}\p{N}]*)(\p{Ll})/u, (all, before, letter) => before + letter.toLocaleUpperCase('pl'));
 }
 
+// Android does not read the names inside of AAC files: "2026-12-26 12.29 ESKA ROCK - Maanam - Krakowski spleen.aac".
+function nameTape(track) {
+    const [, month, day, hour, minute, rest] = /^\d{4}-(\d\d)-(\d\d) (\d\d)\.(\d\d) (.+?)(?: \(\d+\))?\.aac$/.exec(track.file) || [];
+    if (rest) {
+        const [station, artist, ...title] = rest.split(' - ');
+        track.artist = title.length ? artist : station;
+        track.title = title.join(' - ') || `${station}, ${Number(day)}.${month} ${Number(hour)}:${minute}`;
+    }
+}
+
 function readMusic() {
     records = new Map();
     for (const track of JSON.parse(android?.tracks() || '[]')) {
@@ -1298,6 +1318,7 @@ function readMusic() {
         }
         records.get(track.folder).tracks.push(track);
     }
+    records.get(TAPES)?.tracks.forEach(nameTape);
     for (const record of records.values()) {
         const parts = record.folder.split('/').filter(Boolean);
         const leaf = parts.at(-1) || 'Pamięć telefonu';
@@ -1399,7 +1420,16 @@ function drawRecord(node, folder) {
             make('span', {class: 'grow'}, 'Wznów', make('span', {class: 'soft small block'}, record.items[stopped].name + ', ' + clock(place.position)))) : '',
         make('ul', {class: 'list'}, record.items.map((item, index) => make('li', {'data-id': item.id}, make('button', {class: 'track', onclick: () => start(record.items, index)},
             make('span', {class: 'soft'}, String(index + 1)), make('span', {class: 'grow'}, item.name, item.artist !== record.artist && item.artist !== record.name ? make('span', {class: 'soft small block'}, item.artist) : ''),
-            make('span', {class: 'soft'}, clock(item.duration)))))));
+            make('span', {class: 'soft'}, clock(item.duration))), folder === TAPES ? iconButton('trash', 'Usuń nagranie', () => dropTape(item)) : ''))));
+}
+
+function dropTape(item) {
+    openSheet('Usunąć nagranie?', make('p', {}, item.name), wideButton('trash', 'Usuń', () => closeSheet(() => {
+        const gone = android?.removeRecording(item.track);
+        records = null;
+        route();
+        toast(gone ? 'Nagranie usunięte' : 'Nie mogę go usunąć. Zrób to w aplikacji Pliki.');
+    }), 'wide'));
 }
 
 // ---- two fingers make tiles bigger or smaller, stations and records apart ----
@@ -1567,7 +1597,7 @@ function swipeEnd(event) {
     }
 }
 
-view.addEventListener('touchstart', (event) => { if (screenName === 'gra') { swipeStart(event); } });
+view.addEventListener('touchstart', (event) => { if (screenName === 'gra' || screenName === 'zegar') { swipeStart(event); } });
 now.addEventListener('touchstart', swipeStart);
 
 // ---- arranging the favorites: a held tile shows a mark for moving and a cross on all of them, and can be moved at once ----
@@ -1753,7 +1783,7 @@ let looking = false;
 
 async function wantCover(folder) {
     const last = state.covers[folder];
-    if (!state.options.covers || waiting.includes(folder) || (last && Date.now() - last.at < 30 * DAY)) {
+    if (folder === TAPES || !state.options.covers || waiting.includes(folder) || (last && Date.now() - last.at < 30 * DAY)) {
         return;
     }
     waiting.push(folder);
@@ -1822,7 +1852,7 @@ const ACCENTS = {
     indigo: 'Indygo', violet: 'Fioletowy', purple: 'Purpurowy', magenta: 'Fuksja', pink: 'Różowy', crimson: 'Malinowy',
     red: 'Czerwony', orange: 'Pomarańczowy', amber: 'Bursztynowy', yellow: 'Żółty', lime: 'Limonkowy', graphite: 'Grafitowy',
 };
-const GLOWS = [['turquoise', 'Turkusowy'], ['amber', 'Bursztynowy'], ['green', 'Zielony'], ['red', 'Czerwony'], ['blue', 'Niebieski']];
+const GLOWS = [['turquoise', 'Turkusowy'], ['ice', 'Lodowy, jak w Sony'], ['amber', 'Bursztynowy'], ['green', 'Zielony'], ['red', 'Czerwony'], ['blue', 'Niebieski']];
 const OWN = ['tower', 'amp']; // looks with colours of their own
 const knownAccent = (name) => Object.hasOwn(ACCENTS, name) ? name : 'green';
 
@@ -1886,6 +1916,10 @@ function drawSettings(node) {
             class: 'swatch', 'data-glow': name, title: label, 'aria-label': label, 'aria-pressed': String(name === document.documentElement.dataset.glow), onclick: () => set('glow', name)}, make('i'))))] : '',
         OWN.includes(options.theme) ? '' : make('h2', {}, 'Kolor akcentu'), OWN.includes(options.theme) ? '' : make('div', {class: 'swatches'}, Object.entries(ACCENTS).map(([name, label]) => make('button', {
             class: 'swatch', 'data-accent': name, title: label, 'aria-label': label, 'aria-pressed': String(name === knownAccent(options.accent)), onclick: () => set('accent', name)}, make('i')))),
+        make('h2', {}, 'Pełny ekran'), make('button', {class: 'choice', onclick: () => choose('Włączaj pełny ekran', WAITS, options.wholeAfter, (value) => set('wholeAfter', value))},
+            make('span', {class: 'grow'}, 'Włączaj sam', make('span', {class: 'soft small block'}, (WAITS.find(([value]) => value === options.wholeAfter) || WAITS[0])[1] + (options.wholeAfter ? ' bez dotykania, gdy coś gra' : ''))), icon('chevron-right')),
+        options.wholeAfter ? make('button', {class: 'choice', onclick: () => choose('Co włączać', WHOLES, options.whole, (value) => set('whole', value))},
+            make('span', {class: 'grow'}, 'Co włączać', make('span', {class: 'soft small block'}, (WHOLES.find(([value]) => value === options.whole) || WHOLES[0])[1])), icon('chevron-right')) : '',
         make('h2', {}, 'Wielkość tekstu'), make('div', {class: 'chips'}, letters(.9, 'Mała'), letters(1, 'Zwykła'), letters(1.15, 'Duża'), letters(1.3, 'Bardzo duża')),
         make('h2', {}, 'Radio'), tiles('Wielkość kafelków stacji', 'stations'), make('button', {class: 'choice', onclick: async () => {
             if (busy) {
@@ -1952,7 +1986,7 @@ window.restoreBackup = (text) => {
 
 // ---- moving between screens ----
 
-const SCREENS = {ulubione: drawFavorites, radio: drawRadio, muzyka: drawMusic, szukaj: drawSearch, plyta: drawRecord, gra: drawNow, piosenki: drawSongs, znajdz: drawMusicSearch, ustawienia: drawSettings, zegar: drawClock};
+const SCREENS = {ulubione: drawFavorites, radio: drawRadio, muzyka: drawMusic, szukaj: drawSearch, plyta: drawRecord, gra: drawNow, piosenki: drawSongs, znajdz: drawMusicSearch, ustawienia: drawSettings, zegar: drawFullScreen};
 const TABS = [['ulubione', 'heart', 'Ulubione'], ['radio', 'radio', 'Radio'], ['muzyka', 'music', 'Muzyka']];
 const scrolls = new Map(); // address -> place on the screen
 let screenName = '';
@@ -1981,8 +2015,8 @@ function route() {
     if (clockShown !== (screenName === 'zegar')) {
         clockShown = !clockShown;
         document.body.classList.toggle('clocked', clockShown);
-        android?.awake(clockShown);
         applyOptions();
+        watchOver();
     }
     const shown = address;
     const place = () => shown === address && window.scrollTo(0, scrolls.get(shown) || 0);
@@ -1992,7 +2026,7 @@ function route() {
 
 window.addEventListener('hashchange', route);
 // The letters of a look come a moment later, and then a title may fit after all.
-document.fonts.addEventListener('loadingdone', () => screenName === 'zegar' ? route() : showPlayer());
+document.fonts.addEventListener('loadingdone', showPlayer);
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', applyOptions);
 applyOptions();
 if (!location.hash) {

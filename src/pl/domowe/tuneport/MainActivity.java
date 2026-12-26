@@ -80,6 +80,7 @@ public class MainActivity extends Activity {
     private static final int TEXT_LIMIT = 12_000_000;
     static final int PICTURE_LIMIT = 4_000_000;
 
+    private boolean whole; // the page fills the screen as a display
     private WebView web;
     private FrameLayout root;
     private ListenableFuture<MediaController> connecting;
@@ -196,7 +197,10 @@ public class MainActivity extends Activity {
 
     @Override
     public void onBackPressed() {
-        if (web.canGoBack()) {
+        if (whole) {
+            // This screen may have come by itself, and WebView may pass over a page that no touch opened.
+            web.evaluateJavascript("goBack()", null);
+        } else if (web.canGoBack()) {
             web.goBack();
         } else {
             super.onBackPressed();
@@ -342,16 +346,42 @@ public class MainActivity extends Activity {
             onPlayer(() -> PlayerService.shift((long) behind));
         }
 
-        // The page as a clock on a desk: the screen stays on, without the system bars.
         @JavascriptInterface
-        public void awake(boolean on) {
+        public void record(boolean on) {
+            onPlayer(() -> PlayerService.record(on));
+        }
+
+        // [can it be recorded, ms recorded or -1, recordings ended, was the last one saved]
+        @JavascriptInterface
+        public String recorded() {
+            return "[" + PlayerService.recordable + "," + PlayerService.recordedFor + "," + PlayerService.recordings + "," + PlayerService.recordingKept + "]";
+        }
+
+        // Works for files made by this app; those from before it was installed anew belong to nobody.
+        @JavascriptInterface
+        public boolean removeRecording(double id) {
+            try {
+                return getContentResolver().delete(ContentUris.withAppendedId(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, (long) id), null, null) > 0;
+            } catch (RuntimeException exc) {
+                Log.w(TAG, "remove", exc);
+                return false;
+            }
+        }
+
+        // on: the screen does not go off; full: also without the bar at the bottom.
+        @JavascriptInterface
+        public void awake(boolean on, boolean full) {
             runOnUiThread(() -> {
-                WindowInsetsController bars = getWindow().getInsetsController();
+                whole = full;
                 if (on) {
                     getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-                    bars.hide(WindowInsets.Type.navigationBars());
                 } else {
                     getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+                }
+                WindowInsetsController bars = getWindow().getInsetsController();
+                if (whole) {
+                    bars.hide(WindowInsets.Type.navigationBars());
+                } else {
                     bars.show(WindowInsets.Type.navigationBars());
                 }
             });
