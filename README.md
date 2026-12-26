@@ -22,9 +22,6 @@ Apka na Androida (11+): polskie radia z kafelków i muzyka z katalogów telefonu
 `./build.sh test` instaluje osobną apkę testową (`pl.domowe.tuneport.test`).
 `python3 test/serve.py` uruchamia stronę apki w przeglądarce na komputerze (radio gra, muzyki z telefonu nie ma).
 
-Nie zgub `debug.keystore` – aktualizacja podpisana innym kluczem wymaga odinstalowania (przepadają ulubione).
-
-Wygląd trzyma się `DESIGN.md`, wspólnego dla wszystkich moich aplikacji.
 
 ## Licencja
 
