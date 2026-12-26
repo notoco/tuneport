@@ -42,6 +42,8 @@ class Spectrum extends BaseAudioProcessor {
     private final double[] last = new double[WINDOW];
     private int place;
     private int counted;
+    private final double[] energy = new double[2]; // left and right, since the last picture
+    private double peak = 0.05; // the loudest of late: the needles stand near 0 VU at it
     private double loudest = -30; // dB, follows the music, so quiet songs fill the bars too
 
     /** The bars to be seen now, one sign for each: a space is empty, 90 signs further is full. "" when nothing plays. */
@@ -95,13 +97,17 @@ class Spectrum extends BaseAudioProcessor {
             for (int frame = 0; frame < frames; frame++) {
                 double sum = 0;
                 for (int channel = 0; channel < channels; channel++) {
-                    sum += input.getShort(position + 2 * (frame * channels + channel));
+                    double one = input.getShort(position + 2 * (frame * channels + channel));
+                    sum += one;
+                    if (channel < 2) {
+                        energy[channel] += one * one;
+                    }
                 }
                 last[place] = sum / channels / 32768;
                 place = (place + 1) % WINDOW;
                 if (++counted >= step) {
                     counted = 0;
-                    Picture picture = new Picture(start + (frame - WINDOW / 2) * 1_000_000_000L / rate, bars(rate));
+                    Picture picture = new Picture(start + (frame - WINDOW / 2) * 1_000_000_000L / rate, bars(rate) + needles(step, channels));
                     synchronized (this) {
                         waiting.add(picture);
                         while (waiting.size() > 4 * PER_SECOND) {
@@ -114,6 +120,20 @@ class Spectrum extends BaseAudioProcessor {
         ByteBuffer output = replaceOutputBuffer(input.remaining());
         output.put(input);
         output.flip();
+    }
+
+    /** Two signs more, left and right: a space is -30 VU and less, 90 signs further is +3. */
+    private String needles(int frames, int channels) {
+        double left = Math.sqrt(energy[0] / frames) / 32768;
+        double right = channels > 1 ? Math.sqrt(energy[1] / frames) / 32768 : left;
+        energy[0] = energy[1] = 0;
+        peak = Math.max(0.002, Math.max(Math.max(left, right), peak * Math.pow(10, -1.0 / 20 / PER_SECOND)));
+        return "" + needle(left) + needle(right);
+    }
+
+    private char needle(double loud) {
+        double level = 20 * Math.log10(loud / peak + 1e-6) + 2;
+        return (char) (' ' + Math.round(Math.max(0, Math.min(1, (level + 30) / 33)) * TOP));
     }
 
     private String bars(int rate) {
@@ -195,5 +215,6 @@ class Spectrum extends BaseAudioProcessor {
             left = left < 0 ? -1 : 0;
         }
         counted = 0;
+        energy[0] = energy[1] = 0;
     }
 }

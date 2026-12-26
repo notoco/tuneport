@@ -7,7 +7,8 @@ Prywatna apka na Androida (11+): polskie radia z kafelków i muzyka z katalogów
 - `assets/app.js`, `app.css` – ekrany; `icons.js` – [Tabler Icons](https://tabler.io/icons) 3.36, MIT
 - `src/.../PlayerService.java` – odtwarzanie w tle (Media3), zapasowe adresy stacji, tytuły piosenek
 - `src/.../Songs.java` – piosenki z radia: lista i okładki z Deezera
-- `src/.../Spectrum.java` – analizator widma
+- `src/.../Spectrum.java` – analizator widma i wskazówki VU
+- `src/.../TimeShift.java` – cofanie radia (opcja): ostatnie 3 minuty stacji w pamięci, zwalniane przy zmianie stacji i wyłączeniu
 - `assets/fonts` – czcionki motywu „Wieża z lat 90.”: Michroma i Handjet, licencja SIL OFL (pliki obok)
 - `src/.../Equalizer.java` – korektor, siedem pasm
 - `src/.../Leveler.java` – wyrównywanie głośności (opcja)

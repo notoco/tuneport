@@ -58,13 +58,14 @@ function toast(text, label, action) {
 
 const DAY = 24 * 3600 * 1000;
 const DEFAULTS = {
+    liked: [], // songs from the radio: {song, station, time}
     favorites: [], // whole stations, in the user's order
     category: '',
     last: null, // {items, index}: what played last, also after the app was closed
     edition: 0, // of the list of stations shipped with the app
     listed: 0, // when the list of stations was downloaded
     covers: {}, // folder -> {at, found, query}: covers looked for in the net
-    options: {theme: 'auto', accent: 'green', size: 1, stations: 1, records: 1, folder: '', hidden: [], covers: true, light: false, level: false, songCovers: true, shuffle: false, repeat: 0, sound: [0, 0, 0, 0, 0, 0, 0], spectrum: 'tower'},
+    options: {theme: 'auto', accent: 'green', size: 1, stations: 1, records: 1, folder: '', hidden: [], covers: true, light: false, level: false, songCovers: true, shuffle: false, repeat: 0, sound: [0, 0, 0, 0, 0, 0, 0], spectrum: 'tower', glow: 'turquoise', timeShift: false},
 };
 
 function readState(text) {
@@ -261,24 +262,28 @@ function underTitle(item) {
 
 function showPlayer() {
     const item = currentItem();
-    const full = screenName === 'gra';
+    const full = screenName === 'gra' || screenName === 'zegar';
     document.body.classList.toggle('playing', Boolean(item));
     document.body.classList.toggle('full', full);
-    document.body.classList.toggle('spectral', SPECTRA.some(([name]) => name && name === state.options.spectrum));
+    document.body.classList.toggle('spectral', Boolean(spectrumStyle()));
     fitStatusBar();
     now.hidden = !item || full;
     if (item && !full) {
         now.replaceChildren(spectrumNode(),
             make('button', {class: 'what', 'aria-label': 'Pokaż odtwarzacz: ' + item.name, onclick: () => go('#/gra')}, playingPicture(item),
-                make('span', {class: 'grow words'}, make('span', {class: 'cut'}, item.name), make('span', {class: 'cut soft small'}, underTitle(item) || (item.kind === 'radio' ? 'Radio' : item.album)))),
+                make('span', {class: 'grow words'}, make('span', {class: 'cut rolls'}, item.name), make('span', {class: 'cut soft small rolls'}, underTitle(item) || (item.kind === 'radio' ? 'Radio' : item.album)))),
             skipButton(-1), playButton(), skipButton(1), muteButton());
         if (now.dataset.of !== item.id) {
             slideIn(now.querySelector('.what'));
         }
         now.dataset.of = item.id;
+        roll(now);
     }
     if (item && full) {
         drawPlayer();
+    }
+    if (screenName === 'zegar') {
+        paintClock();
     }
     document.querySelectorAll('[data-id]').forEach((node) => node.classList.toggle('on', node.dataset.id === item?.id));
 }
@@ -335,7 +340,7 @@ const lying = matchMedia('(orientation: landscape) and (min-width: 34rem)');
 let barShown = true;
 
 function fitStatusBar() {
-    const shown = !(lying.matches && document.body.classList.contains('full'));
+    const shown = screenName !== 'zegar' && !(lying.matches && document.body.classList.contains('full'));
     if (shown !== barShown) {
         barShown = shown;
         android?.statusBar(shown);
@@ -343,6 +348,75 @@ function fitStatusBar() {
 }
 
 lying.addEventListener('change', fitStatusBar);
+
+function seekTo(place) {
+    player = {...player, position: place, at: Date.now()};
+    if (android) {
+        android.seek(place);
+    } else {
+        desk.currentTime = place / 1000;
+    }
+}
+
+// ---- a station turned back: up to a few minutes, when switched on in the settings ----
+
+const JUMP = 30000;
+let shifted = null; // [ms behind the live sound, ms it can go back]
+
+function readShift() {
+    shifted = android && player.id && currentItem()?.kind === 'radio' ? JSON.parse(android.shifted() || 'null') : null;
+}
+
+function shiftTo(behind) {
+    android.shift(behind);
+    shifted = [behind, Math.max(behind, shifted[1])];
+    drawPlayer();
+}
+
+function shiftBar() {
+    readShift();
+    if (!shifted) {
+        return '';
+    }
+    const [behind, back] = shifted;
+    return make('div', {class: 'seek shift'}, make('input', {type: 'range', min: -Math.max(back, 1000), max: 0, value: -behind, 'aria-label': 'Cofnięcie radia',
+        oninput: (event) => { seeking = true; paintShift(-event.target.value); },
+        onchange: (event) => { seeking = false; shiftTo(-event.target.value); }}),
+    make('span', {}, behind ? '−' + clock(behind) : ''), make('button', {class: behind ? 'live' : 'live on', onclick: () => shifted?.[0] && shiftTo(0)}, behind ? 'Wróć na żywo' : 'Na żywo'));
+}
+
+function paintShift(behind) {
+    const bar = view.querySelector('.shift');
+    bar.children[1].textContent = behind >= 1000 ? '−' + clock(behind) : '';
+    bar.children[2].textContent = behind >= 1000 ? 'Wróć na żywo' : 'Na żywo';
+    bar.children[2].classList.toggle('on', behind < 1000);
+}
+
+function jumpButton(back) {
+    const node = iconButton(back ? 'rewind-backward-30' : 'rewind-forward-30', back ? 'Cofnij o 30 sekund' : 'Do przodu o 30 sekund',
+        () => { readShift(); if (shifted) { shiftTo(Math.max(0, Math.min(shifted[1], shifted[0] + (back ? JUMP : -JUMP)))); } }, back ? 'mode back' : 'mode ahead');
+    node.disabled = back ? shifted[1] < 5000 : !shifted[0];
+    return node;
+}
+
+setInterval(() => {
+    if (screenName !== 'gra' || seeking || document.hidden) {
+        return;
+    }
+    const before = Boolean(shifted);
+    readShift();
+    if (Boolean(shifted) !== before) {
+        drawPlayer();
+    } else if (shifted && view.querySelector('.shift')) {
+        const [behind, back] = shifted;
+        const range = view.querySelector('.shift input');
+        range.min = -Math.max(back, 1000);
+        range.value = -behind;
+        paintShift(behind);
+        view.querySelector('.back').disabled = back < 5000;
+        view.querySelector('.ahead').disabled = !behind;
+    }
+}, 500);
 
 function drawPlayer() {
     const item = currentItem();
@@ -356,22 +430,16 @@ function drawPlayer() {
             oninput: (event) => { seeking = true; event.target.nextSibling.textContent = clock(event.target.value); },
             onchange: (event) => {
                 seeking = false;
-                const place = Number(event.target.value);
-                player = {...player, position: place, at: Date.now()};
-                if (android) {
-                    android.seek(place);
-                } else {
-                    desk.currentTime = place / 1000;
-                }
-            }}), make('span', {}, clock(position())), make('span', {}, clock(player.duration))) : '';
+                seekTo(Number(event.target.value));
+            }}), make('span', {}, clock(position())), make('span', {}, clock(player.duration))) : radio ? shiftBar() : '';
     document.getElementById('quiet').replaceChildren(muteButton());
     const {level, shuffle, repeat} = state.options;
     // Seen only in the look of a hi-fi tower.
     const lamps = [['Tuner', radio], ['Music', !radio], ['EQ', soundNow().some(Boolean)], ['Level', level], ['Shuf', !radio && shuffle], ['Rep', !radio && repeat], ['Mute', player.muted]];
     const side = make('div', {class: 'side'}, make('div', {class: 'screen'},
         make('div', {class: 'lamps', 'aria-hidden': 'true'}, lamps.map(([name, lit]) => make('span', {class: lit ? 'lit' : ''}, name))),
-        spectrumNode(), make('h1', {}, item.name), make('p', {class: player.id === item.id && player.error ? 'song wrong' : 'song soft'}, underTitle(item))),
-        bar, make('div', {class: 'controls'}, radio ? '' : modeButton('shuffle'), skipButton(-1), playButton(), skipButton(1), radio ? '' : modeButton('repeat')));
+        spectrumNode(), make('h1', {class: 'rolls'}, item.name), make('div', {class: 'songline'}, make('p', {class: player.id === item.id && player.error ? 'song wrong rolls' : 'song soft rolls'}, underTitle(item)), radio && songNow() ? likeButton(player.song, item.name) : '')),
+        bar, make('div', {class: 'controls'}, radio ? shifted ? jumpButton(true) : '' : modeButton('shuffle'), skipButton(-1), playButton(), skipButton(1), radio ? shifted ? jumpButton(false) : '' : modeButton('repeat')));
     // The picture stays in place, so it does not blink at each change.
     const drawn = node.querySelector('.cover');
     if (drawn?.dataset.of === item.id + player.art) {
@@ -384,10 +452,12 @@ function drawPlayer() {
         const like = document.getElementById('like');
         like.replaceChildren(radio ? heart(item) : '');
     }
+    roll(node);
+    showLyrics(node.querySelector('.cover'), item);
 }
 
 setInterval(() => {
-    const range = view.querySelector('.seek input');
+    const range = view.querySelector('.seek:not(.shift) input');
     if (range && !seeking && player.playing && !document.hidden) {
         range.value = position();
         range.nextSibling.textContent = clock(position());
@@ -396,18 +466,25 @@ setInterval(() => {
 
 // ---- the spectrum: how loud each part of the sound is, from bass to treble ----
 
-const SPECTRA = [['tower', 'Wieża z lat 90.'], ['dots', 'Kropki'], ['bars', 'Paski'], ['', 'Wyłączony']];
+const SPECTRA = [['tower', 'Wieża z lat 90.'], ['dots', 'Kropki'], ['bars', 'Paski'], ['vu', 'Wskaźniki wychyłowe'], ['', 'Wyłączony']];
+const spectrumStyle = () => SPECTRA.some(([name]) => name && name === state.options.spectrum) ? state.options.theme === 'amp' ? 'vu' : state.options.spectrum : '';
 const TONES = 28; // as in Spectrum.java
 const ROWS = 7;
 const SMALL = 34; // px: over the bar of what is playing
 const spectrumCanvas = make('canvas', {class: 'spectrum', role: 'img', 'aria-label': 'Analizator widma', onclick: () => {
+    if (screenName === 'zegar') {
+        return;
+    }
     if (screenName !== 'gra') {
         go('#/gra');
         return;
     }
+    if (state.options.theme === 'amp') {
+        return;
+    }
     const names = SPECTRA.map(([name]) => name).filter(Boolean);
     state.options.spectrum = names[(names.indexOf(state.options.spectrum) + 1) % names.length];
-    spectrumCanvas.classList.toggle('tower', state.options.spectrum === 'tower');
+    spectrumCanvas.className = 'spectrum ' + spectrumStyle();
     save();
 }});
 let tones = new Array(TONES).fill(0);
@@ -417,20 +494,22 @@ let spectrumAt = 0;
 
 // One canvas goes from drawing to drawing of the player, so it does not blink.
 function spectrumNode() {
-    if (!SPECTRA.some(([name]) => name && name === state.options.spectrum)) {
+    if (!spectrumStyle()) {
         return '';
     }
     if (!spectrumRuns) {
         spectrumRuns = true;
         requestAnimationFrame(drawSpectrum);
     }
-    spectrumCanvas.classList.toggle('tower', state.options.spectrum === 'tower');
+    spectrumCanvas.className = 'spectrum ' + spectrumStyle();
     return spectrumCanvas;
 }
 
 // As on the hi-fi towers of the nineties: glowing segments, red at the top, and the highest one hangs for a moment before it falls.
-function drawTower(pen, width, height, time, passed) {
-    const rows = spectrumCanvas.clientHeight < SMALL ? 5 : 14;
+function drawTower(pen, width, height, time, passed, color) {
+    const [glowing, dark, hot, cold] = ['--lit', '--unlit', '--hot', '--cold'].map(color);
+    const tall = spectrumCanvas.clientHeight;
+    const rows = tall < SMALL ? 5 : tall < 56 ? 9 : 14;
     const red = Math.ceil(rows / 5);
     const across = width / peaks.length;
     const down = height / rows;
@@ -446,17 +525,108 @@ function drawTower(pen, width, height, time, passed) {
         const top = Math.round(peak.level * rows) - 1;
         for (let row = 0; row < rows; row++) {
             const on = row < lit || row === top;
-            pen.fillStyle = row >= rows - red ? (on ? '#ff5a3c' : '#2b1411') : (on ? '#5ff2e0' : '#0f2826');
+            pen.fillStyle = row >= rows - red ? (on ? hot : cold) : (on ? glowing : dark);
             pen.fillRect(across * (index + .09), height - down * (row + .82), across * .82, down * .64);
         }
     });
 }
 
-const spectrumLook = () => [state.options.spectrum, screenName === 'gra', spectrumCanvas.clientWidth, document.documentElement.className, ...Object.values(document.documentElement.dataset)].join();
+// Needles as in the amplifiers of the seventies: they swing after the sound with a weight of their own.
+const needles = [{at: 0, speed: 0}, {at: 0, speed: 0}];
+const VU = [[-20, '20'], [-10, '10'], [-7, '7'], [-5, '5'], [-3, '3'], [-1, ''], [0, '0'], [1, ''], [2, ''], [3, '3']];
+const swing = (level) => 10 ** ((level - 3) / 20); // the scale is even in volts, not in decibels
+
+function moveNeedles(told, passed) {
+    needles.forEach((needle, side) => {
+        const level = told.length > TONES + side ? (told.charCodeAt(TONES + side) - 32) / 90 * 33 - 30 : -30;
+        const target = level <= -30 ? 0 : swing(level);
+        for (let step = 0; step < 5; step++) {
+            needle.speed += ((target - needle.at) * 190 - needle.speed * 20) * passed / 5;
+            needle.at = Math.max(0, Math.min(1.04, needle.at + needle.speed * passed / 5));
+        }
+    });
+}
+
+function drawNeedles(pen, width, height, sharp, color) {
+    const small = height < SMALL * sharp;
+    needles.forEach(({at}, side) => {
+        if (small) {
+            const tall = height * .3;
+            const top = height * (side ? .58 : .12);
+            pen.fillStyle = color('--unlit');
+            pen.fillRect(0, top, width, tall);
+            pen.fillStyle = color('--lit');
+            pen.fillRect(0, top, width * Math.min(at, swing(0)), tall);
+            pen.fillStyle = color('--hot');
+            pen.fillRect(width * swing(0), top, width * Math.max(0, Math.min(1, at) - swing(0)), tall);
+            return;
+        }
+        const gap = 10 * sharp;
+        const wide = Math.min((width - gap) / 2, height * 2.1);
+        const left = width / 2 + (side ? gap / 2 : -gap / 2 - wide);
+        pen.save();
+        pen.beginPath();
+        pen.roundRect(left, 0, wide, height, 5 * sharp);
+        pen.clip();
+        const light = pen.createRadialGradient(left + wide / 2, height, height * .1, left + wide / 2, height, wide * .75);
+        light.addColorStop(0, '#fff3cf');
+        light.addColorStop(.55, '#f7d48a');
+        light.addColorStop(1, '#c98d3f');
+        pen.fillStyle = light;
+        pen.fillRect(left, 0, wide, height);
+        // The needle turns around a point under the glass.
+        const x = left + wide / 2;
+        const y = height * 1.35;
+        const reach = height * 1.05;
+        const half = Math.min(.85, Math.asin(Math.min(1, wide * .37 / reach)));
+        const angle = (part) => -Math.PI / 2 - half + 2 * half * part;
+        const point = (part, far) => [x + Math.cos(angle(part)) * far, y + Math.sin(angle(part)) * far];
+        pen.lineWidth = 1.3 * sharp;
+        pen.strokeStyle = '#33261a';
+        pen.beginPath();
+        pen.arc(x, y, reach, angle(0), angle(swing(0)));
+        pen.stroke();
+        pen.strokeStyle = '#b3261e';
+        pen.lineWidth = 3.2 * sharp;
+        pen.beginPath();
+        pen.arc(x, y, reach, angle(swing(0)), angle(1));
+        pen.stroke();
+        pen.textAlign = 'center';
+        pen.textBaseline = 'middle';
+        pen.font = `600 ${Math.max(7 * sharp, height * .095)}px system-ui, sans-serif`;
+        for (const [level, label] of VU) {
+            const red = level >= 0;
+            pen.strokeStyle = pen.fillStyle = red ? '#b3261e' : '#33261a';
+            pen.lineWidth = 1.3 * sharp;
+            pen.beginPath();
+            pen.moveTo(...point(swing(level), reach));
+            pen.lineTo(...point(swing(level), reach + height * (label ? .07 : .045)));
+            pen.stroke();
+            pen.fillText(label, ...point(swing(level), reach + height * .145));
+        }
+        pen.fillStyle = '#33261a';
+        pen.font = `700 ${height * .17}px system-ui, sans-serif`;
+        pen.fillText('VU', x, height * .64);
+        pen.font = `600 ${height * .1}px system-ui, sans-serif`;
+        pen.fillText(side ? 'RIGHT' : 'LEFT', x, height * .82);
+        pen.strokeStyle = '#1b120b';
+        pen.lineWidth = 1.8 * sharp;
+        pen.shadowColor = '#0006';
+        pen.shadowBlur = 3 * sharp;
+        pen.shadowOffsetY = 2 * sharp;
+        pen.beginPath();
+        pen.moveTo(...point(at, height * .3));
+        pen.lineTo(...point(at, reach + height * .05));
+        pen.stroke();
+        pen.restore();
+    });
+}
+
+const spectrumLook = () => [state.options.spectrum, screenName, spectrumCanvas.clientWidth, document.documentElement.className, ...Object.values(document.documentElement.dataset)].join();
 
 function drawSpectrum(time) {
     // When nothing plays the bars fall, and then there is nothing to draw until the next start.
-    if (!spectrumCanvas.clientWidth || (!player.playing && !tones.some((tone) => tone > .01) && !peaks.some((peak) => peak.level > .01) && spectrumCanvas.dataset.drawn === spectrumLook())) {
+    if (!spectrumCanvas.clientWidth || (!player.playing && !tones.some((tone) => tone > .01) && !peaks.some((peak) => peak.level > .01) && !needles.some(({at}) => at > .01) && spectrumCanvas.dataset.drawn === spectrumLook())) {
         spectrumRuns = false;
         return;
     }
@@ -471,6 +641,8 @@ function drawSpectrum(time) {
         const heard = told ? (told.charCodeAt(index) - 32) / 90 : 0;
         return heard > tone ? tone + (heard - tone) * .75 : Math.max(heard, tone - passed * 1.6);
     });
+    moveNeedles(told, passed);
+    const style = spectrumStyle();
     const {clientWidth, clientHeight} = spectrumCanvas;
     const sharp = window.devicePixelRatio || 1;
     const width = Math.round(clientWidth * sharp);
@@ -480,23 +652,27 @@ function drawSpectrum(time) {
         spectrumCanvas.height = height;
     }
     const colors = getComputedStyle(document.documentElement);
+    const color = (name) => colors.getPropertyValue(name);
     const accent = colors.getPropertyValue('--accent');
     const pale = colors.getPropertyValue('--line');
     const pen = spectrumCanvas.getContext('2d');
     pen.clearRect(0, 0, width, height);
-    if (state.options.spectrum === 'tower') {
-        const edge = Math.round((clientHeight < SMALL ? 3 : 8) * sharp);
+    if (style === 'vu') {
+        drawNeedles(pen, width, height, sharp, color);
+    }
+    if (style === 'tower') {
+        const edge = Math.round((clientHeight < 56 ? 4 : 8) * sharp);
         pen.save();
         pen.translate(edge, edge);
-        drawTower(pen, width - 2 * edge, height - 2 * edge, time, passed);
+        drawTower(pen, width - 2 * edge, height - 2 * edge, time, passed, color);
         pen.restore();
     }
     const across = width / TONES;
     const rows = clientHeight < SMALL ? 4 : ROWS;
     const down = height / rows;
-    (state.options.spectrum === 'tower' ? [] : tones).forEach((tone, index) => {
+    (style === 'dots' || style === 'bars' ? tones : []).forEach((tone, index) => {
         const middle = across * (index + .5);
-        if (state.options.spectrum === 'dots') {
+        if (style === 'dots') {
             const lit = Math.round(tone * rows);
             const size = Math.min(across, down) * .33;
             for (let row = 0; row < rows; row++) {
@@ -569,7 +745,7 @@ function drawNow(node) {
         go('#/radio');
         return;
     }
-    add(node, make('header', {class: 'head'}, iconButton('chevron-down', 'Wstecz', goBack), make('span', {class: 'grow'}), make('span', {class: 'corner'}, make('span', {id: 'like'}), make('span', {id: 'quiet'}), iconButton('adjustments-horizontal', 'Korektor dźwięku', () => soundSheet()))), make('div', {class: 'player'}));
+    add(node, make('header', {class: 'head'}, iconButton('chevron-down', 'Wstecz', goBack), make('span', {class: 'grow'}), make('span', {class: 'corner'}, make('span', {id: 'like'}), make('span', {id: 'quiet'}), iconButton('microphone-2', 'Tekst piosenki', () => { lyricsShown = !lyricsShown; drawPlayer(); }, 'words-on'), iconButton('clock', 'Zegar na cały ekran', () => go('#/zegar')), iconButton('adjustments-horizontal', 'Korektor dźwięku', () => soundSheet()))), make('div', {class: 'player'}));
 }
 
 // ---- pictures ----
@@ -802,21 +978,240 @@ async function drawSearch(node) {
     }
 }
 
+// ---- words of songs, from LRCLIB ----
+
+const LYRICS_KEPT = 60;
+let lyricsShown = false;
+let lyricsLines = []; // of the song on the screen: [{at, node}], when the time of each is known
+let lyricsTouched = 0;
+const lyricsMissing = new Set();
+
+const halves = (song) => song.split(/\s+[-–—]\s+(.*)/s).slice(0, 2);
+const words = (text) => plain(text.replace(/\(.*?\)|\[.*?\]/g, ' ')).split(/[^\p{L}\p{N}]+/u).filter((word) => word && !/^(the|a|an|feat|ft|and|i|x|remaster(ed)?|live|version|remix|edit)$/.test(word));
+
+function alike(one, two) {
+    const [first, second] = [words(one), words(two)];
+    const shared = second.filter((word) => first.includes(word)).length;
+    return shared > 0 && shared >= .6 * Math.min(first.length, second.length) && shared >= .4 * Math.max(first.length, second.length);
+}
+
+async function findLyrics({artist, title, duration}) {
+    const key = words(artist).join(' ') + '|' + words(title).join(' ');
+    const kept = JSON.parse(localStorage.getItem('lyrics') || '[]');
+    const old = kept.find((one) => one.key === key);
+    if (old) {
+        return old;
+    }
+    if (lyricsMissing.has(key)) {
+        return null;
+    }
+    // Some stations tell the title first.
+    for (const [who, what] of [[artist, title], [title, artist]]) {
+        const bare = (text) => text.replace(/\(.*?\)|\[.*?\]|\b(feat|ft)\b.*/gi, ' ').trim() || text;
+        const reply = await fetch('/fetch?url=' + encodeURIComponent('https://lrclib.net/api/search?' + new URLSearchParams({artist_name: bare(who), track_name: bare(what)})));
+        if (!reply.ok) {
+            throw new Error('LRCLIB ' + reply.status);
+        }
+        const near = (one) => duration ? Math.abs(one.duration * 1000 - duration) : 0;
+        const [best] = (await reply.json()).filter((one) => (one.plainLyrics || one.syncedLyrics) && alike(one.artistName, who) && alike(one.trackName, what))
+            .sort((one, two) => (near(one) > 4000) - (near(two) > 4000) || !one.syncedLyrics - !two.syncedLyrics || near(one) - near(two));
+        if (best) {
+            // The times fit only the same recording.
+            const found = {key, plain: best.plainLyrics || best.syncedLyrics.replace(/^\[.*?\] ?/gm, ''), timed: duration && near(best) <= 4000 ? best.syncedLyrics || '' : ''};
+            localStorage.setItem('lyrics', JSON.stringify([found, ...kept].slice(0, LYRICS_KEPT)));
+            return found;
+        }
+    }
+    lyricsMissing.add(key);
+    return null;
+}
+
+const timed = (text) => text.split('\n').flatMap((line) => {
+    const found = /^\[(\d+):(\d+(?:\.\d+)?)\] ?(.*)$/.exec(line);
+    return found ? [{at: (found[1] * 60 + Number(found[2])) * 1000, text: found[3]}] : [];
+});
+
+async function fillLyrics(place, song, follow) {
+    let found = null;
+    try {
+        found = await findLyrics(song);
+    } catch (error) {
+        console.error(error);
+        place.replaceChildren(make('div', {class: 'status'}, 'Nie udało się pobrać tekstu.', make('div', {}, wideButton('refresh', 'Spróbuj ponownie', () => { place.replaceChildren(spinner()); fillLyrics(place, song, follow); }, 'quiet'))));
+        return;
+    }
+    if (!place.isConnected) {
+        return;
+    }
+    if (!found) {
+        place.replaceChildren(status('microphone-2', 'Nie ma tekstu tej piosenki.'));
+        return;
+    }
+    const lines = follow ? timed(found.timed) : [];
+    const nodes = lines.length ? lines.map(({at, text}) => make('p', {onclick: () => { lyricsTouched = 0; seekTo(at); }}, text || '♪')) : found.plain.split('\n').map((line) => make('p', {}, line || '\u00a0'));
+    place.replaceChildren(...nodes, make('p', {class: 'soft small'}, 'Tekst: lrclib.net'));
+    if (follow) {
+        lyricsLines = lines.map(({at}, index) => ({at, node: nodes[index]}));
+        place.scrollTop = 0;
+    }
+}
+
+// Over the cover, as long as the button is on.
+function showLyrics(box, item) {
+    view.closest('body').querySelector('.words-on')?.classList.toggle('loved', lyricsShown);
+    const drawn = box?.querySelector('.lyrics');
+    if (!box || !lyricsShown) {
+        drawn?.remove();
+        lyricsLines = [];
+        return;
+    }
+    const radio = item.kind === 'radio';
+    const of = radio ? player.song || '' : item.id;
+    if (drawn?.dataset.of === of) {
+        return;
+    }
+    drawn?.remove();
+    lyricsLines = [];
+    lyricsTouched = 0;
+    const place = make('div', {class: 'lyrics', ontouchmove: () => { lyricsTouched = Date.now(); }}, spinner());
+    place.dataset.of = of;
+    box.append(place);
+    if (radio && !songNow()) {
+        place.replaceChildren(status('microphone-2', 'Stacja nie podaje teraz tytułu piosenki.'));
+        return;
+    }
+    const [artist, title] = radio ? halves(player.song) : [item.artist || '', item.name];
+    fillLyrics(place, {artist, title, duration: radio ? 0 : player.duration || item.duration}, !radio);
+}
+
+setInterval(() => {
+    if (!lyricsLines.length || document.hidden) {
+        return;
+    }
+    const place = position() + 200;
+    const line = lyricsLines.findLast(({at}) => at <= place);
+    if (line?.node.classList.contains('now')) {
+        return;
+    }
+    const box = lyricsLines[0].node.parentNode;
+    box?.querySelector('.now')?.classList.remove('now');
+    if (line && box) {
+        line.node.classList.add('now');
+        if (Date.now() - lyricsTouched > 4000) {
+            box.scrollTo({top: line.node.offsetTop - box.clientHeight / 2 + line.node.offsetHeight / 2, behavior: calm.matches ? 'auto' : 'smooth'});
+        }
+    }
+}, 250);
+
+// ---- long titles roll over the display ----
+
+function roll(place) {
+    if (!OWN.includes(state.options.theme) && screenName !== 'zegar' || calm.matches) {
+        return;
+    }
+    for (const node of place.querySelectorAll('.rolls')) {
+        if (!node.querySelector('.run') && node.scrollWidth > node.clientWidth + 2) {
+            const text = node.textContent;
+            const first = make('span', {}, text);
+            const run = make('span', {class: 'run'}, first, make('span', {'aria-hidden': 'true'}, text));
+            node.replaceChildren(run);
+            const way = first.getBoundingClientRect().width;
+            const time = way / 45;
+            run.style.setProperty('--way', -way + 'px');
+            run.style.animationDuration = time + 's';
+            // It is drawn anew at each change of the player and has to go on from the same place.
+            run.style.animationDelay = -(Date.now() / 1000 % time) + 's';
+        }
+    }
+}
+
+// ---- a clock for a phone standing on a desk ----
+
+function drawClock(node) {
+    add(node, make('div', {class: 'clock', role: 'button', 'aria-label': 'Zamknij zegar', onclick: (event) => { if (event.target !== spectrumCanvas) { goBack(); } }},
+        make('div', {class: 'drift'}, make('time', {}), make('p', {class: 'date'}), make('div', {class: 'clock-spectrum'}), make('h1', {class: 'rolls'}), make('p', {class: 'song rolls'}))));
+    paintClock();
+}
+
+function paintClock() {
+    const box = view.querySelector('.drift');
+    if (!box) {
+        return;
+    }
+    const time = new Date();
+    const [clockNode, date, place, name, song] = box.children;
+    clockNode.textContent = time.toLocaleTimeString('pl-PL', {hour: '2-digit', minute: '2-digit'});
+    date.textContent = time.toLocaleDateString('pl-PL', {weekday: 'long', day: 'numeric', month: 'long'});
+    // It moves a little each minute, so the screen does not wear out in one place.
+    const minute = Math.floor(time / 60000);
+    box.style.transform = `translate(${minute * 7 % 23 - 11}px, ${minute * 5 % 17 - 8}px)`;
+    const item = player.playing ? currentItem() : null;
+    const canvas = item && spectrumNode();
+    if (canvas && canvas.parentNode !== place) {
+        place.replaceChildren(canvas);
+    }
+    place.hidden = !canvas;
+    for (const [target, text] of [[name, item?.name || ''], [song, item ? underTitle(item) || '' : '']]) {
+        if (target.dataset.of !== text) {
+            target.dataset.of = text;
+            target.textContent = text;
+        }
+    }
+    roll(box);
+}
+
+setInterval(() => screenName === 'zegar' && !document.hidden && paintClock(), 1000);
+
 // ---- songs heard on the radio ----
+
+const isLiked = (song) => state.liked.some((one) => one.song === song);
+const songNow = () => player.song && / [-–—] /.test(player.song) && !player.error;
+
+function toggleLiked(song, station) {
+    const before = state.liked;
+    if (isLiked(song)) {
+        state.liked = before.filter((one) => one.song !== song);
+        toast('Usunięto z polubionych', 'Cofnij', () => { state.liked = before; save(); route(); });
+    } else {
+        state.liked = [{song, station, time: Date.now()}, ...before];
+        toast('Dodano do polubionych piosenek');
+    }
+    save();
+}
+
+function likeButton(song, station) {
+    const node = iconButton('music-heart', '', () => { toggleLiked(song, station); paint(); });
+    const paint = () => {
+        node.classList.toggle('loved', isLiked(song));
+        node.title = isLiked(song) ? 'Usuń z polubionych piosenek' : 'Polub piosenkę';
+        node.setAttribute('aria-label', node.title);
+    };
+    paint();
+    return node;
+}
 
 function songSheet(one) {
     const query = encodeURIComponent(one.song);
+    const [artist, title] = halves(one.song);
     openSheet(one.song, make('p', {class: 'soft small'}, one.station),
+        choice('microphone-2', 'Tekst piosenki', () => {
+            const place = make('div', {class: 'lyrics-sheet'}, spinner());
+            openSheet(one.song, place);
+            fillLyrics(place, {artist, title});
+        }),
         choice('brand-youtube', 'Znajdź w YouTube', () => closeSheet(() => android?.open('https://www.youtube.com/results?search_query=' + query))),
         choice('copy', 'Kopiuj tytuł', () => closeSheet(() => { android?.copy(one.song); toast('Skopiowano'); })));
 }
 
+let likedOnly = false;
+
 function drawSongs(node) {
-    const songs = JSON.parse(android?.songs() || '[]');
+    const songs = likedOnly ? state.liked : JSON.parse(android?.songs() || '[]');
     const clear = () => openSheet('Wyczyścić listę piosenek?', wideButton('trash', 'Wyczyść', () => closeSheet(() => { android?.clearSongs(); route(); }), 'wide'));
-    add(node, underLine('Co leciało', songs.length ? iconButton('trash', 'Wyczyść listę', clear) : ''));
+    add(node, underLine('Piosenki z radia', songs.length && !likedOnly ? iconButton('trash', 'Wyczyść listę', clear) : ''),
+        make('div', {class: 'chips'}, chip('Co leciało', !likedOnly, () => { likedOnly = false; route(); }, 'history'), chip('Polubione', likedOnly, () => { likedOnly = true; route(); }, 'music-heart')));
     if (!songs.length) {
-        add(node, status('history', 'Tu zobaczysz piosenki, które grały stacje. Nie każda stacja podaje tytuły.'));
+        add(node, likedOnly ? status('music-heart', 'Nutka z serduszkiem przy granej piosence zapisze ją tutaj.') : status('history', 'Tu zobaczysz piosenki, które grały stacje. Nie każda stacja podaje tytuły.'));
         return;
     }
     let day = '';
@@ -829,9 +1224,10 @@ function drawSongs(node) {
             add(node, make('h2', {}, ago === 0 ? 'Dzisiaj' : ago === 1 ? 'Wczoraj' : time.toLocaleDateString('pl-PL', {weekday: 'long', day: 'numeric', month: 'long'})), make('ul', {class: 'list'}));
         }
         add(node.lastChild, make('li', {}, make('button', {class: 'track', onclick: () => songSheet(one)}, make('span', {class: 'grow'}, one.song, make('span', {class: 'soft small block'}, one.station)),
-            make('span', {class: 'soft'}, time.toLocaleTimeString('pl-PL', {hour: '2-digit', minute: '2-digit'})))));
+            make('span', {class: 'soft'}, time.toLocaleTimeString('pl-PL', {hour: '2-digit', minute: '2-digit'}))), likeButton(one.song, one.station)));
     }
 }
+
 
 // ---- music: each folder with sound files is one record ----
 
@@ -1426,11 +1822,13 @@ const ACCENTS = {
     indigo: 'Indygo', violet: 'Fioletowy', purple: 'Purpurowy', magenta: 'Fuksja', pink: 'Różowy', crimson: 'Malinowy',
     red: 'Czerwony', orange: 'Pomarańczowy', amber: 'Bursztynowy', yellow: 'Żółty', lime: 'Limonkowy', graphite: 'Grafitowy',
 };
+const GLOWS = [['turquoise', 'Turkusowy'], ['amber', 'Bursztynowy'], ['green', 'Zielony'], ['red', 'Czerwony'], ['blue', 'Niebieski']];
+const OWN = ['tower', 'amp']; // looks with colours of their own
 const knownAccent = (name) => Object.hasOwn(ACCENTS, name) ? name : 'green';
 
 function tellOptions() {
-    const {light, level, songCovers, shuffle, repeat} = state.options;
-    android?.options(Boolean(light), Boolean(level), Boolean(songCovers), Boolean(shuffle), [0, 1, 2].includes(repeat) ? repeat : 0, soundNow().join());
+    const {light, level, songCovers, shuffle, repeat, timeShift} = state.options;
+    android?.options(Boolean(light), Boolean(level), Boolean(songCovers), Boolean(shuffle), [0, 1, 2].includes(repeat) ? repeat : 0, soundNow().join(), Boolean(timeShift));
 }
 
 function applyOptions() {
@@ -1442,8 +1840,11 @@ function applyOptions() {
     document.documentElement.style.setProperty('--text-scale', size);
     document.documentElement.style.setProperty('--stations', tileSize(state.options.stations));
     document.documentElement.style.setProperty('--records', tileSize(state.options.records));
+    const amp = theme === 'amp';
     document.documentElement.classList.toggle('hifi', tower);
-    android?.bars(dark, tower ? 0x17181b : dark ? 0 : 0xf2f6f0);
+    document.documentElement.classList.toggle('amp', amp);
+    document.documentElement.dataset.glow = GLOWS.some(([name]) => name === state.options.glow) ? state.options.glow : 'turquoise';
+    android?.bars(dark, screenName === 'zegar' ? 0 : tower ? 0x17181b : amp ? 0xc9c5bb : dark ? 0 : 0xf2f6f0);
     tellOptions();
 }
 
@@ -1469,6 +1870,8 @@ function drawSettings(node) {
     };
     const letters = (value, label) => make('button', {class: options.size === value ? 'chip letter on' : 'chip letter', 'aria-label': label, title: label, 'aria-pressed': String(options.size === value), onclick: () => set('size', value)}, make('span', {}, 'A'));
     const theme = (value, label, image) => make('button', {class: options.theme === value ? 'chip bare on' : 'chip bare', 'aria-label': label, title: label, 'aria-pressed': String(options.theme === value), onclick: () => set('theme', value)}, icon(image));
+    const look = (value, label, about, image) => make('button', {class: options.theme === value ? 'choice on' : 'choice', 'aria-pressed': String(options.theme === value), onclick: () => set('theme', options.theme === value ? 'auto' : value)}, icon(image),
+        make('span', {class: 'grow'}, label, make('span', {class: 'soft small block'}, about)), options.theme === value ? icon('check') : '');
     const listed = make('span', {class: 'soft small block'}, state.listed ? 'Pobrana ' + new Date(state.listed).toLocaleDateString('pl-PL', {day: 'numeric', month: 'long'}) : 'Dołączona do apki');
     const tiles = (label, name) => make('button', {class: 'choice', onclick: () => choose(label, SIZES.map((value) => [value, percent(value)]), options[name], (value) => set(name, value))},
         make('span', {class: 'grow'}, label, make('span', {class: 'soft small block'}, percent(options[name]) + ', także dwoma palcami')), icon('chevron-right'));
@@ -1478,9 +1881,10 @@ function drawSettings(node) {
     let busy = false;
     add(node, underLine('Ustawienia'),
         make('h2', {}, 'Wygląd'), make('div', {class: 'chips'}, theme('auto', 'Jak w telefonie', 'device-mobile'), theme('light', 'Jasny', 'sun'), theme('dark', 'Ciemny', 'moon')),
-        make('button', {class: options.theme === 'tower' ? 'choice on' : 'choice', 'aria-pressed': String(options.theme === 'tower'), onclick: () => set('theme', options.theme === 'tower' ? 'auto' : 'tower')}, icon('radio'),
-            make('span', {class: 'grow'}, 'Wieża z lat 90.', make('span', {class: 'soft small block'}, 'Klawisze i świecący wyświetlacz, własne kolory')), options.theme === 'tower' ? icon('check') : ''),
-        options.theme === 'tower' ? '' : make('h2', {}, 'Kolor akcentu'), options.theme === 'tower' ? '' : make('div', {class: 'swatches'}, Object.entries(ACCENTS).map(([name, label]) => make('button', {
+        look('tower', 'Wieża z lat 90.', 'Klawisze i świecący wyświetlacz', 'radio'), look('amp', 'Wzmacniacz z lat 70.', 'Aluminium, drewno i wskaźniki wychyłowe', 'gauge'),
+        options.theme === 'tower' ? [make('h2', {}, 'Kolor wyświetlacza'), make('div', {class: 'swatches'}, GLOWS.map(([name, label]) => make('button', {
+            class: 'swatch', 'data-glow': name, title: label, 'aria-label': label, 'aria-pressed': String(name === document.documentElement.dataset.glow), onclick: () => set('glow', name)}, make('i'))))] : '',
+        OWN.includes(options.theme) ? '' : make('h2', {}, 'Kolor akcentu'), OWN.includes(options.theme) ? '' : make('div', {class: 'swatches'}, Object.entries(ACCENTS).map(([name, label]) => make('button', {
             class: 'swatch', 'data-accent': name, title: label, 'aria-label': label, 'aria-pressed': String(name === knownAccent(options.accent)), onclick: () => set('accent', name)}, make('i')))),
         make('h2', {}, 'Wielkość tekstu'), make('div', {class: 'chips'}, letters(.9, 'Mała'), letters(1, 'Zwykła'), letters(1.15, 'Duża'), letters(1.3, 'Bardzo duża')),
         make('h2', {}, 'Radio'), tiles('Wielkość kafelków stacji', 'stations'), make('button', {class: 'choice', onclick: async () => {
@@ -1499,9 +1903,10 @@ function drawSettings(node) {
             busy = false;
         }}, make('span', {class: 'grow'}, 'Odśwież listę stacji', listed), icon('refresh')),
         make('ul', {class: 'ticks'}, tick('songCovers', 'Okładka granej piosenki', 'Wysyła wykonawcę i tytuł do Deezera'),
+            tick('timeShift', 'Cofanie radia', 'Pamięta ostatnie 3 minuty stacji. Działa od następnego połączenia'),
             tick('light', 'Oszczędzaj dane poza Wi-Fi', 'Lżejszy strumień, jeśli stacja go ma. Działa od następnego połączenia')),
         make('h2', {}, 'Dźwięk'), make('ul', {class: 'ticks'}, make('li', {}, make('button', {class: 'choice', onclick: () => soundSheet(() => { soundLabel.textContent = soundName(); })}, make('span', {class: 'grow'}, 'Korektor dźwięku', soundLabel), icon('chevron-right'))), make('li', {}, make('button', {class: 'choice', onclick: () => choose('Analizator widma', SPECTRA, options.spectrum, (value) => set('spectrum', value))},
-            make('span', {class: 'grow'}, 'Analizator widma', make('span', {class: 'soft small block'}, (SPECTRA.find(([name]) => name === options.spectrum) || SPECTRA[0])[1] + ', na ekranie odtwarzania i na pasku na dole')), icon('chevron-right'))), tick('level', 'Wyrównuj głośność', 'Stacje i płyty grają podobnie głośno')),
+            make('span', {class: 'grow'}, 'Analizator widma', make('span', {class: 'soft small block'}, (SPECTRA.find(([name]) => name === spectrumStyle()) || SPECTRA.at(-1))[1] + ', na ekranie odtwarzania i na pasku na dole')), icon('chevron-right'))), tick('level', 'Wyrównuj głośność', 'Stacje i płyty grają podobnie głośno')),
         make('h2', {}, 'Muzyka'), make('ul', {class: 'ticks'},
             make('li', {}, tiles('Wielkość okładek płyt', 'records')),
             make('li', {}, make('button', {class: 'choice', onclick: () => {
@@ -1547,10 +1952,11 @@ window.restoreBackup = (text) => {
 
 // ---- moving between screens ----
 
-const SCREENS = {ulubione: drawFavorites, radio: drawRadio, muzyka: drawMusic, szukaj: drawSearch, plyta: drawRecord, gra: drawNow, piosenki: drawSongs, znajdz: drawMusicSearch, ustawienia: drawSettings};
+const SCREENS = {ulubione: drawFavorites, radio: drawRadio, muzyka: drawMusic, szukaj: drawSearch, plyta: drawRecord, gra: drawNow, piosenki: drawSongs, znajdz: drawMusicSearch, ustawienia: drawSettings, zegar: drawClock};
 const TABS = [['ulubione', 'heart', 'Ulubione'], ['radio', 'radio', 'Radio'], ['muzyka', 'music', 'Muzyka']];
 const scrolls = new Map(); // address -> place on the screen
 let screenName = '';
+let clockShown = false;
 let address = '';
 
 const goBack = () => history.length > 1 ? history.back() : go('#/radio');
@@ -1572,6 +1978,12 @@ function route() {
     const active = {szukaj: 'radio', piosenki: 'radio', plyta: 'muzyka', znajdz: 'muzyka'}[screenName] || screenName;
     tabs.replaceChildren(...TABS.map(([tab, image, label]) => make('button', {class: tab === active ? 'on' : '', 'aria-label': label, title: label, onclick: () => go('#/' + tab)}, icon(image))));
     showPlayer();
+    if (clockShown !== (screenName === 'zegar')) {
+        clockShown = !clockShown;
+        document.body.classList.toggle('clocked', clockShown);
+        android?.awake(clockShown);
+        applyOptions();
+    }
     const shown = address;
     const place = () => shown === address && window.scrollTo(0, scrolls.get(shown) || 0);
     place();
@@ -1579,6 +1991,8 @@ function route() {
 }
 
 window.addEventListener('hashchange', route);
+// The letters of a look come a moment later, and then a title may fit after all.
+document.fonts.addEventListener('loadingdone', () => screenName === 'zegar' ? route() : showPlayer());
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', applyOptions);
 applyOptions();
 if (!location.hash) {

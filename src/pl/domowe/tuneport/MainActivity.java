@@ -28,6 +28,7 @@ import android.view.HapticFeedbackConstants;
 import android.view.View;
 import android.view.WindowInsets;
 import android.view.WindowInsetsController;
+import android.view.WindowManager;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
@@ -72,7 +73,7 @@ import org.json.JSONObject;
 public class MainActivity extends Activity {
     private static final String TAG = "Tuneport";
     private static final String HOME = "https://app.local/index.html";
-    private static final List<String> HOSTS = List.of("raw.githubusercontent.com", "api.deezer.com", "itunes.apple.com");
+    private static final List<String> HOSTS = List.of("raw.githubusercontent.com", "api.deezer.com", "itunes.apple.com", "lrclib.net");
     private static final String AUDIO = Build.VERSION.SDK_INT >= 33 ? Manifest.permission.READ_MEDIA_AUDIO : Manifest.permission.READ_EXTERNAL_STORAGE;
     private static final int PICK_BACKUP = 1;
     private static final int ASK_MUSIC = 2;
@@ -323,10 +324,37 @@ public class MainActivity extends Activity {
 
         // What the player has to know also when the page is closed.
         @JavascriptInterface
-        public void options(boolean light, boolean level, boolean songCovers, boolean shuffle, int repeat, String sound) {
+        public void options(boolean light, boolean level, boolean songCovers, boolean shuffle, int repeat, String sound, boolean timeShift) {
             getSharedPreferences("options", MODE_PRIVATE).edit().putBoolean(PlayerService.SAVE_DATA, light).putBoolean(PlayerService.LEVEL, level)
                     .putBoolean(PlayerService.SONG_COVERS, songCovers).putBoolean(PlayerService.SHUFFLE, shuffle).putInt(PlayerService.REPEAT, repeat)
-                    .putString(PlayerService.SOUND, sound).apply();
+                    .putString(PlayerService.SOUND, sound).putBoolean(PlayerService.TIME_SHIFT, timeShift).apply();
+        }
+
+        // [ms behind the live sound, ms it can go back], or "" when it cannot.
+        @JavascriptInterface
+        public String shifted() {
+            long[] told = PlayerService.shifted;
+            return told == null ? "" : "[" + told[0] + "," + told[1] + "]";
+        }
+
+        @JavascriptInterface
+        public void shift(double behind) {
+            onPlayer(() -> PlayerService.shift((long) behind));
+        }
+
+        // The page as a clock on a desk: the screen stays on, without the system bars.
+        @JavascriptInterface
+        public void awake(boolean on) {
+            runOnUiThread(() -> {
+                WindowInsetsController bars = getWindow().getInsetsController();
+                if (on) {
+                    getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+                    bars.hide(WindowInsets.Type.navigationBars());
+                } else {
+                    getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+                    bars.show(WindowInsets.Type.navigationBars());
+                }
+            });
         }
 
         @JavascriptInterface
