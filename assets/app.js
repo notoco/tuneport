@@ -65,7 +65,7 @@ const DEFAULTS = {
     edition: 0, // of the list of stations shipped with the app
     listed: 0, // when the list of stations was downloaded
     covers: {}, // folder -> {at, found, query}: covers looked for in the net
-    options: {theme: 'tower', accent: 'green', size: 1, stations: 1, records: 1, folder: '', hidden: [], covers: true, light: false, level: false, songCovers: true, shuffle: false, repeat: 0, sound: [0, 0, 0, 0, 0, 0, 0], spectrum: 'tower', glow: 'turquoise', timeShift: false, stock: false, resume: false, car: ['', ''], wholeAfter: 30, whole: 'zegar'},
+    options: {theme: 'tower', accent: 'green', size: 1, stations: 1, records: 1, folder: '', hidden: [], covers: true, light: false, level: false, songCovers: true, shuffle: false, repeat: 0, sound: [0, 0, 0, 0, 0, 0, 0], spectrum: 'tower', glow: 'turquoise', timeLeft: false, timeShift: false, stock: false, resume: false, car: ['', ''], wholeAfter: 30, whole: 'zegar'},
 };
 
 function readState(text) {
@@ -827,7 +827,7 @@ function drawNow(node) {
         go('#/radio');
         return;
     }
-    add(node, make('header', {class: 'head'}, iconButton('chevron-down', 'Wstecz', goBack), make('span', {class: 'grow'}), make('span', {class: 'corner'}, make('span', {id: 'like'}), make('span', {id: 'quiet'}), iconButton('microphone-2', 'Tekst piosenki', () => { lyricsShown = !lyricsShown; drawPlayer(); }, 'words-on'), make('button', {class: 'icon lcd', title: 'LCD na pełnym ekranie', 'aria-label': 'LCD na pełnym ekranie', onclick: () => go('#/zegar')}, 'LCD'), iconButton('adjustments-horizontal', 'Korektor dźwięku', () => soundSheet()), iconButton('settings', 'Ustawienia', () => go('#/ustawienia')))), make('div', {class: 'player'}));
+    add(node, make('header', {class: 'head'}, iconButton('chevron-down', 'Wstecz', goBack), make('span', {class: 'grow'}), make('span', {class: 'corner'}, make('span', {id: 'like'}), make('span', {id: 'quiet'}), iconButton('microphone-2', 'Tekst piosenki', () => { lyricsShown = !lyricsShown; drawPlayer(); }, 'words-on'), iconButton('maximize', 'LCD na pełnym ekranie', () => go('#/zegar')), iconButton('adjustments-horizontal', 'Korektor dźwięku', () => soundSheet()), iconButton('settings', 'Ustawienia', () => go('#/ustawienia')))), make('div', {class: 'player'}));
 }
 
 // ---- pictures ----

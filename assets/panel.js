@@ -276,6 +276,25 @@ function toneRow(pen, {bottom, row: tall}, left, wide, row, solid) {
     }
 }
 
+const trackTime = () => state.options.timeLeft && player.duration ? '-' + clock(player.duration - position()).slice(-5) : clock(position()).slice(-5);
+
+// A tap on the time of a song changes it to the time left, and back.
+panelCanvas.addEventListener('click', (event) => {
+    if (!panelPlaces || !player.playing || currentItem()?.kind !== 'track') {
+        return;
+    }
+    const {right, y, tall} = panelPlaces.count;
+    const sharp = panelCanvas.width / panelCanvas.clientWidth;
+    const across = event.offsetX * sharp;
+    const down = event.offsetY * sharp;
+    const spare = Math.max(tall * .5, 16 * sharp); // a finger is bigger than these digits
+    if (across > right - tall * 3.6 - spare && across < right + spare && down > y - spare * .5 && down < y + tall + spare) {
+        event.stopPropagation(); // any other place closes the display
+        state.options.timeLeft = !state.options.timeLeft;
+        save();
+    }
+});
+
 function drawPanel(time) {
     if (screenName !== 'zegar' || !panelCanvas.isConnected) {
         panelRuns = false;
@@ -327,7 +346,7 @@ function drawPanel(time) {
     const clockText = day.toLocaleTimeString('pl-PL', {hour: '2-digit', minute: '2-digit'});
     segments(pen, day.getMilliseconds() < 500 || calmNow ? clockText : clockText.replace(':', '_'), places.clock.right, places.clock.y, places.clock.tall, color('--lit'), '');
     const recording = taped?.time >= 0;
-    const counted = recording ? clock(taped.time).slice(-5) : item?.kind === 'track' ? clock(position()).slice(-5) : shifted?.[0] ? '-' + clock(shifted[0]) : '';
+    const counted = recording ? clock(taped.time).slice(-5) : item?.kind === 'track' ? trackTime() : shifted?.[0] ? '-' + clock(shifted[0]) : '';
     if (counted) {
         segments(pen, counted, places.count.right, places.count.y, places.count.tall, color(recording ? '--hot' : '--song'), '');
     }
@@ -348,7 +367,7 @@ function drawPanel(time) {
     small.globalCompositeOperation = 'copy';
     small.drawImage(panelCanvas, 0, 0, panelGlow.width, panelGlow.height);
     pen.globalCompositeOperation = 'lighter';
-    pen.globalAlpha = amp ? .15 : .4;
+    pen.globalAlpha = amp || state.options.glow === 'ice' ? .15 : .4; // more of it would turn the grey of the ice back to white
     pen.imageSmoothingQuality = 'high';
     pen.drawImage(panelGlow, 0, 0, width, height);
 }

@@ -49,7 +49,7 @@ class Tower {
     static Bitmap draw(String name, String glow) {
         // As in app.css: lit, unlit, the red end lit and unlit.
         int[] colors = switch (glow) {
-            case "ice" -> new int[]{0xffd3ecff, 0xff1a2229, 0xffff5a3c, 0xff2b1411};
+            case "ice" -> new int[]{0xff9fb4c4, 0xff171d23, 0xffff5a3c, 0xff2b1411};
             case "amber" -> new int[]{0xffffb02e, 0xff2b1d08, 0xffff5a3c, 0xff2b1411};
             case "green" -> new int[]{0xff7dff6b, 0xff10290d, 0xffff5a3c, 0xff2b1411};
             case "red" -> new int[]{0xffff5d4d, 0xff2b100d, 0xffffd0c4, 0xff2e1c18};

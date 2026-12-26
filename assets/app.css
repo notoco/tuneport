@@ -223,7 +223,6 @@ body { --meter: 5.5rem; }
 .player .side { width: 100%; max-width: 26rem; }
 .player .song { min-height: 3rem; margin: .35rem 0 0; }
 .player .wrong { color: var(--danger); }
-.icon.lcd { width: auto; padding-inline: .55rem; border: 1.5px solid currentColor; border-radius: .35rem; height: 2.1rem; font-size: .95rem; font-weight: 700; letter-spacing: .06em; }
 .player .screen { cursor: pointer; -webkit-tap-highlight-color: transparent; }
 .controls { display: flex; align-items: center; justify-content: center; gap: min(1rem, 2vw); margin-top: 1rem; }
 .controls .icon { width: 56px; height: 56px; color: var(--ink); }
@@ -315,7 +314,7 @@ body { --meter: 5.5rem; }
 
 /* what the analysers are drawn with */
 :root { --lit: #5ff2e0; --unlit: #0f2826; --hot: #ff5a3c; --cold: #2b1411; --song: #ffb347; }
-[data-glow=ice] { --lit: #d3ecff; --unlit: #1a2229; --song: #7fd0ff; }
+[data-glow=ice] { --lit: #9fb4c4; --unlit: #171d23; --song: #6fa6c9; } /* white dimmed by the old tinted glass */
 [data-glow=amber] { --lit: #ffb02e; --unlit: #2b1d08; --song: #ffe0a3; }
 [data-glow=green] { --lit: #7dff6b; --unlit: #10290d; --song: #e2ffb0; }
 [data-glow=red] { --lit: #ff5d4d; --unlit: #2b100d; --hot: #ffd0c4; --cold: #2e1c18; --song: #ffc1b3; }
