@@ -505,3 +505,9 @@ body { --meter: 5.5rem; }
     .player .screen.screen { margin-inline: 0; }
     .player .cover { width: min(100% - 2.75rem, 80vh); }
 }
+
+/* What changed in a version */
+.notes { margin: .25rem 0 1rem; padding-left: 1.2rem; list-style: disc; }
+.notes li { margin: .35rem 0; }
+.updating { margin-bottom: 1rem; }
+.updating .button { width: 100%; }

@@ -11,6 +11,7 @@ Apka na Androida (11+): polskie radia z kafelków i muzyka z katalogów telefonu
 - `src/.../TimeShift.java` – cofanie radia (opcja): ostatnie 3 minuty stacji w pamięci, zwalniane przy zmianie stacji i wyłączeniu.
   Także dziury w zasięgu: gdy dźwięk ucichnie, obok starego połączenia powstaje drugie, zszywane z pamięcią w miejscu, gdzie oba mają te same bajty
 - `src/.../CarStart.java` – granie po połączeniu z wybranym urządzeniem Bluetooth (opcja)
+- `src/.../Updates.java`, `assets/updates.js` – nowe wersje z wydań na GitHubie: sprawdzanie raz na dobę (opcja), lista zmian i instalacja jednym stuknięciem
 - `src/.../Recorder.java` – nagrywanie radia do `Music/Nagrania z radia`: strumień zapisany bez zmian (MP3 lub AAC)
 - `assets/panel.js` – pełny ekran jak wyświetlacz wieży z lat 90. i jego samoczynne włączanie
 - `assets/fonts` – czcionki motywu „Wieża z lat 90.”: Michroma i Handjet, licencja SIL OFL (pliki obok)

@@ -79,7 +79,7 @@ import org.json.JSONObject;
 public class MainActivity extends Activity {
     private static final String TAG = "Tuneport";
     private static final String HOME = "https://app.local/index.html";
-    private static final List<String> HOSTS = List.of("raw.githubusercontent.com", "api.deezer.com", "itunes.apple.com", "lrclib.net");
+    private static final List<String> HOSTS = List.of("raw.githubusercontent.com", "api.github.com", "api.deezer.com", "itunes.apple.com", "lrclib.net");
     private static final String AUDIO = Build.VERSION.SDK_INT >= 33 ? Manifest.permission.READ_MEDIA_AUDIO : Manifest.permission.READ_EXTERNAL_STORAGE;
     private static final int PICK_BACKUP = 1;
     private static final int ASK_MUSIC = 2;
@@ -119,6 +119,11 @@ public class MainActivity extends Activity {
         web.setWebViewClient(new Client());
         // Only the app's own page runs in this WebView, so the bridge is safe.
         web.addJavascriptInterface(new Bridge(), "App");
+        Updates.listener = (news) -> runOnUiThread(() -> {
+            if (web != null) {
+                web.evaluateJavascript("window.updateTold?.('" + news + "')", null);
+            }
+        });
         web.loadUrl(HOME);
 
         connecting = new MediaController.Builder(this, new SessionToken(this, new ComponentName(this, PlayerService.class))).buildAsync();
@@ -191,6 +196,7 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        Updates.listener = null;
         MediaController.releaseFuture(connecting);
         root.removeView(web);
         web.destroy();
@@ -251,6 +257,12 @@ public class MainActivity extends Activity {
             } catch (PackageManager.NameNotFoundException exc) {
                 return "";
             }
+        }
+
+        // Tells the page how it goes by window.updateTold.
+        @JavascriptInterface
+        public void update(String address) {
+            Updates.install(getApplicationContext(), address);
         }
 
         @JavascriptInterface

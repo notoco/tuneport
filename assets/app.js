@@ -63,9 +63,11 @@ const DEFAULTS = {
     category: '',
     last: null, // {items, index}: what played last, also after the app was closed
     edition: 0, // of the list of stations shipped with the app
+    version: '', // of the app at its last opening
+    update: null, // {at, list}: what GitHub told about versions
     listed: 0, // when the list of stations was downloaded
     covers: {}, // folder -> {at, found, query}: covers looked for in the net
-    options: {theme: 'tower', accent: 'green', size: 1, stations: 1, records: 1, folder: '', hidden: [], covers: true, light: false, level: false, songCovers: true, shuffle: false, repeat: 0, sound: [0, 0, 0, 0, 0, 0, 0], spectrum: 'tower', glow: 'turquoise', timeLeft: false, timeShift: false, stock: false, resume: false, car: ['', ''], wholeAfter: 30, whole: 'zegar'},
+    options: {theme: 'tower', accent: 'green', size: 1, stations: 1, records: 1, folder: '', hidden: [], covers: true, light: false, level: false, songCovers: true, shuffle: false, repeat: 0, sound: [0, 0, 0, 0, 0, 0, 0], spectrum: 'tower', glow: 'turquoise', timeLeft: false, timeShift: false, stock: false, resume: false, updates: true, car: ['', ''], wholeAfter: 30, whole: 'zegar'},
 };
 
 function readState(text) {
@@ -2006,6 +2008,7 @@ function drawSettings(node) {
         make('h2', {}, 'Kopia zapasowa'), make('p', {class: 'soft small'}, 'Ulubione stacje i ustawienia w jednym pliku w Pobranych.'),
         make('div', {class: 'chips'}, chip('Zapisz', false, () => android?.save(JSON.stringify({app: 'tuneport', favorites: state.favorites, options})), 'download'), chip('Wczytaj', false, () => android?.pick(), 'upload')),
         make('h2', {}, 'O aplikacji'), make('p', {}, 'Tuneport ' + (android?.version() || '')),
+        android ? make('ul', {class: 'ticks'}, make('li', {}, updateButton()), tick('updates', 'Sprawdzaj nowe wersje', 'Raz na dobę pyta GitHuba, nic o Tobie nie wysyła')) : '',
         make('p', {class: 'small soft'}, 'Stacje: Radio Browser i lista junguler/m3u-radio-music-playlists z GitHuba. Okładki: Deezer i iTunes. Ikony: Tabler Icons.'));
 }
 
@@ -2086,5 +2089,6 @@ route();
 if (android) {
     window.playerState(JSON.parse(android.state()));
 }
+setTimeout(() => watchUpdates().catch(console.error), 3000);
 // The new list is seen at the next opening of the screen, so tiles do not move under the finger.
 stationList.ready.then(() => new Promise((resolve) => setTimeout(resolve, 8000))).then(() => Date.now() - state.listed > 7 * DAY && refreshStations()).catch(console.error);
