@@ -2,6 +2,10 @@ package pl.domowe.tuneport;
 
 import android.Manifest;
 import android.app.Activity;
+import android.bluetooth.BluetoothAdapter;
+import android.bluetooth.BluetoothClass;
+import android.bluetooth.BluetoothDevice;
+import android.bluetooth.BluetoothManager;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.ComponentName;
@@ -61,6 +65,7 @@ import java.nio.file.StandardCopyOption;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
@@ -78,6 +83,7 @@ public class MainActivity extends Activity {
     private static final String AUDIO = Build.VERSION.SDK_INT >= 33 ? Manifest.permission.READ_MEDIA_AUDIO : Manifest.permission.READ_EXTERNAL_STORAGE;
     private static final int PICK_BACKUP = 1;
     private static final int ASK_MUSIC = 2;
+    private static final int ASK_BLUETOOTH = 3;
     private static final int TEXT_LIMIT = 12_000_000;
     static final int PICTURE_LIMIT = 4_000_000;
 
@@ -140,6 +146,7 @@ public class MainActivity extends Activity {
         try {
             MediaItem item = player.getCurrentMediaItem();
             JSONObject state = new JSONObject();
+            state.put("ready", true);
             state.put("id", item == null ? JSONObject.NULL : item.mediaId);
             boolean radio = PlayerService.isRadio(item);
             int stage = player.getPlaybackState();
@@ -210,10 +217,15 @@ public class MainActivity extends Activity {
 
     @Override
     public void onRequestPermissionsResult(int request, String[] names, int[] results) {
+        boolean given = results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED;
+        if (request == ASK_BLUETOOTH && given) {
+            web.evaluateJavascript("window.bluetoothGiven?.()", null);
+        } else if (request == ASK_BLUETOOTH && results.length > 0 && !shouldShowRequestPermissionRationale(names[0])) {
+            startActivity(new Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", getPackageName(), null)));
+        }
         if (request != ASK_MUSIC) {
             return;
         }
-        boolean given = results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED;
         if (!given && !shouldShowRequestPermissionRationale(AUDIO)) {
             // Refused twice: Android does not ask any more, only its settings can change that.
             askedInSettings = true;
@@ -329,10 +341,10 @@ public class MainActivity extends Activity {
 
         // What the player has to know also when the page is closed.
         @JavascriptInterface
-        public void options(boolean light, boolean level, boolean songCovers, boolean shuffle, int repeat, String sound, boolean timeShift, String glow) {
+        public void options(boolean light, boolean level, boolean songCovers, boolean shuffle, int repeat, String sound, boolean timeShift, String glow, boolean stock) {
             getSharedPreferences("options", MODE_PRIVATE).edit().putBoolean(PlayerService.SAVE_DATA, light).putBoolean(PlayerService.LEVEL, level)
                     .putBoolean(PlayerService.SONG_COVERS, songCovers).putBoolean(PlayerService.SHUFFLE, shuffle).putInt(PlayerService.REPEAT, repeat)
-                    .putString(PlayerService.SOUND, sound).putBoolean(PlayerService.TIME_SHIFT, timeShift).putString(PlayerService.GLOW, glow).apply();
+                    .putString(PlayerService.SOUND, sound).putBoolean(PlayerService.TIME_SHIFT, timeShift).putString(PlayerService.GLOW, glow).putBoolean(PlayerService.STOCK, stock).apply();
         }
 
         // [ms behind the live sound, ms it can go back], or "" when it cannot.
@@ -345,6 +357,29 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public void shift(double behind) {
             onPlayer(() -> PlayerService.shift((long) behind));
+        }
+
+        // Paired devices that play sound: [[address, name], …], or null when Android has to be asked first.
+        @JavascriptInterface
+        public String devices() {
+            if (Build.VERSION.SDK_INT >= 31 && checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED) {
+                runOnUiThread(() -> requestPermissions(new String[] {Manifest.permission.BLUETOOTH_CONNECT}, ASK_BLUETOOTH));
+                return "null";
+            }
+            JSONArray found = new JSONArray();
+            BluetoothAdapter adapter = getSystemService(BluetoothManager.class).getAdapter();
+            for (BluetoothDevice device : adapter == null ? Set.<BluetoothDevice>of() : adapter.getBondedDevices()) {
+                BluetoothClass kind = device.getBluetoothClass();
+                if (kind == null || kind.getMajorDeviceClass() == BluetoothClass.Device.Major.AUDIO_VIDEO) {
+                    found.put(new JSONArray().put(device.getAddress()).put(String.valueOf(device.getName())));
+                }
+            }
+            return found.toString();
+        }
+
+        @JavascriptInterface
+        public void playAfter(String address) {
+            getSharedPreferences("options", MODE_PRIVATE).edit().putString(PlayerService.CAR, address).apply();
         }
 
         // The lists for the car: "stations" or "own", see Library.

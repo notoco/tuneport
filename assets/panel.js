@@ -448,7 +448,7 @@ setInterval(() => {
 // ---- it comes by itself, when something plays and nobody touches the phone ----
 
 const WAITS = [[0, 'Nigdy'], [10, 'Po 10 sekundach'], [30, 'Po 30 sekundach'], [60, 'Po minucie'], [120, 'Po 2 minutach']];
-const WHOLES = [['zegar', 'Wyświetlacz wieży z zegarem'], ['gra', 'Odtwarzacz z okładką']];
+const WHOLES = [['zegar', 'LCD, wyświetlacz wieży z zegarem'], ['gra', 'Odtwarzacz z okładką']];
 let touchedAt = Date.now();
 let quietSince = 0; // when the sound stopped
 let cameItself = false;

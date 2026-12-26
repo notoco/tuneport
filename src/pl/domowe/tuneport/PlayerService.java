@@ -1,5 +1,8 @@
 package pl.domowe.tuneport;
 
+import android.app.Notification;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.content.BroadcastReceiver;
 import android.content.Context;
@@ -8,6 +11,7 @@ import android.content.IntentFilter;
 import android.content.SharedPreferences;
 import android.database.Cursor;
 import android.net.ConnectivityManager;
+import android.net.Network;
 import android.net.Uri;
 import android.os.Bundle;
 import android.os.Handler;
@@ -21,6 +25,7 @@ import androidx.media3.common.MediaItem;
 import androidx.media3.common.MediaMetadata;
 import androidx.media3.common.Metadata;
 import androidx.media3.common.PlaybackException;
+import androidx.media3.common.PlaybackParameters;
 import androidx.media3.common.Player;
 import androidx.media3.common.audio.AudioProcessor;
 import androidx.media3.common.util.UnstableApi;
@@ -83,6 +88,11 @@ public class PlayerService extends MediaLibraryService {
     static final String SONG_COVERS = "songCovers";
     static final String SHUFFLE = "shuffle";
     static final String TIME_SHIFT = "timeShift";
+    static final String STOCK = "stock";
+    static final String CAR = "car";
+    static final String PLAY_LAST = "pl.domowe.tuneport.PLAY_LAST";
+    private static final long STOCKED = 30_000; // ms of sound waiting for a hole in the network
+    private static final float SLOWER = .97f; // so the stock grows; the pitch stays
     static final String REPEAT = "repeat"; // a Player.RepeatMode, for music
     private static final long PLACE_EVERY = 5000;
     private static final int RETRIES = 12; // after all of the addresses were tried; for a tunnel or a lift
@@ -123,6 +133,17 @@ public class PlayerService extends MediaLibraryService {
     private Library library;
     private String buttons = "";
     private boolean inCar;
+    private final ConnectivityManager.NetworkCallback networks = new ConnectivityManager.NetworkCallback() {
+        private Network last;
+
+        @Override
+        public void onAvailable(Network network) {
+            if (last != null && !last.equals(network)) {
+                timeShift.moved();
+            }
+            last = network;
+        }
+    };
     private final BroadcastReceiver carWatch = new BroadcastReceiver() {
         @Override
         public void onReceive(Context context, Intent intent) {
@@ -174,6 +195,7 @@ public class PlayerService extends MediaLibraryService {
         options.registerOnSharedPreferenceChangeListener(optionsChanged);
         useOptions(LEVEL);
         useOptions(TIME_SHIFT);
+        getSystemService(ConnectivityManager.class).registerDefaultNetworkCallback(networks);
         tellShift();
         useOptions(SOUND);
         PendingIntent open = PendingIntent.getActivity(this, 0, new Intent(this, MainActivity.class), PendingIntent.FLAG_IMMUTABLE);
@@ -193,7 +215,16 @@ public class PlayerService extends MediaLibraryService {
             session.getPlayer().stop();
             return answer;
         }
-        if (intent != null && Intent.ACTION_MEDIA_BUTTON.equals(intent.getAction()) && player.getMediaItemCount() == 0) {
+        boolean asked = intent != null && PLAY_LAST.equals(intent.getAction());
+        if (asked) {
+            handler.postDelayed(this::keepPromise, 3000);
+        }
+        if (asked && player.getMediaItemCount() > 0) {
+            addSession(session);
+            session.getPlayer().play();
+            return START_NOT_STICKY;
+        }
+        if (intent != null && (asked || Intent.ACTION_MEDIA_BUTTON.equals(intent.getAction())) && player.getMediaItemCount() == 0) {
             SharedPreferences last = getSharedPreferences("last", MODE_PRIVATE);
             try {
                 List<MediaItem> items = items(this, last.getString("items", "[]"));
@@ -232,6 +263,15 @@ public class PlayerService extends MediaLibraryService {
         player.setVolume(Math.max(0, Math.min(1, volume)));
         if (volume > 0 && volume < 1) {
             handler.postDelayed(fade, FADE_STEP);
+        }
+    }
+
+    // Who starts a service this way must see its notification, or Android ends the app; without playing there is none.
+    private void keepPromise() {
+        if (!player.getPlayWhenReady()) {
+            getSystemService(NotificationManager.class).createNotificationChannel(new NotificationChannel("start", "Start", NotificationManager.IMPORTANCE_MIN));
+            startForeground(2, new Notification.Builder(this, "start").setSmallIcon(R.drawable.tab_radio).setContentTitle("Tuneport").build());
+            stopForeground(STOP_FOREGROUND_REMOVE);
         }
     }
 
@@ -282,7 +322,7 @@ public class PlayerService extends MediaLibraryService {
             timeShift.stop();
         }
         if (recorder != null && (recorder.failed() || (timeShift.kind != null && !timeShift.kind.equals(recorded)) || recordedFor > LONGEST
-                || (!player.getPlayWhenReady() && timeShift.current() == null))) {
+                || (!player.getPlayWhenReady() && (!timeShift.on || timeShift.current() == null)))) {
             endRecording();
         }
         if (recorder != null && timeShift.kind != null) {
@@ -292,11 +332,22 @@ public class PlayerService extends MediaLibraryService {
         showButtons();
         recordable = timeShift.kind != null && player.isPlaying() && isRadio(player.getCurrentMediaItem());
         TimeShift.Recording recording = timeShift.current();
-        if (recording == null || !timeShift.on || !isRadio(player.getCurrentMediaItem())) {
+        if (recording == null || !isRadio(player.getCurrentMediaItem())) {
             shifted = null;
+            pace(1);
             return;
         }
         long lag = lag(recording);
+        boolean less = lag < (player.getPlaybackParameters().speed < 1 ? STOCKED : STOCKED - 3000);
+        pace(options.getBoolean(STOCK, false) && less ? SLOWER : 1);
+        recording.left = lag;
+        if (recording.spares.isEmpty() && urls(player.getCurrentMediaItem()).contains(String.valueOf(recording.asked()))) {
+            recording.spares = urls(player.getCurrentMediaItem());
+        }
+        if (!timeShift.on) {
+            shifted = null;
+            return;
+        }
         // Some stations send a stock of sound at the start: that is their usual delay, not turning back.
         if (player.isPlaying() && System.nanoTime() - recording.since < 8_000_000_000L) {
             recording.base = Math.max(recording.base, lag);
@@ -305,6 +356,12 @@ public class PlayerService extends MediaLibraryService {
             long behind = lag - recording.base;
             long back = (long) ((recording.written() - recording.oldest()) / bytesPerMs(recording)) - recording.base - 1000;
             shifted = new long[] {behind < LIVE ? 0 : behind, Math.max(behind, back)};
+        }
+    }
+
+    private void pace(float speed) {
+        if (player.getPlaybackParameters().speed != speed) {
+            player.setPlaybackParameters(new PlaybackParameters(speed));
         }
     }
 
@@ -578,6 +635,7 @@ public class PlayerService extends MediaLibraryService {
         recordable = false;
         options.unregisterOnSharedPreferenceChangeListener(optionsChanged);
         unregisterReceiver(carWatch);
+        getSystemService(ConnectivityManager.class).unregisterNetworkCallback(networks);
         worker.shutdownNow();
         reader.shutdownNow();
         handler.removeCallbacksAndMessages(null);
