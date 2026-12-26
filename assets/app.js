@@ -531,11 +531,13 @@ function playStation(station, among) {
 
 function stationTile(station, among, withHeart) {
     const node = make('div', {class: station.id === currentItem()?.id ? 'tile on' : 'tile', 'data-id': station.id},
-        make('button', {onclick: () => playStation(station, among)}, picture(station), make('span', {class: 'name'}, station.name, station.place ? make('span', {class: 'soft block'}, station.place) : '')),
-        withHeart ? heart(station) : '');
+        make('button', {onclick: () => { if (!arranging) { playStation(station, among); } }}, picture(station), make('span', {class: 'name'}, station.name, station.place ? make('span', {class: 'soft block'}, station.place) : '')),
+        withHeart ? heart(station) : '', screenName === 'ulubione' ? arrangeMarks(station) : '');
     node.addEventListener('contextmenu', (event) => {
         event.preventDefault();
-        if (!pinch) {
+        if (screenName === 'ulubione') {
+            arrange(true);
+        } else if (!pinch) {
             stationSheet(station);
         }
     });
@@ -592,7 +594,7 @@ const underLine = (title, ...buttons) => make('header', {class: 'head'}, iconBut
 const searchButton = () => iconButton('search', 'Szukaj stacji', () => go('#/szukaj'));
 
 function drawFavorites(node) {
-    add(node, topLine('Ulubione', searchButton()), state.favorites.length ? tileGrid(state.favorites, false)
+    add(node, topLine('Ulubione', wideButton('check', 'Gotowe', () => arrange(false), 'done'), searchButton()), state.favorites.length ? tileGrid(state.favorites, false)
         : status('heart', 'Serduszko na kafelku stacji doda ją tutaj.', wideButton('radio', 'Wybierz stacje', () => go('#/radio'))));
 }
 
@@ -878,7 +880,7 @@ const between = ({touches: [one, two]}) => ({
 });
 const pinched = {ulubione: 'stations', radio: 'stations', muzyka: 'records', znajdz: 'records'};
 view.addEventListener('touchstart', (event) => {
-    if (event.touches.length !== 2 || !pinched[screenName] || !view.querySelector('.tiles')) {
+    if (event.touches.length !== 2 || arranging || !pinched[screenName] || !view.querySelector('.tiles')) {
         return;
     }
     event.preventDefault();
@@ -1025,6 +1027,156 @@ function swipeEnd(event) {
 
 view.addEventListener('touchstart', (event) => { if (screenName === 'gra') { swipeStart(event); } });
 now.addEventListener('touchstart', swipeStart);
+
+// ---- arranging the favorites: a held tile shows a mark for moving and a cross on all of them, and can be moved at once ----
+
+const HOLD = 420; // ms
+let arranging = false;
+let holding = 0;
+let held = null; // {x, y} of the finger waiting for the hold
+let drag = null;
+
+function arrange(on) {
+    clearTimeout(holding);
+    if (drag) {
+        dropTile();
+    }
+    arranging = on;
+    view.classList.toggle('arranging', on);
+}
+
+function arrangeMarks(station) {
+    const remove = iconButton('x', 'Usuń z ulubionych: ' + station.name, () => {
+        const before = state.favorites;
+        state.favorites = before.filter((one) => one.id !== station.id);
+        save();
+        remove.closest('.tile').remove();
+        if (!state.favorites.length) {
+            route();
+        }
+        toast('Usunięto: ' + station.name, 'Cofnij', () => {
+            state.favorites = before;
+            save();
+            if (screenName === 'ulubione') {
+                const still = arranging;
+                route();
+                arrange(still);
+            }
+        });
+    }, 'remove');
+    return [make('span', {class: 'mark'}, icon('arrows-move')), remove];
+}
+
+const tilesNow = () => [...view.querySelectorAll('.tiles > .tile')];
+
+function takeTile(tile, x, y) {
+    android?.tick();
+    // Places come from the layout, not from where a tile is seen while it moves.
+    drag = {tile, x, y, left: x - (tile.offsetLeft - window.scrollX), top: y - (tile.offsetTop - window.scrollY)};
+    tile.classList.add('dragged');
+    const follow = () => {
+        if (!drag) {
+            return;
+        }
+        const edge = drag.y < 100 ? -1 : drag.y > window.innerHeight - 170 ? 1 : 0;
+        if (edge) {
+            window.scrollBy(0, edge * 9);
+        }
+        moveTile();
+        drag.frame = requestAnimationFrame(follow);
+    };
+    follow();
+}
+
+function moveTile() {
+    const {tile} = drag;
+    const x = drag.x + window.scrollX;
+    const y = drag.y + window.scrollY;
+    const tiles = tilesNow();
+    const over = tiles.find((one) => one !== tile && x >= one.offsetLeft && x < one.offsetLeft + one.offsetWidth && y >= one.offsetTop && y < one.offsetTop + one.offsetHeight);
+    if (over) {
+        const before = new Map(tiles.map((one) => [one, [one.offsetLeft, one.offsetTop]]));
+        over.parentNode.insertBefore(tile, tiles.indexOf(over) < tiles.indexOf(tile) ? over : over.nextSibling);
+        for (const [one, [left, top]] of before) {
+            const across = left - one.offsetLeft;
+            const down = top - one.offsetTop;
+            if (one !== tile && (across || down) && !calm.matches) {
+                one.animate([{transform: `translate(${across}px, ${down}px)`}, {transform: 'none'}], {duration: 160, easing: 'ease-out'});
+            }
+        }
+    }
+    tile.style.transform = `translate(${x - drag.left - tile.offsetLeft}px, ${y - drag.top - tile.offsetTop}px) scale(1.07)`;
+}
+
+function dropTile() {
+    const {tile, frame} = drag;
+    drag = null;
+    cancelAnimationFrame(frame);
+    const {transform} = tile.style;
+    tile.style.transform = '';
+    tile.classList.remove('dragged');
+    if (!calm.matches) {
+        tile.animate([{transform}, {transform: 'none'}], {duration: 160, easing: 'ease-out'});
+    }
+    // Those not drawn yet, far down a long list, stay behind.
+    const byId = new Map(state.favorites.map((station) => [station.id, station]));
+    const shown = tilesNow().map((one) => one.dataset.id).filter((id) => byId.has(id));
+    state.favorites = [...new Set([...shown, ...byId.keys()])].map((id) => byId.get(id));
+    save();
+}
+
+view.addEventListener('touchstart', (event) => {
+    clearTimeout(holding);
+    const tile = event.target.closest('.tile');
+    if (screenName !== 'ulubione' || !tile || event.target.closest('.remove')) {
+        return;
+    }
+    if (event.touches.length > 1) {
+        if (drag) {
+            dropTile();
+        }
+        return;
+    }
+    const [{clientX: x, clientY: y}] = event.touches;
+    if (arranging && event.target.closest('.cover')) {
+        event.preventDefault();
+        takeTile(tile, x, y);
+        return;
+    }
+    held = {x, y};
+    holding = setTimeout(() => {
+        if (pinch || !tile.isConnected) {
+            return;
+        }
+        arrange(true);
+        takeTile(tile, held.x, held.y);
+    }, HOLD);
+}, {passive: false});
+view.addEventListener('touchmove', (event) => {
+    const [{clientX: x, clientY: y}] = event.touches;
+    if (drag) {
+        event.preventDefault();
+        drag.x = x;
+        drag.y = y;
+    } else if (held && Math.hypot(x - held.x, y - held.y) > 10) {
+        clearTimeout(holding);
+    }
+}, {passive: false});
+for (const name of ['touchend', 'touchcancel']) {
+    view.addEventListener(name, () => {
+        clearTimeout(holding);
+        if (drag) {
+            dropTile();
+        }
+    });
+}
+// A picture under a held finger would start being dragged by the system.
+view.addEventListener('dragstart', (event) => event.preventDefault());
+view.addEventListener('click', (event) => {
+    if (arranging && !event.target.closest('.tile, .head')) {
+        arrange(false);
+    }
+});
 
 // ---- covers from the net ----
 
@@ -1261,6 +1413,7 @@ function route() {
     screenName = Object.hasOwn(SCREENS, name) ? name : 'radio';
     const node = make('div');
     view.replaceChildren(node);
+    arrange(false);
     seeking = false;
     pinch = null;
     view.classList.toggle('tight', Boolean(pinched[screenName]) && tileSize(state.options[pinched[screenName]]) < TIGHT);
