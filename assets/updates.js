@@ -12,6 +12,13 @@ function newerThan(one, other) {
 
 const newVersions = () => (state.update?.list || []).filter(({version, url}) => url && newerThan(version, android?.version() || '999'));
 
+// A dot on the gear stays until the new version is installed.
+function markGear(node) {
+    const [fresh] = newVersions();
+    node.classList.toggle('news', Boolean(fresh));
+    node.setAttribute('aria-label', t('Ustawienia') + (fresh ? '. ' + t('Jest wersja {}', fresh.version) : ''));
+}
+
 async function askForUpdates() {
     const all = JSON.parse(await fetchText(RELEASES));
     state.update = {at: Date.now(), list: all.filter((release) => !release.draft && !release.prerelease).map((release) => {
@@ -19,6 +26,7 @@ async function askForUpdates() {
         return {version: release.tag_name.replace(/^v/, ''), notes: release.body || '', url: file?.browser_download_url, size: file?.size};
     })};
     save();
+    document.querySelectorAll('.gear').forEach(markGear);
 }
 
 // In Polish, then after the line "English" in English; the oldest have no English.
@@ -48,11 +56,16 @@ window.updateTold = (news) => updateNews?.(news);
 // The settings: a tap asks at once.
 function updateButton() {
     const text = () => newVersions().length ? t('Jest wersja {}', newVersions()[0].version) : state.update ? t('Masz najnowszą wersję') : t('Lista zmian w kolejnych wersjach');
-    const label = under(text());
+    const label = under('');
+    const show = () => {
+        label.textContent = text();
+        label.classList.toggle('fresh', newVersions().length > 0);
+    };
+    show();
     return row(t('Co nowego i aktualizacja'), label, async () => {
         label.textContent = t('Sprawdzam…');
         await askForUpdates().catch(console.error);
-        label.textContent = text();
+        show();
         updateSheet();
     });
 }

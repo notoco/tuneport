@@ -879,7 +879,7 @@ function drawNow(node) {
         go('#/radio');
         return;
     }
-    add(node, make('header', {class: 'head'}, iconButton('chevron-down', t('Wstecz'), goBack), make('span', {class: 'grow'}), make('span', {class: 'corner'}, make('span', {id: 'like'}), make('span', {id: 'quiet'}), iconButton('microphone-2', t('Tekst piosenki'), () => { lyricsShown = !lyricsShown; drawPlayer(); }, 'words-on'), iconButton('maximize', t('LCD na pełnym ekranie'), () => go('#/zegar')), iconButton('adjustments-horizontal', t('Korektor dźwięku'), () => soundSheet()), iconButton('settings', t('Ustawienia'), () => go('#/ustawienia')))), make('div', {class: 'player'}));
+    add(node, make('header', {class: 'head'}, iconButton('chevron-down', t('Wstecz'), goBack), make('span', {class: 'grow'}), make('span', {class: 'corner'}, make('span', {id: 'like'}), make('span', {id: 'quiet'}), iconButton('microphone-2', t('Tekst piosenki'), () => { lyricsShown = !lyricsShown; drawPlayer(); }, 'words-on'), iconButton('maximize', t('LCD na pełnym ekranie'), () => go('#/zegar')), iconButton('adjustments-horizontal', t('Korektor dźwięku'), () => soundSheet()), gear())), make('div', {class: 'player'}));
 }
 
 // ---- pictures ----
@@ -1047,7 +1047,11 @@ function tileGrid(list, rows = false) {
     return [grid, end];
 }
 
-const gear = () => iconButton('settings', t('Ustawienia'), () => go('#/ustawienia'));
+const gear = () => {
+    const node = iconButton('settings', t('Ustawienia'), () => go('#/ustawienia'), 'gear');
+    markGear(node);
+    return node;
+};
 const topLine = (title, ...buttons) => make('header', {class: 'head'}, make('h1', {}, title), buttons, gear());
 const underLine = (title, ...buttons) => make('header', {class: 'head'}, iconButton('arrow-left', t('Wstecz'), goBack), make('h1', {class: 'cut'}, title), buttons);
 const searchButton = () => iconButton('search', t('Szukaj stacji'), () => go('#/szukaj'));
