@@ -245,7 +245,7 @@ let category = 'popular';
 
 function picture(station) {
     const initials = station.name.replace(/^(radio|polskie radio)\s+/i, '').split(/[^\p{L}\p{N}]+/u).filter(Boolean).slice(0, 2).map((word) => [...word][0]).join('').toUpperCase();
-    const box = make('span', {class: 'cover logo'}, make('b', {}, initials));
+    const box = make('span', {class: station.pale ? 'cover logo pale' : 'cover logo'}, make('b', {}, initials));
     const logos = [...new Set([station.logo, ...station.logos || []].filter(Boolean).map(secure))];
     if (logos.length) {
         const image = make('img', {alt: '', loading: 'lazy', src: logos.shift()});
@@ -348,6 +348,9 @@ async function begin() {
         }
     }
     stations = await (await fetch('stations.json')).json();
+    // A favorite keeps what was known of it when it was added; the list may know better by now.
+    state.favorites = state.favorites.map((one) => stations.find(({id}) => id === one.id) || one);
+    drawFavorites();
     drawStations();
     const near = new IntersectionObserver(([one]) => one.isIntersecting && more?.(), {rootMargin: '900px'});
     near.observe(end);

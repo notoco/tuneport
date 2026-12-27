@@ -16,6 +16,7 @@ footer { margin-top: 2.5rem; color: var(--soft); }
 footer a { color: var(--accent); }
 /* the pictures come straight from the stations, so they need a ground of their own */
 .cover.logo:has(img) { background: #eef0f1; }
+.cover.logo.pale:has(img) { background: #202226; }
 .cover.logo img { box-sizing: border-box; padding: 6%; }
 .cover.logo:has(img) b { visibility: hidden; }
 #toast { bottom: 1.5rem; }
