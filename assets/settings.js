@@ -93,6 +93,7 @@ window.restoreBackup = (text) => {
     }), 'wide'));
 };
 
+const PROJECT = 'https://github.com/notoco/tuneport';
 const SOURCES = [
     [t('Lista stacji'), 'Radio Browser', 'https://www.radio-browser.info'],
     [t('Lista stacji'), 'm3u-radio-music-playlists', 'https://github.com/junguler/m3u-radio-music-playlists'],
@@ -101,9 +102,10 @@ const SOURCES = [
     [t('Okładki płyt'), 'iTunes Search API', 'https://performance-partners.apple.com/search-api'],
     [t('Teksty piosenek'), 'LRCLIB', 'https://lrclib.net'],
     [t('Odtwarzacz'), 'AndroidX Media3', 'https://github.com/androidx/media'],
-    [t('Ikony'), 'Tabler Icons', 'https://tabler.io/icons'],
+    [t('Ikony (licencja MIT)'), 'Tabler Icons', 'https://tabler.io/icons'],
     [t('Czcionka klawiszy'), 'Michroma', 'https://fonts.google.com/specimen/Michroma'],
     [t('Czcionka wyświetlacza'), 'Handjet', 'https://fonts.google.com/specimen/Handjet'],
+    [t('Kod źródłowy, wydania i aktualizacje'), 'GitHub', PROJECT],
 ];
 
 function drawSettings(node) {
@@ -217,7 +219,7 @@ function drawSettings(node) {
         make('h2', {}, t('O aplikacji')), make('p', {}, 'Tuneport ' + (android?.version() || '')),
         make('p', {class: 'soft small'}, t('Polskie radia i muzyka z telefonu, bez kont i śledzenia. Nazwy i loga stacji należą do ich właścicieli.')),
         android && make('ul', {class: 'ticks'}, make('li', {}, updateButton()), make('li', {}, tick('updates', t('Sprawdzaj nowe wersje'), t('Raz na dobę pyta GitHuba, nic o Tobie nie wysyła')))),
-        make('div', {class: 'chips'}, chip(t('Strona projektu'), false, () => openPage('https://github.com/notoco/tuneport'), 'external-link'), chip(t('Źródła i linki'), false, sourcesSheet, 'link')));
+        make('div', {class: 'chips'}, chip(t('Strona projektu'), false, () => openPage(PROJECT), 'external-link'), chip(t('Źródła i linki'), false, sourcesSheet, 'link')));
 }
 
 const openPage = (address) => android ? android.open(address) : window.open(address);

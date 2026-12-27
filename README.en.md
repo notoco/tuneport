@@ -48,8 +48,9 @@ then ⋮ → Developer settings → “Unknown sources”.
 - Covers: [Deezer](https://developers.deezer.com) and [iTunes Search API](https://performance-partners.apple.com/search-api)
 - Lyrics: [LRCLIB](https://lrclib.net)
 - Player: [AndroidX Media3](https://github.com/androidx/media)
-- Icons: [Tabler Icons](https://tabler.io/icons)
+- Icons (MIT licence): [Tabler Icons](https://tabler.io/icons)
 - Fonts: [Michroma](https://fonts.google.com/specimen/Michroma) and [Handjet](https://fonts.google.com/specimen/Handjet)
+- Source code, releases and updates: [GitHub](https://github.com/notoco/tuneport)
 
 ## Licence
 

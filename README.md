@@ -49,8 +49,9 @@ potem ⋮ → Ustawienia programisty → „Nieznane źródła”.
 - Okładki: [Deezer](https://developers.deezer.com) i [iTunes Search API](https://performance-partners.apple.com/search-api)
 - Teksty piosenek: [LRCLIB](https://lrclib.net)
 - Odtwarzacz: [AndroidX Media3](https://github.com/androidx/media)
-- Ikony: [Tabler Icons](https://tabler.io/icons)
+- Ikony (licencja MIT): [Tabler Icons](https://tabler.io/icons)
 - Czcionki: [Michroma](https://fonts.google.com/specimen/Michroma) i [Handjet](https://fonts.google.com/specimen/Handjet)
+- Kod źródłowy, wydania i aktualizacje: [GitHub](https://github.com/notoco/tuneport)
 
 ## Licencja
 
