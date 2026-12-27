@@ -108,7 +108,7 @@ document.addEventListener('keydown', (event) => {
         if (next) {
             choosePlace(next, event.repeat);
         } else if (way[1]) {
-            window.scrollBy({top: way[1] * 200, behavior: 'smooth'});
+            (sheet.hidden ? window : sheet).scrollBy({top: way[1] * 200, behavior: 'smooth'});
         }
     } else if (event.key === 'Enter' && onTv && node.matches('button, input[type=checkbox]')) {
         event.preventDefault();

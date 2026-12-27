@@ -117,23 +117,20 @@ input[type=checkbox]:checked::after { content: ''; width: .35rem; height: .7rem;
 .tile .name { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; margin-top: .4rem; padding: 0 .15rem; font-size: .875rem; line-height: 1.25; }
 .tile.on > button:first-child { background: var(--accent-soft); color: var(--accent); font-weight: 500; }
 .tile > .icon { position: absolute; top: .25rem; right: .25rem; place-items: start end; padding: .45rem; }
+.tile > .to-guide { right: auto; left: .25rem; place-items: start; }
 .tile > .icon svg { width: 1.4rem; height: 1.4rem; padding: .15rem; border-radius: 50%; background: var(--card); box-sizing: content-box; }
-/* Tiles made small with two fingers: no room for the heart (it is in the menu of a held tile), and one line of the name. */
+/* Tiles made small with two fingers: no room for the heart (a held tile gets it), and one line of the name. */
 .tight .tile > .icon { display: none; }
 .tight .tile > button:first-child { padding: .35rem; border-radius: 1rem; }
 .tight .tile .name { -webkit-line-clamp: 1; margin-top: .2rem; padding: 0; font-size: .75rem; overflow-wrap: anywhere; }
 .tight .tile .cut { display: none; }
 /* Favorites being arranged. */
-.mark { position: absolute; top: .3rem; left: .3rem; display: none; padding: .3rem; border-radius: 50%; background: var(--card); color: var(--accent); pointer-events: none; }
-.mark svg { width: 1.3rem; height: 1.3rem; }
 .tile > .remove, .done { display: none; }
-.arranging .mark { display: grid; }
 .arranging .tile > .remove { display: grid; color: var(--danger); }
 .arranging .done { display: inline-flex; min-height: 2.5rem; margin-right: .5rem; }
 .arranging .done ~ .icon { display: none; }
-.arranging .tile .cover { touch-action: none; }
-.arranging.tight .mark { top: .1rem; left: .1rem; padding: .15rem; }
-.arranging.tight .mark svg { width: 1rem; height: 1rem; }
+.arranging .tile { touch-action: none; }
+.arranging .tile > .to-guide { display: none; }
 .arranging.tight .tile > .remove { top: 0; right: 0; width: 2.1rem; height: 2.1rem; padding: .1rem; }
 .arranging.tight .tile > .remove svg { width: 1.05rem; height: 1.05rem; }
 .dragged { z-index: 2; filter: drop-shadow(0 .4rem .8rem var(--shade)); }
@@ -212,10 +209,10 @@ body { --meter: 5.5rem; }
 
 /* and the whole screen of it */
 .player { grid-template-columns: minmax(0, 1fr); display: grid; justify-items: center; align-content: center; gap: 1rem; min-height: 100vh; padding: 3.5rem 0 1.5rem; text-align: center; }
-.player .cover { width: min(100%, 24rem, 45vh); border-radius: 1.75rem; }
+.player .cover { width: min(100%, 24rem, 45vh, var(--left, 45vh)); border-radius: 1.75rem; }
 .player .cover b { font-size: 4rem; }
 .spectrum { display: block; width: 100%; height: 3rem; margin-bottom: .9rem; }
-@media (max-height: 700px) and (orientation: portrait) { .player .cover { width: min(100%, 31vh); } .spectrum { height: 2.25rem; } }
+@media (max-height: 700px) and (orientation: portrait) { .player .cover { width: min(100%, 31vh, var(--left, 31vh)); } .spectrum { height: 2.25rem; } }
 @media (max-height: 370px) { .spectrum { height: 2rem; margin-bottom: .3rem; } }
 .spectrum.tower { height: 5rem; border-radius: .6rem; background: #050b0b; box-shadow: inset 0 0 0 1px #1d2b2a; }
 @media (max-height: 700px) and (orientation: portrait) { .spectrum.tower { height: 3.75rem; } }
@@ -370,10 +367,10 @@ body { --meter: 5.5rem; }
 @media (max-height: 420px) { .keys { padding-bottom: .6rem; } .whole .keys button { height: 3.6rem; } }
 
 /* ---- The look of a hi-fi tower of the nineties: a graphite case, keys with captions, a glowing display. Has colours of its own. ---- */
-@font-face { font-family: Case; src: url(fonts/michroma-latin-400-normal.woff2); }
-@font-face { font-family: Case; src: url(fonts/michroma-latin-ext-400-normal.woff2); unicode-range: U+100-2AF, U+1E00-1EFF; }
-@font-face { font-family: Display; src: url(fonts/handjet-latin-600-normal.woff2); }
-@font-face { font-family: Display; src: url(fonts/handjet-latin-ext-600-normal.woff2); unicode-range: U+100-2AF, U+1E00-1EFF; }
+@font-face { font-family: Case; src: url(fonts/michroma-latin-400-normal.ttf); }
+@font-face { font-family: Case; src: url(fonts/michroma-latin-ext-400-normal.ttf); unicode-range: U+100-2AF, U+1E00-1EFF; }
+@font-face { font-family: Display; src: url(fonts/handjet-latin-600-normal.ttf); }
+@font-face { font-family: Display; src: url(fonts/handjet-latin-ext-600-normal.ttf); unicode-range: U+100-2AF, U+1E00-1EFF; }
 .hifi.hifi.hifi {
     --ground: #17181b; --card: #2a2c30; --ink: #e3e5e8; --soft: #a3a8ae; --line: #3b3e44; --bar: #1d1f22; --tip: #101113; --care: #ffb347; --danger: #ff7a5c;
     --accent: var(--lit); --accent-soft: var(--unlit); --on-accent: #101113;
@@ -520,6 +517,31 @@ body { --meter: 5.5rem; }
 
 /* A TV: seen from a sofa, moved by a remote, and its edges may be cut */
 .tv { font-size: 17px; }
+/* The two answers to the alarm clock. */
+.whole .keys .answers button { max-width: 22rem; height: 6rem; font-size: 1rem; color: var(--lit); }
+
+/* The programme of a station and the alarm clock. */
+.alarm-time input { width: 100%; min-height: 3.6rem; padding: .4rem 1rem; border: 0; border-radius: .3rem; background: var(--card); color: var(--accent); font: inherit; font-size: 1.8rem; }
+.hifi .alarm-time input { background: var(--glass); box-shadow: inset 0 0 0 1px #23282b; font: 400 2.2rem Display, monospace; }
+.amp .alarm-time input { background: #1a120b; color: var(--lit); }
+[data-theme=dark] input[type=time] { color-scheme: dark; }
+.air { width: 100%; font-size: .85em; }
+.air:empty::before { content: '\a0'; }
+.air-now { display: flex; align-items: center; gap: .5rem; width: 100%; min-height: 2.75rem; margin: .5rem 0 0; padding: 0 .7rem; border-radius: .875rem; background: var(--card); text-align: left; font-size: .875rem; }
+.air-now .cut { flex: 1; min-width: 0; }
+.air-now svg { flex: none; width: 1.3rem; height: 1.3rem; color: var(--accent); }
+.hifi .air-now { border-radius: .3rem; background: var(--key); box-shadow: var(--edge); font-size: .75rem; }
+.amp .air-now { border-radius: .4rem; background: var(--metal); box-shadow: var(--edge); color: var(--ink); }
+.stations .words { min-width: 0; }
+#sheet .top h2:has(.cover) { display: flex; align-items: center; gap: .8rem; }
+#sheet .top .cover { flex: none; width: 2.8rem; }
+#sheet .top .cover b { font-size: 1rem; }
+.programme { margin: 0; padding: 0; list-style: none; }
+.programme li { border-bottom: 1px solid var(--line); }
+.programme li > * { display: flex; gap: .9rem; width: 100%; padding: .55rem .25rem; text-align: left; }
+.programme svg { flex: none; width: 1.2rem; height: 1.2rem; color: var(--accent); }
+.programme .time { flex: none; color: var(--soft); font-variant-numeric: tabular-nums; }
+.programme .on, .programme .on .time { color: var(--accent); }
 /* A key is lit all around, as if the light came through the gap between it and the case: under a finger for a moment, with a remote as long as it is chosen. */
 :where(button, li:has(> label > input)) { position: relative; }
 :is(button, input):focus { outline: none; }

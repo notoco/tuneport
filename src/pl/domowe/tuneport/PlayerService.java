@@ -79,7 +79,7 @@ public class PlayerService extends MediaLibraryService {
     static final String RADIO = "radio"; // extras of each item: is it a station
     static final String URLS = "urls"; // and its addresses, the first one and the spares
     private static final String LIGHT = "light"; // the address with a low bitrate
-    private static final String LOGO = "logo";
+    static final String LOGO = "logo";
     static final String GLOW = "glow";
     // Settings of the page the player needs also without it, in the preferences "options".
     static final String SAVE_DATA = "light";
@@ -91,6 +91,11 @@ public class PlayerService extends MediaLibraryService {
     static final String STOCK = "stock";
     static final String CAR = "car";
     static final String PLAY_LAST = "pl.domowe.tuneport.PLAY_LAST";
+    static final String PLAY_THIS = "pl.domowe.tuneport.PLAY_THIS"; // with the extra "items"
+    // Of the widget: a favorite, with the extra "id", and the keys. PLAY_LAST may have the extra "step" too: 1 or -1.
+    static final String PLAY_FAVORITE = "pl.domowe.tuneport.PLAY_FAVORITE";
+    static final String REST = "pl.domowe.tuneport.REST";
+    static final String STEP = "pl.domowe.tuneport.STEP";
     private static final long STOCKED = 30_000; // ms of sound waiting for a hole in the network
     private static final float SLOWER = .97f; // so the stock grows; the pitch stays
     static final String REPEAT = "repeat"; // a Player.RepeatMode, for music
@@ -215,12 +220,46 @@ public class PlayerService extends MediaLibraryService {
             session.getPlayer().stop();
             return answer;
         }
+        if (intent != null && (PLAY_THIS.equals(intent.getAction()) || PLAY_FAVORITE.equals(intent.getAction()))) {
+            handler.postDelayed(this::keepPromise, 3000);
+            try {
+                String json = String.valueOf(intent.getStringExtra("items"));
+                int index = 0;
+                if (PLAY_FAVORITE.equals(intent.getAction())) {
+                    Library.Picked picked = library.favorite(intent.getStringExtra("id"));
+                    if (picked == null) {
+                        onUpdateNotification(session, true);
+                        Widget.show(this);
+                        return START_NOT_STICKY;
+                    }
+                    json = picked.items().toString();
+                    index = picked.index();
+                }
+                List<MediaItem> items = items(this, json);
+                addSession(session);
+                if (muted) {
+                    mute(false);
+                }
+                session.getPlayer().setMediaItems(items, index, C.TIME_UNSET);
+                session.getPlayer().prepare();
+                session.getPlayer().play();
+                remember(this, json, index);
+            } catch (JSONException exc) {
+                Log.w("Tuneport", "this", exc);
+            }
+            return START_NOT_STICKY;
+        }
         boolean asked = intent != null && PLAY_LAST.equals(intent.getAction());
+        int step = asked ? intent.getIntExtra("step", 0) : 0;
         if (asked) {
             handler.postDelayed(this::keepPromise, 3000);
         }
         if (asked && player.getMediaItemCount() > 0) {
             addSession(session);
+            press(STEP, step);
+            if (player.getPlaybackState() == Player.STATE_IDLE) {
+                session.getPlayer().prepare(); // after a failure
+            }
             session.getPlayer().play();
             return START_NOT_STICKY;
         }
@@ -230,7 +269,7 @@ public class PlayerService extends MediaLibraryService {
                 List<MediaItem> items = items(this, last.getString("items", "[]"));
                 if (!items.isEmpty()) {
                     addSession(session);
-                    int index = Math.min(last.getInt("index", 0), items.size() - 1);
+                    int index = Math.floorMod(Math.min(last.getInt("index", 0), items.size() - 1) + step, items.size());
                     session.getPlayer().setMediaItems(items, index, startOf(items.get(index)));
                     session.getPlayer().prepare();
                     session.getPlayer().play();
@@ -241,6 +280,13 @@ public class PlayerService extends MediaLibraryService {
             }
         }
         return super.onStartCommand(intent, flags, id);
+    }
+
+    // Night has come, or gone.
+    @Override
+    public void onConfigurationChanged(android.content.res.Configuration changed) {
+        super.onConfigurationChanged(changed);
+        Widget.show(this);
     }
 
     @Override
@@ -272,6 +318,40 @@ public class PlayerService extends MediaLibraryService {
             getSystemService(NotificationManager.class).createNotificationChannel(new NotificationChannel("start", "Start", NotificationManager.IMPORTANCE_MIN));
             startForeground(2, new Notification.Builder(this, "start").setSmallIcon(R.drawable.tab_radio).setContentTitle("Tuneport").build());
             stopForeground(STOP_FOREGROUND_REMOVE);
+        }
+    }
+
+    static void halt() {
+        if (running != null) {
+            running.session.getPlayer().stop();
+        }
+    }
+
+    /** What the widget shows: the item, does it play, and does it wait for the sound. */
+    record Now(MediaItem item, boolean playing, boolean waiting) {
+    }
+
+    static Now now() {
+        Player player = running == null ? null : running.player;
+        if (player == null || player.getCurrentMediaItem() == null) {
+            return null;
+        }
+        int state = player.getPlaybackState();
+        boolean playing = player.getPlayWhenReady() && (retrying || state == Player.STATE_BUFFERING || state == Player.STATE_READY);
+        return new Now(player.getCurrentMediaItem(), playing, playing && state != Player.STATE_READY);
+    }
+
+    static void press(String key, int step) {
+        if (running == null) {
+            return;
+        }
+        Player player = running.session.getPlayer();
+        if (key.equals(REST)) {
+            player.pause();
+        } else if (step > 0) {
+            player.seekToNextMediaItem();
+        } else if (step < 0) {
+            player.seekToPreviousMediaItem();
         }
     }
 
@@ -648,6 +728,7 @@ public class PlayerService extends MediaLibraryService {
         timeShift.stop();
         shifted = null;
         running = null;
+        Widget.show(this);
         pictures.close();
         super.onDestroy();
     }
@@ -924,6 +1005,13 @@ public class PlayerService extends MediaLibraryService {
         private final Runnable settled = () -> tries = 0;
 
         @Override
+        public void onEvents(Player changed, Player.Events events) {
+            if (events.containsAny(Player.EVENT_MEDIA_METADATA_CHANGED, Player.EVENT_PLAYBACK_STATE_CHANGED, Player.EVENT_PLAY_WHEN_READY_CHANGED, Player.EVENT_MEDIA_ITEM_TRANSITION)) {
+                Widget.show(PlayerService.this);
+            }
+        }
+
+        @Override
         public void onPlayerError(PlaybackException error) {
             handler.removeCallbacks(settled);
             MediaItem item = player.getCurrentMediaItem();
@@ -942,6 +1030,9 @@ public class PlayerService extends MediaLibraryService {
         @Override
         public void onIsPlayingChanged(boolean playing) {
             spectrum.playing(playing);
+            if (playing) {
+                Alarms.heard(PlayerService.this);
+            }
             // An address is good only after a while: some play a second and break.
             handler.removeCallbacks(settled);
             if (playing) {

@@ -32,6 +32,7 @@ class Library {
     static final String ROOT = "car";
     static final String STATIONS = "stations"; // {stations: […], cats: [[id, name], …]}
     static final String OWN = "own"; // {favorites: […], records: [{folder, name, artist, items: […]}]}
+    static final String AIR = "air"; // {id of a station: [[from, to, title], …]}, for the widget; empty when the guide is off
     private static final String FAVORITES = "car/favorites";
     private static final String RADIO = "car/radio";
     private static final String MUSIC = "car/music";
@@ -57,7 +58,7 @@ class Library {
     }
 
     static void keep(Context context, String name, String json) throws IOException {
-        if (!name.equals(STATIONS) && !name.equals(OWN)) {
+        if (!List.of(STATIONS, OWN, AIR).contains(name)) {
             return;
         }
         Path part = Files.createTempFile(context.getFilesDir().toPath(), "car", ".part");
@@ -81,6 +82,23 @@ class Library {
             Log.w("Tuneport", "library", exc);
         }
         return read.getOrDefault(name, new JSONObject());
+    }
+
+    Context context() {
+        return context;
+    }
+
+    synchronized List<JSONObject> favorites() {
+        return playable(FAVORITES);
+    }
+
+    synchronized JSONArray programme(String station) {
+        return lists(AIR).optJSONArray(station);
+    }
+
+    /** A favorite with the others around it; null when it is not one any more. */
+    synchronized Picked favorite(String id) throws JSONException {
+        return pick(FAVORITES + IN + id);
     }
 
     private JSONObject shipped() throws IOException, JSONException {

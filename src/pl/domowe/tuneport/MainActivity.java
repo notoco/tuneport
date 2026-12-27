@@ -2,6 +2,7 @@ package pl.domowe.tuneport;
 
 import android.Manifest;
 import android.app.Activity;
+import android.app.KeyguardManager;
 import android.bluetooth.BluetoothAdapter;
 import android.bluetooth.BluetoothClass;
 import android.bluetooth.BluetoothDevice;
@@ -74,7 +75,7 @@ import org.json.JSONObject;
 
 /**
  * One WebView showing the bundled page, on the fake origin app.local. Assets come from the APK; besides them:
- * /fetch?url= text from the services in HOSTS, /logo?url= a picture from the net, /art?folder=&id= the cover of a record.
+ * /guide the programme of the stations, /fetch?url= text from the services in HOSTS, /logo?url= a picture from the net, /art?folder=&id= the cover of a record.
  * The sound is in PlayerService, driven through a MediaController.
  */
 @UnstableApi
@@ -86,9 +87,11 @@ public class MainActivity extends Activity {
     private static final int PICK_BACKUP = 1;
     private static final int ASK_MUSIC = 2;
     private static final int ASK_BLUETOOTH = 3;
+    private static final int ASK_NOTES = 4;
     private static final int TEXT_LIMIT = 12_000_000;
     static final int PICTURE_LIMIT = 4_000_000;
 
+    private volatile boolean waking; // opened by the alarm clock
     private boolean whole; // the page fills the screen as a display
     private WebView web;
     private FrameLayout root;
@@ -100,6 +103,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
+        wakeFor(getIntent());
         web = new WebView(this);
         root = new FrameLayout(this);
         root.addView(web);
@@ -152,6 +156,24 @@ public class MainActivity extends Activity {
             });
             tell();
         }, getMainExecutor());
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        if (wakeFor(intent)) {
+            web.evaluateJavascript("window.alarmRings?.()", null);
+        }
+    }
+
+    // The alarm clock lights the screen and shows the LCD over the lock, until it is answered.
+    private boolean wakeFor(Intent intent) {
+        waking = intent != null && intent.getBooleanExtra(Alarms.SCREEN, false) && Alarms.on(this);
+        if (waking) {
+            setShowWhenLocked(true);
+            setTurnScreenOn(true);
+        }
+        return waking;
     }
 
     private void tell() {
@@ -235,6 +257,11 @@ public class MainActivity extends Activity {
             web.evaluateJavascript("window.bluetoothGiven?.()", null);
         } else if (request == ASK_BLUETOOTH && results.length > 0 && !shouldShowRequestPermissionRationale(names[0])) {
             startActivity(new Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", getPackageName(), null)));
+        }
+        if (request == ASK_NOTES && given) {
+            web.evaluateJavascript("window.notesGiven?.()", null);
+        } else if (request == ASK_NOTES && results.length > 0 && !shouldShowRequestPermissionRationale(names[0])) {
+            startActivity(new Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, getPackageName()));
         }
         if (request != ASK_MUSIC) {
             return;
@@ -379,6 +406,7 @@ public class MainActivity extends Activity {
             getSharedPreferences("options", MODE_PRIVATE).edit().putBoolean(PlayerService.SAVE_DATA, light).putBoolean(PlayerService.LEVEL, level)
                     .putBoolean(PlayerService.SONG_COVERS, songCovers).putBoolean(PlayerService.SHUFFLE, shuffle).putInt(PlayerService.REPEAT, repeat)
                     .putString(PlayerService.SOUND, sound).putBoolean(PlayerService.TIME_SHIFT, timeShift).putString(PlayerService.GLOW, glow).putBoolean(PlayerService.STOCK, stock).apply();
+            Widget.show(MainActivity.this);
         }
 
         // [ms behind the live sound, ms it can go back], or "" when it cannot.
@@ -411,6 +439,44 @@ public class MainActivity extends Activity {
             return found.toString();
         }
 
+        /** May it show notifications; if not, the user is asked, and notesGiven() tells the page. */
+        @JavascriptInterface
+        public boolean mayTell() {
+            boolean given = Build.VERSION.SDK_INT < 33 || checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED;
+            if (!given) {
+                runOnUiThread(() -> requestPermissions(new String[] {Manifest.permission.POST_NOTIFICATIONS}, ASK_NOTES));
+            }
+            return given;
+        }
+
+        @JavascriptInterface
+        public boolean alarming() {
+            return waking;
+        }
+
+        // The page left the LCD of the alarm: a locked phone is locked again.
+        @JavascriptInterface
+        public void alarmDone() {
+            runOnUiThread(() -> {
+                waking = false;
+                setShowWhenLocked(false);
+                setTurnScreenOn(false);
+                if (getSystemService(KeyguardManager.class).isKeyguardLocked()) {
+                    moveTaskToBack(true);
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public void answerAlarm(boolean later) {
+            Alarms.answer(getApplicationContext(), later);
+        }
+
+        @JavascriptInterface
+        public void alarms(String json) {
+            runOnUiThread(() -> Alarms.set(getApplicationContext(), json));
+        }
+
         @JavascriptInterface
         public void playAfter(String address) {
             getSharedPreferences("options", MODE_PRIVATE).edit().putString(PlayerService.CAR, address).apply();
@@ -423,6 +489,7 @@ public class MainActivity extends Activity {
                 try {
                     Library.keep(MainActivity.this, name, json);
                     runOnUiThread(PlayerService::libraryChanged);
+                    Widget.show(MainActivity.this);
                 } catch (IOException exc) {
                     Log.w(TAG, "library", exc);
                 }
@@ -510,6 +577,24 @@ public class MainActivity extends Activity {
                     bars.hide(WindowInsets.Type.statusBars());
                 }
             });
+        }
+
+        // The look, for the widget: see Look.java.
+        @JavascriptInterface
+        public void look(String json) {
+            getSharedPreferences("options", MODE_PRIVATE).edit().putString(Look.LOOK, json).apply();
+            Widget.show(MainActivity.this);
+        }
+
+        @JavascriptInterface
+        public boolean canPin() {
+            return Widget.canPin(MainActivity.this);
+        }
+
+        // Android asks where to put the widget.
+        @JavascriptInterface
+        public void pin() {
+            Widget.pin(MainActivity.this);
         }
 
         @JavascriptInterface
@@ -786,6 +871,15 @@ public class MainActivity extends Activity {
         }
     }
 
+    private WebResourceResponse guide() {
+        try {
+            return reply("application/json", "no-store", new ByteArrayInputStream(Guide.read(this)));
+        } catch (IOException exc) {
+            Log.w(TAG, "guide", exc);
+            return error(502, "Nie ma programu.");
+        }
+    }
+
     private WebResourceResponse fetch(String address) {
         Uri uri = Uri.parse(address == null ? "" : address);
         String host = uri.getHost() == null ? "" : uri.getHost();
@@ -842,12 +936,13 @@ public class MainActivity extends Activity {
             }
             switch (path) {
                 case "/fetch": return fetch(uri.getQueryParameter("url"));
+                case "/guide": return guide();
                 case "/stream": return stream(uri.getQueryParameter("url"));
                 case "/logo": return logo(uri.getQueryParameter("url"), uri.getQueryParameter("on"));
                 case "/art": return art(uri.getQueryParameter("folder"), uri.getQueryParameter("id"), uri.getQueryParameter("any") != null);
                 default:
             }
-            String type = path.endsWith(".html") ? "text/html" : path.endsWith(".js") ? "text/javascript" : path.endsWith(".json") ? "application/json" : path.endsWith(".woff2") ? "font/woff2" : "text/css";
+            String type = path.endsWith(".html") ? "text/html" : path.endsWith(".js") ? "text/javascript" : path.endsWith(".json") ? "application/json" : path.endsWith(".ttf") ? "font/ttf" : "text/css";
             try {
                 return reply(type, "no-store", getAssets().open(path.substring(1)));
             } catch (IOException | RuntimeException exc) {

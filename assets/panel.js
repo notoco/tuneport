@@ -423,12 +423,17 @@ function drawKeys() {
         return;
     }
     const item = currentItem();
-    const second = item?.kind === 'radio' ? [turnKey(true), turnKey(false), tapeButton()].filter(Boolean) : [];
+    if (alarmOn) {
+        panelKeys.replaceChildren(make('div', {class: 'answers'}, answerKey('player-stop', 'Wyłącz', false), answerKey('clock', 'Za 10 minut', true)));
+        panelKeys.dataset.look = keysLook();
+        return;
+    }
+    const second = item?.kind === 'radio' ? [turnKey(true), turnKey(false), tapeButton(), guideKeyButton(item)].filter(Boolean) : [];
     panelKeys.replaceChildren(...item ? [make('div', {}, skipButton(-1), playButton(), skipButton(1)), second.length ? make('div', {}, second) : ''].filter(Boolean) : []);
     panelKeys.dataset.look = keysLook();
 }
 
-const keysLook = () => [state.options.timeShift, taped?.can, shifted && [shifted[1] < 5000, !shifted[0]]].join();
+const keysLook = () => [alarmOn, guide.by.size, state.options.timeShift, taped?.can, shifted && [shifted[1] < 5000, !shifted[0]]].join();
 
 // The radio 30 seconds back and forth. When turning back is switched off, the first press switches it on.
 function turnKey(back) {
@@ -450,7 +455,7 @@ function turnKey(back) {
 }
 
 function drawFullScreen(node) {
-    add(node, make('div', {class: 'whole', onclick: goBack}, panelCanvas, panelKeys));
+    add(node, make('div', {class: 'whole', onclick: () => alarmOn || goBack()}, panelCanvas, panelKeys));
     document.fonts.load('10px Case').catch(() => {});
     if (!panelRuns) {
         panelRuns = true;

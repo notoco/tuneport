@@ -46,9 +46,9 @@ class Tower {
     private Tower() {
     }
 
-    static Bitmap draw(String name, String glow) {
-        // As in app.css: lit, unlit, the red end lit and unlit.
-        int[] colors = switch (glow) {
+    /** As in app.css: lit, unlit, the red end lit and unlit. */
+    static int[] colors(String glow) {
+        return switch (glow) {
             case "ice" -> new int[]{0xff9fb4c4, 0xff171d23, 0xffff5a3c, 0xff2b1411};
             case "amber" -> new int[]{0xffffb02e, 0xff2b1d08, 0xffff5a3c, 0xff2b1411};
             case "green" -> new int[]{0xff7dff6b, 0xff10290d, 0xffff5a3c, 0xff2b1411};
@@ -56,6 +56,10 @@ class Tower {
             case "blue" -> new int[]{0xff72b8ff, 0xff0f1f30, 0xffff5a3c, 0xff2b1411};
             default -> new int[]{0xff5ff2e0, 0xff0f2826, 0xffff5a3c, 0xff2b1411};
         };
+    }
+
+    static Bitmap draw(String name, String glow) {
+        int[] colors = colors(glow);
         Bitmap picture = Bitmap.createBitmap(SIDE, SIDE, Bitmap.Config.ARGB_8888);
         Canvas canvas = new Canvas(picture);
         canvas.drawColor(0xff050b0b);
