@@ -1,6 +1,10 @@
-# Wspólny wygląd i ustawienia aplikacji (BrickID, Przepiśnik, Memiarnia)
+# Wspólny wygląd i ustawienia aplikacji (BrickID, Przepiśnik, Memiarnia, Tuneport)
 
-Wersja 2.1 (2026-12-24). Ten sam plik leży w repo każdej aplikacji jako `DESIGN.md` i zastępuje wersję 1.
+Wersja 2.3 (2026-12-27). Jeden plik dla wszystkich: leży bez zmian w repo każdej aplikacji jako `DESIGN.md`, a wzorzec
+na pulpicie. Nie poprawiaj go w jednym repo – zmień wzorzec i skopiuj do wszystkich. To, czym aplikacja odstępuje od reszty, stoi
+w rozdziale 8, nie w osobnej kopii.
+Zmiany: od 2.2 – własne wyglądy pod chipami „Wyglądu” (rozdział 6), jeden plik z wyjątkami w rozdziale 8; od 2.1 – listy
+do układania przeciąga się za trzy kreski i ukrywa krzyżykiem (rozdział 6), zamiast pól wyboru i strzałek.
 
 Aplikacje mają wyglądać, jakby wyszły z jednej fabryki: te same kolory, kształty, ikony, wielkości tekstu
 i **ten sam ekran ustawień**. Kod może być różny (BrickID to Kotlin/Compose, Przepiśnik i Memiarnia to WebView),
@@ -105,7 +109,7 @@ W CSS wielkości tekstu podawaj w `rem`, nigdy w `px`; w Compose w `sp`.
 - **Listy:** każda pozycja to osobny kafelek, bez linii między wierszami. Gdy ikony akcji zabierają miejsce nazwie, schodzą pod nią.
 - **Dolny pasek** (jeśli aplikacja go ma): pływająca pigułka, odsunięta od krawędzi; zaznaczona zakładka na tle delikatnym, w kolorze akcentu.
 - **Przycisk główny:** wypełniony akcentem, 48 dp. **Drugorzędny:** tło delikatne, tekst akcentem. Nie używaj przycisków z obwódką.
-- **Chip:** tło kafelka; zaznaczony – tło delikatne, tekst akcentem.
+- **Chip:** tło kafelka; zaznaczony – tło delikatne, tekst akcentem. Tekst zawsze w jednej linii (1–2 słowa, nigdy zdanie) – jeśli nie mieści się w jednej linii nawet przy „Bardzo duża”, to nie jest chip, tylko kafelek z arkuszem (patrz tabela w rozdziale 6). Rząd chipów to zawsze układ, który zawija całe chipy do kolejnej linii, nigdy sztywny rząd, który łamie tekst w środku jednego chipa (w Compose: `FlowRow`, nie `Row`).
 - **Pole wyboru:** kwadrat 22 dp o promieniu 6 dp, po lewej stronie napisu; zaznaczony – akcent z „ptaszkiem” w kolorze „na akcencie”.
 - **Arkusz od dołu:** wybór z listy i menu pozycji. Pozycje to kafelki, bieżąca na tle delikatnym. Android „wstecz” zamyka arkusz.
 - **Powiadomienie:** pigułka na dole, kolory odwrócone (tło = tekst główny). W Compose Snackbar, nie systemowy Toast.
@@ -125,8 +129,8 @@ wprost na tle. Bez linii rozdzielających, bez zwijanych sekcji i bez jednej wsp
 
 | # | Sekcja | Zawartość |
 |---|---|---|
-| 1 | **Wygląd** | 3 chipy z samą ikoną: Jak w telefonie (`device-mobile`), Jasny (`sun`), Ciemny (`moon`) |
-| 2 | **Kolor akcentu** | 18 kół, 6 w rzędzie, w kolejności z rozdziału 2 |
+| 1 | **Wygląd** | 3 chipy z samą ikoną: Jak w telefonie (`device-mobile`), Jasny (`sun`), Ciemny (`moon`); pod nimi ewentualne własne wyglądy aplikacji (niżej) |
+| 2 | **Kolor akcentu** | 18 kół, 6 w rzędzie, w kolejności z rozdziału 2; znika, póki włączony jest własny wygląd |
 | 3 | **Wielkość tekstu** | 4 chipy z literą „A” coraz większą: Mała, Zwykła, Duża, Bardzo duża |
 | 4 | **Język** | tylko w aplikacji z więcej niż jednym językiem; chipy: Jak w telefonie, Polski, English |
 | 5… | sekcje własne aplikacji | od najczęściej używanych |
@@ -141,6 +145,18 @@ Bardzo duża / Extra large; Język / Language; Kopia zapasowa / Backup; Zapisz /
 
 Chipy z samą ikoną lub literą mają nazwę dla czytnika ekranu.
 
+### Własne wyglądy
+
+Aplikacja może mieć wygląd z własnymi kolorami, na żart albo dla klimatu (Tuneport: „Wieża z lat 90.”, „Wzmacniacz z lat 70.”;
+Memiarnia: „Jak w komiksie”). Takie wyglądy leżą w sekcji „Wygląd” pod trzema chipami, każdy jako kafelek: ikona, nazwa,
+pod nią jedno zdanie opisu; włączony ma tło delikatne i ptaszek (`check`).
+
+- Włączony wygląd zastępuje motyw: żaden z trzech chipów nie jest wtedy zaznaczony. Ponowne dotknięcie kafelka wraca do „Jak w telefonie”.
+- Zapisuje się w tym samym polu co motyw (`theme`), własnym kluczem; nieznany klucz oznacza `auto`.
+- Póki jest włączony, sekcja „Kolor akcentu” znika; w jej miejscu może być wybór należący do wyglądu (np. „Kolor wyświetlacza” w Tuneporcie).
+- Wygląd sam ustala, czy jest jasny, czy ciemny (kolory ról i paska stanu), i może odejść od rozdziałów 1–5. Układu ustawień
+  z tego rozdziału nie zmienia.
+
 ### Czym ustawia się wartość
 
 | Co | Jak |
@@ -148,7 +164,7 @@ Chipy z samą ikoną lub literą mają nazwę dla czytnika ekranu.
 | włącz / wyłącz | osobny kafelek: pole wyboru po lewej, napis po prawej; naciska się cały kafelek |
 | 2–4 krótkie możliwości | rząd chipów |
 | więcej możliwości albo długie nazwy | kafelek: nazwa, pod nią obecna wartość, po prawej `chevron-right`; otwiera arkusz |
-| lista do włączania lub układania (serwisy, źródła) | jeden kafelek, np. „Serwisy – 14 z 16”, otwiera listę: pole wyboru, nazwa, strzałki w górę i w dół |
+| lista do włączania lub układania (serwisy, źródła) | jeden kafelek, np. „Serwisy – 14 z 16”, otwiera listę w arkuszu: po lewej trzy kreski (Tabler `menu-2`) do przeciągnięcia na właściwe miejsce, nazwa, po prawej krzyżyk (`x`), który ukrywa; ukryte czekają niżej pod „Ukryte” z plusem (`plus`). Gdzie ta lista jest też poza ustawieniami (np. panel boczny), przytrzymanie pozycji otwiera tam ten sam edytor z przyciskiem „Gotowe” |
 | tekst | pole tekstowe pod zdaniem wyjaśnienia |
 | działanie | chip z ikoną i nazwą; kasowanie najpierw pyta w arkuszu |
 
@@ -267,10 +283,10 @@ Kolor paska stanu i tła okna w `MainActivity.java`: jasny `0xfff2f6f0`, ciemny 
 
 ### 7b. Compose (BrickID)
 
-Cały `ui/theme/Theme.kt`:
+Cały `ui/theme/Theme.kt` (kolory czterech akcentów w BrickID – rozdział 8):
 
 ```kotlin
-package com.example.app.ui.theme
+package com.tomasz.brickscanner.ui.theme
 
 import android.app.Activity
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -404,52 +420,28 @@ fun BrickScanTheme(themeOverride: String = "system", accent: String = "green", t
 }
 ```
 
-## 8. Co zmienić w której aplikacji
+## 8. Wyjątki aplikacji
 
-Stan kodu z 2026-12-24. Po wykonaniu usuń punkty danej aplikacji z jej kopii pliku.
+Wszystkie aplikacje są przestawione na ten plik (BrickID 1.15, Przepiśnik 2.2, Memiarnia 1.17, Tuneport 2.x). Poniżej jedyne
+dozwolone odstępstwa; czego tu nie ma, robi się jak w rozdziałach 1–7.
 
-### Przepiśnik (2.2) – wzór, najmniej pracy
+### Memiarnia
 
-1. Wstaw CSS i JS z 7a w miejsce obecnych kolorów `:root`; `accent: 'green'` do `DEFAULTS.options`; ustawienie `data-accent` w `applyOptions()`.
-2. W `drawSettings()` dodaj „Kolor akcentu” między „Wygląd” a „Wielkość tekstu”.
-3. „Zapisuj kopię sam, raz w tygodniu” przenieś z „Przepisy i zakupy” do „Kopia zapasowa”.
-4. Dopisek na dole zamień na sekcję „O aplikacji” z nagłówkiem.
-5. „Ptaszek” pola wyboru: `var(--on-accent)` zamiast `var(--card)`.
+- Wpis na liście ma obwódkę 1 dp w kolorze linii i 16 dp odstępu od następnego, bo między dużymi obrazkami same kafelki ginęły;
+  ikony wpisu leżą pod nim, tytuł ma całą szerokość.
+- Kompaktowe karty: bez odstępów i zaokrągleń, tylko linia pod wpisem.
+- Własny wygląd „Jak w komiksie” (rozdział 6), jasny: białe przerwy, kadry o skośnych krawędziach w cienkiej kresce na rastrze
+  kropek, tytuły w okrągłych dymkach, serwis w żółtej ramce narracji w rogu kadru, wybuch „BUM!” przy ulubionych.
 
-### Memiarnia (1.16) – kolory i ustawienia od nowa
+### BrickID
 
-1. `app.css` ma warstwy wpisanych na stałe kolorów i osobne bloki dla `black` i `light`. Zastąp je zmiennymi z 7a; `#ffb300`, `#c07800` i podobne to `var(--accent)`. Wielkości z `px` na `rem`, `sans-serif` na `system-ui, sans-serif`.
-2. Motyw i akcent ustawiaj na `<html>`, nie na `body` (dziś `body.dataset.theme`).
-3. Motywy: zostają `auto`, `light`, `dark`. Przy wczytywaniu opcji zamień zapisane `black` na `dark`. Nowa domyślna wartość `auto`. Popraw kolory w `bars()` i kolory startowe w `MainActivity.java`.
-4. `textSize` staje się wspólną „Wielkością tekstu” całej aplikacji; zapisaną wartość spoza czterech zamień na najbliższą. `storySize` zostaje osobno, bo zmienia ją też gest rozsuwania palcami.
-5. Zamiast zwijanych `<details>` i `<select>` – układ z rozdziału 6. Sekcje własne:
-   - **Serwisy:** Serwisy i kolejność ›, Mix ›, Po uruchomieniu ›, Strony zamiast przewijania bez końca
-   - **Wpisy:** Obrazki i galerie, Filmy, Teksty, Kompaktowe karty, Już widziane ›, Rozmiar tekstu wpisów ›
-   - **Filtr słów:** zdanie i pole tekstowe
-   - **Filmy:** cztery obecne pola wyboru
-   - **Gesty:** Przesunięcie w prawo ›, Przesunięcie w lewo ›, trzy obecne pola wyboru
-   - **Historia:** Wyczyść obejrzane, Przywróć ukryte
-   - **O aplikacji:** wersja, Sprawdź aktualizacje, Sprawdzaj sam raz w tygodniu, Strona projektu
-6. Kompaktowe karty: bez odstępów i zaokrągleń – to jedyny wyjątek od rozdziału 4.
-7. Zębatka ustawień trafia do górnego paska, skrajna z prawej, a „Ustawienia” znikają z dołu panelu serwisów. Panel zostaje; dolnego paska aplikacja nie dostaje. „Wstecz” z ustawień nadal wraca do serwisu, z którego się weszło.
-8. Do `assets/icons` dodaj z Tabler: `settings`, `device-mobile`, `sun`, `moon`, `upload`, `check`. Repo jest publiczne: zmiany opisz w `CHANGELOG.md` i fastlane.
+- Akcenty czerwony, niebieski, zielony i żółty mają kolory oficjalnej bazowej palety LDraw zamiast wartości z tabeli w rozdziale 2,
+  bo to aplikacja o LEGO. Pozostałe akcenty, role, kształty i typografia – jak w pliku.
+- Obwódka znalezionego klocka (`#00E676`) i elementy na podglądzie aparatu mają własne kolory.
 
-### BrickID (1.14.3) – motyw gotowy, ustawienia od nowa
+### Tuneport
 
-1. Podmień `Theme.kt` na 7b. Akcent i wielkość tekstu: klucze `accent` i `text_scale` w `SettingsRepository`, pola z wartością domyślną w `BackupSettings`, przekazanie do `BrickScanTheme` w `MainActivity`.
-2. Obwódka znalezionego klocka w `BoundingBoxImage.kt` (`#00E676`) i elementy na podglądzie aparatu zostają bez zmian.
-3. Zamiast `Switch`, `RadioButton`, `OutlinedButton` i `HorizontalDivider` – elementy z rozdziałów 5 i 6. Wspólne komponenty umieść w `ui/components`. Pole wyboru narysuj samodzielnie: `Checkbox` z Material ma inny kształt.
-4. Sekcje własne:
-   - **Skanowanie:** Domyślna kategoria ›, Miniatura figurki (3 chipy), Dźwięk migawki, Wibracja migawki
-   - **Wyniki i eksport:** pięć obecnych pól „Ukryj…”
-   - **Źródła:** Instrukcje – ile z ilu ›, Sklepy – ile z ilu ›
-   - **Sortowanie:** Historia ›, Ulubione ›
-   - **Kolekcja:** Importuj z pliku, Odśwież katalog figurek, Statystyki ›
-   - **O aplikacji:** wersja i kafelek otwierający obecny ekran „O aplikacji”
-5. Ikona „i” znika z górnego paska, skoro ten ekran otwiera się z ustawień. Zostaje zębatka.
-6. Wszystkie nowe napisy po polsku i po angielsku; wspólne dosłownie z rozdziału 6.
-   `AlertDialog` z potwierdzeniami zamień na arkusz, `Toast` na Snackbar.
-7. Usuń nieużywane `brick_red` i `brick_red_dark` z `colors.xml`, jeśli nic się do nich nie odwołuje.
+- Własne wyglądy (rozdział 6): „Wieża z lat 90.” z wyborem „Kolor wyświetlacza” i „Wzmacniacz z lat 70.”.
 
 ## 9. Sprawdzenie na koniec
 
