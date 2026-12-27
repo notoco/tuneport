@@ -4,11 +4,19 @@ import concurrent.futures
 import io
 import json
 import pathlib
+import re
 import urllib.request
 
 from PIL import Image
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
+
+# Where the broadcasters themselves send over https, when the lists do not know it.
+OWN = {
+    'Polskie Radio Jedynka': 'https://stream11.polskieradio.pl/pr1/pr1.sdp/playlist.m3u8',
+    'Polskie Radio 24': 'https://stream15.polskieradio.pl/pr24/pr24.sdp/playlist.m3u8',
+    'Radio Maryja': 'https://radiomaryja.fastcast4u.com/proxy/radiomaryja/stream',
+}
 
 
 def answer(url):
@@ -24,12 +32,22 @@ def answer(url):
     return None
 
 
+def twins(url):
+    """Where the same broadcast may be over https."""
+    yield 'https:' + url[5:]
+    if found := re.match(r'http://([\w.-]+\.nadaje\.com):(\d+)(/.*)', url):  # these keep https one port further
+        yield f'https://{found[1]}:{int(found[2]) + 1}{found[3]}'
+    if found := re.match(r'http://(?:195\.150\.20|217\.74\.72|31\.192\.216|[\w-]+\.rmfstream|rmfstream2\.interia)\.[\w.]+(?::\d+)?(/\w+)$', url):
+        yield from (f'https://{host}.rmfstream.pl{found[1]}' for host in ('rs103-krk', 'rs202-krk-cyfronet'))
+
+
 def playable(station):
-    known = [url for url in station['urls'] if url.startswith('https:')]
-    tried = list(dict.fromkeys(known + ['https:' + url[5:] for url in station['urls'] if url.startswith('http:')]))
-    good = [(url, seen) for url, seen in ((url, answer(url)) for url in tried[:3]) if seen is not None]
+    known = [OWN[station['name']]] if station['name'] in OWN else []
+    known += [url for url in station['urls'] if url.startswith('https:')]
+    tried = list(dict.fromkeys(known + [twin for url in station['urls'] if url.startswith('http:') for twin in twins(url)]))
+    good = [(url, seen) for url, seen in ((url, answer(url)) for url in tried[:6]) if seen is not None]
     good.sort(key=lambda one: (not one[1], '.m3u8' in one[0]))
-    return good and {**{key: station[key] for key in ('id', 'name', 'place', 'logo', 'logos', 'cats') if station.get(key)}, 'urls': [url for url, _ in good]}
+    return good and {'cats': station['cats'], **{key: station[key] for key in ('id', 'name', 'place', 'logo', 'logos') if station.get(key)}, 'urls': [url for url, _ in good]}
 
 
 def pale(station):
