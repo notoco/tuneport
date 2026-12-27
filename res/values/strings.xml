@@ -1,4 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="widget">Radio pod ręką: co gra, klawisze i ulubione stacje</string>
+    <string name="widget">Radio at hand: what is playing, the keys and favourite stations</string>
+    <string name="previous">Previous</string>
+    <string name="play">Play</string>
+    <string name="next">Next</string>
 </resources>

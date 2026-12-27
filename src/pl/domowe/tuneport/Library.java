@@ -180,17 +180,17 @@ class Library {
             }
         } else if (id.equals(ROOT)) { // four at most
             if (!playable(FAVORITES).isEmpty()) {
-                found.add(folder(FAVORITES, "Ulubione", null, icon("tab_heart"), true));
+                found.add(folder(FAVORITES, Words.of(context, "Ulubione", "Favourites"), null, icon("tab_heart"), true));
             }
             found.add(folder(RADIO, "Radio", null, icon("tab_radio"), false));
             if (!records(false).isEmpty()) {
-                found.add(folder(MUSIC, "Muzyka", null, icon("tab_music"), true));
+                found.add(folder(MUSIC, Words.of(context, "Muzyka", "Music"), null, icon("tab_music"), true));
             }
             if (!playable(TAPES).isEmpty()) {
-                found.add(folder(TAPES, "Nagrania", null, icon("tab_tape"), false));
+                found.add(folder(TAPES, Words.of(context, "Nagrania", "Recordings"), null, icon("tab_tape"), false));
             }
         } else if (id.equals(RADIO)) {
-            found.add(folder(RADIO + "/", "Popularne", null, null, true));
+            found.add(folder(RADIO + "/", Words.of(context, "Popularne", "Popular"), null, null, true));
             JSONArray cats = lists(STATIONS).optJSONArray("cats");
             for (int place = 0; cats != null && place < cats.length(); place++) {
                 JSONArray cat = cats.getJSONArray(place);

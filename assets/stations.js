@@ -72,20 +72,20 @@ const KNOWN = [
 ];
 
 const CATEGORIES = [
-    ['pop', 'Pop', 'music', /\b(pop|hits?|hity|top ?\d+|przeboje|adult contemporary|goraca|poplista)\b/],
-    ['rock', 'Rock', 'guitar-pick', /rock|metal|punk|grunge|alternat|\bindie\b/],
-    ['dance', 'Taneczna', 'flame', /dance|house|trance|techno|\bedm\b|electr|club|klub|party|impre[zs]|\bdj\b|dubstep|dnb|drum/],
-    ['disco', 'Disco polo', 'confetti', /disco ?polo|biesiad|szlagier|vixa|\bvox\b/],
-    ['retro', 'Dawne lata', 'history', /oldies|classic hits|retro|(19)?[6789]0'?s|lata \d0|zlote|nostalg|italo|eurodance|\b[6789]0\b/],
-    ['spokojne', 'Spokojna', 'leaf', /chill|relax|relaks|ambient|lounge|lo-?fi|ballad|smooth|spokoj|love/],
-    ['jazz', 'Jazz i blues', 'piano', /jazz|blues|soul|swing|funk/],
-    ['klasyka', 'Poważna', 'microphone-2', /classical|klasycz|chopin|opera|filmow|soundtrack|rmf classic\b(?! rock)/],
-    ['hiphop', 'Hip-hop', 'headphones', /hip ?-?hop|\brap\b|r'?n'?b|\btrap\b/],
-    ['info', 'Informacje', 'news', /\bnews\b|talk|informa|politics|publicyst|wiadomosci/],
-    ['religia', 'Religijne', 'cross', /cathol|christian|relig|katolick|jasna gora|maryja|\bvatican|watykan|worship/],
-    ['dzieci', 'Dla dzieci', 'mood-kid', /\bkids?\b|children|dzieci|bajk/],
-    ['lokalne', 'Lokalne', 'map-pin', /local|lokaln|regional|city radio|\b(krakow|warszawa|wroclaw|poznan|szczecin|gdansk|gdynia|lodz|katowice|slask|silesia|lublin|rzeszow|bialystok|torun|bydgoszcz|kielce|opole|olsztyn|zielona gora|rybnik|bielsko)\b/],
-    ['swieta', 'Świąteczne', 'christmas-tree', /christmas|swiat|swiet|koled|xmas/],
+    ['pop', t('Pop'), 'music', /\b(pop|hits?|hity|top ?\d+|przeboje|adult contemporary|goraca|poplista)\b/],
+    ['rock', t('Rock'), 'guitar-pick', /rock|metal|punk|grunge|alternat|\bindie\b/],
+    ['dance', t('Taneczna'), 'flame', /dance|house|trance|techno|\bedm\b|electr|club|klub|party|impre[zs]|\bdj\b|dubstep|dnb|drum/],
+    ['disco', t('Disco polo'), 'confetti', /disco ?polo|biesiad|szlagier|vixa|\bvox\b/],
+    ['retro', t('Dawne lata'), 'history', /oldies|classic hits|retro|(19)?[6789]0'?s|lata \d0|zlote|nostalg|italo|eurodance|\b[6789]0\b/],
+    ['spokojne', t('Spokojna'), 'leaf', /chill|relax|relaks|ambient|lounge|lo-?fi|ballad|smooth|spokoj|love/],
+    ['jazz', t('Jazz i blues'), 'piano', /jazz|blues|soul|swing|funk/],
+    ['klasyka', t('Poważna'), 'microphone-2', /classical|klasycz|chopin|opera|filmow|soundtrack|rmf classic\b(?! rock)/],
+    ['hiphop', t('Hip-hop'), 'headphones', /hip ?-?hop|\brap\b|r'?n'?b|\btrap\b/],
+    ['info', t('Informacje'), 'news', /\bnews\b|talk|informa|politics|publicyst|wiadomosci/],
+    ['religia', t('Religijne'), 'cross', /cathol|christian|relig|katolick|jasna gora|maryja|\bvatican|watykan|worship/],
+    ['dzieci', t('Dla dzieci'), 'mood-kid', /\bkids?\b|children|dzieci|bajk/],
+    ['lokalne', t('Lokalne'), 'map-pin', /local|lokaln|regional|city radio|\b(krakow|warszawa|wroclaw|poznan|szczecin|gdansk|gdynia|lodz|katowice|slask|silesia|lublin|rzeszow|bialystok|torun|bydgoszcz|kielce|opole|olsztyn|zielona gora|rybnik|bielsko)\b/],
+    ['swieta', t('Świąteczne'), 'christmas-tree', /christmas|swiat|swiet|koled|xmas/],
 ];
 
 // "Radio RMF FM (128 kbps)" and "rmf" are one station: only what tells it apart is left.

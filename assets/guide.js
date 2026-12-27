@@ -60,7 +60,7 @@ async function askGuide() {
 
 const programmeOf = (station) => state.options.guide && guide.by.get(guideKey(station.name)) || [];
 const onAir = (station, now = Date.now()) => programmeOf(station).find(({from, to}) => from <= now && now < to);
-const hourOf = (time) => new Date(time).toLocaleTimeString('pl-PL', {hour: '2-digit', minute: '2-digit'});
+const hourOf = (time) => new Date(time).toLocaleTimeString(LOCALE, {hour: '2-digit', minute: '2-digit'});
 
 // The line under the name on a tile.
 const airLine = (station) => programmeOf(station).length ? make('span', {class: 'soft cut air', 'data-air': station.name}, onAir(station)?.title || '') : '';
@@ -70,7 +70,7 @@ function guideCorner(station) {
     if (!hasGuide(station)) {
         return '';
     }
-    return iconButton('calendar-time', 'Program: ' + station.name, () => guideSheet(station), 'to-guide');
+    return iconButton('calendar-time', t('Program: {}', station.name), () => guideSheet(station), 'to-guide');
 }
 
 // In the player: how long the programme lasts and what is next; its title too, when the line above shows a song.
@@ -81,30 +81,30 @@ function airButton(station) {
     }
     const now = onAir(station);
     const next = list.find(({from}) => from > Date.now());
-    const text = now ? (underTitle(station) === now.title ? '' : now.title + ' ') + 'do ' + hourOf(now.to) : next ? hourOf(next.from) + ' ' + next.title : 'Program stacji';
-    return make('button', {class: 'air-now', 'aria-label': 'Program stacji: ' + text, onclick: () => guideSheet(station)}, icon('calendar-time'), make('span', {class: 'cut'}, text), icon('chevron-right'));
+    const text = now ? (underTitle(station) === now.title ? '' : now.title + ' ') + t('do {}', hourOf(now.to)) : next ? hourOf(next.from) + ' ' + next.title : t('Program stacji');
+    return make('button', {class: 'air-now', 'aria-label': t('Program stacji: {}', text), onclick: () => guideSheet(station)}, icon('calendar-time'), make('span', {class: 'cut'}, text), icon('chevron-right'));
 }
 
 const hasGuide = (station) => programmeOf(station).some(({to}) => to > Date.now());
 
 // On the LCD, next to recording.
-const guideKeyButton = (station) => hasGuide(station) ? iconButton('calendar-time', 'Program stacji', () => guideSheet(station)) : null;
+const guideKeyButton = (station) => hasGuide(station) ? iconButton('calendar-time', t('Program stacji'), () => guideSheet(station)) : null;
 
 // All stations with a programme: what is on now and next.
 let guideOf = '';
 function drawGuide(node) {
     const body = make('div', {id: 'on-air'});
     const chips = make('div', {class: 'chips'});
-    add(node, topLine('Program', searchButton()), chips, body);
+    add(node, topLine(t('Program'), searchButton()), chips, body);
     const paint = () => {
         const known = stationList.all.filter(hasGuide);
         const loved = known.filter(({id}) => isFavorite(id));
         const mine = guideOf !== 'all' && loved.length > 0;
-        chips.replaceChildren(...loved.length ? [chip('Ulubione', mine, () => { guideOf = ''; paint(); }, 'heart'), chip('Wszystkie', !mine, () => { guideOf = 'all'; paint(); }, 'radio')] : []);
+        chips.replaceChildren(...loved.length ? [chip(t('Ulubione'), mine, () => { guideOf = ''; paint(); }, 'heart'), chip(t('Wszystkie'), !mine, () => { guideOf = 'all'; paint(); }, 'radio')] : []);
         body.replaceChildren(known.length ? make('ul', {class: 'list stations'}, (mine ? state.favorites.filter(hasGuide) : known).map(airRow))
-            : guide.busy ? status('calendar-time', 'Pobieram program…') : status('calendar-time', guide.at ? 'Na dziś nie ma już programu.' : 'Program jeszcze się nie pobrał.', wideButton('refresh', 'Pobierz teraz', () => {
+            : guide.busy ? status('calendar-time', t('Pobieram program…')) : status('calendar-time', guide.at ? t('Na dziś nie ma już programu.') : t('Program jeszcze się nie pobrał.'), wideButton('refresh', t('Pobierz teraz'), () => {
                 guide.at = guide.asked = 0;
-                watchGuide().catch((error) => { console.error(error); toast('Nie udało się pobrać programu.'); });
+                watchGuide().catch((error) => { console.error(error); toast(t('Nie udało się pobrać programu.')); });
             })));
     };
     node.repaint = paint;
@@ -115,7 +115,7 @@ function airRow(station) {
     const now = onAir(station);
     const next = programmeOf(station).find(({from}) => from > Date.now());
     return make('li', {class: station.id === currentItem()?.id ? 'on' : '', 'data-id': station.id}, make('button', {class: 'track', onclick: () => guideSheet(station)}, picture(station),
-        make('span', {class: 'grow words'}, make('span', {class: 'cut soft small'}, station.name + (now ? ', do ' + hourOf(now.to) : '')), make('span', {class: 'cut'}, now?.title || 'Przerwa w programie'),
+        make('span', {class: 'grow words'}, make('span', {class: 'cut soft small'}, station.name + (now ? ', ' + t('do {}', hourOf(now.to)) : '')), make('span', {class: 'cut'}, now?.title || t('Przerwa w programie')),
             next ? make('span', {class: 'cut soft small'}, hourOf(next.from) + ' ' + next.title) : '')));
 }
 
@@ -124,14 +124,14 @@ function guideSheet(station) {
     const tomorrow = new Date();
     tomorrow.setHours(24, 0, 0, 0);
     const rest = programmeOf(station).filter(({to}) => to > now);
-    const days = [['Dziś', rest.filter(({from}) => from < tomorrow)], ['Jutro', rest.filter(({from}) => from >= tomorrow)]].filter(([, list]) => list.length);
+    const days = [[t('Dziś'), rest.filter(({from}) => from < tomorrow)], [t('Jutro'), rest.filter(({from}) => from >= tomorrow)]].filter(([, list]) => list.length);
     const here = station.id === currentItem()?.id && player.playing;
-    openSheet([picture(station), station.name], here ? '' : wideButton('player-play', 'Włącz stację', () => closeSheet(() => playStation(station, stationList.all)), 'wide'), days.map(([day, list]) => [make('h3', {}, day), make('ul', {class: 'programme'}, list.map(({from, to, title, about}) => {
-        const row = [make('span', {class: 'time'}, hourOf(from)), make('span', {class: 'grow'}, title, from <= now ? make('span', {class: 'soft small block'}, 'Teraz, do ' + hourOf(to)) : '',
-            state.options.guideAbout && about && about !== title ? make('span', {class: 'soft small block'}, about) : '')];
+    openSheet([picture(station), station.name], here ? '' : wideButton('player-play', t('Włącz stację'), () => closeSheet(() => playStation(station, stationList.all)), 'wide'), days.map(([day, list]) => [make('h3', {}, day), make('ul', {class: 'programme'}, list.map(({from, to, title, about}) => {
+        const row = [make('span', {class: 'time'}, hourOf(from)), make('span', {class: 'grow'}, title, from <= now ? under(t('Teraz, do {}', hourOf(to))) : '',
+            state.options.guideAbout && about && about !== title ? under(about) : '')];
         const mark = mayRemind() && reminderOf(station, from);
         return make('li', {class: from <= now ? 'on' : ''}, mayRemind() && from > now ? make('button', {onclick: () => reminderSheet(station, {from, title})}, row, mark ? icon(mark.how === 'tell' ? 'bell' : 'radio') : '') : make('div', {}, row));
-    }))]), days.length ? make('p', {class: 'soft small'}, 'Program: epg.ovh') : make('p', {class: 'soft'}, 'Na dziś nie ma już programu.'));
+    }))]), days.length ? make('p', {class: 'soft small'}, t('Program: epg.ovh')) : make('p', {class: 'soft'}, t('Na dziś nie ma już programu.')));
 }
 
 function showAir() {

@@ -117,6 +117,9 @@ public class PlayerService extends MediaLibraryService {
 
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final Runnable fade = this::fade;
+    private static final long RISE = 20000; // ms: the alarm clock from hardly heard to its full volume
+    private final Runnable rise = this::rise;
+    private long risen = -1; // when the radio of the alarm was first heard; 0: not yet, -1: nothing rises
 
     /** {how far behind the live sound it plays, how far it can go back}, in ms; null when the station cannot be turned back. */
     static volatile long[] shifted;
@@ -375,7 +378,12 @@ public class PlayerService extends MediaLibraryService {
                     .setAudioAttributes(new android.media.AudioAttributes.Builder().setUsage(android.media.AudioAttributes.USAGE_ALARM).setContentType(android.media.AudioAttributes.CONTENT_TYPE_MUSIC).build()).build();
             player.setAudioAttributes(sound(C.USAGE_ALARM), false);
             audio.requestAudioFocus(alarmFocus);
+            handler.removeCallbacks(fade);
+            player.setVolume(0);
+            risen = 0;
         } else {
+            stopRising();
+            player.setVolume(muted ? 0 : 1);
             audio.abandonAudioFocusRequest(alarmFocus);
             alarmFocus = null;
             player.setAudioAttributes(sound(C.USAGE_MEDIA), true);
@@ -383,7 +391,25 @@ public class PlayerService extends MediaLibraryService {
         }
     }
 
+    // Nobody is to be frightened out of sleep. By squares, as an ear hears it even.
+    private void rise() {
+        handler.removeCallbacks(rise);
+        float part = Math.min(1, (SystemClock.elapsedRealtime() - risen) / (float) RISE);
+        player.setVolume(Math.max(.02f, part * part));
+        if (part < 1) {
+            handler.postDelayed(rise, 100);
+        } else {
+            risen = -1;
+        }
+    }
+
+    private void stopRising() {
+        handler.removeCallbacks(rise);
+        risen = -1;
+    }
+
     private void mute(boolean on) {
+        stopRising();
         muted = on;
         fade();
     }
@@ -552,11 +578,11 @@ public class PlayerService extends MediaLibraryService {
         buttons = wanted;
         List<CommandButton> all = new ArrayList<>();
         if (radio && shifted != null) {
-            all.add(new CommandButton.Builder(CommandButton.ICON_SKIP_BACK_30).setSessionCommand(BACK).setDisplayName("Cofnij o 30 sekund").setSlots(CommandButton.SLOT_BACK_SECONDARY, CommandButton.SLOT_OVERFLOW).build());
+            all.add(new CommandButton.Builder(CommandButton.ICON_SKIP_BACK_30).setSessionCommand(BACK).setDisplayName(Words.of(this, "Cofnij o 30 sekund", "Back 30 seconds")).setSlots(CommandButton.SLOT_BACK_SECONDARY, CommandButton.SLOT_OVERFLOW).build());
         }
         if (radio) {
             all.add(new CommandButton.Builder(CommandButton.ICON_UNDEFINED).setCustomIconResId(recorder == null ? R.drawable.tape : R.drawable.tape_stop).setSessionCommand(TAPE)
-                    .setDisplayName(recorder == null ? "Nagrywaj" : "Zakończ nagrywanie").setSlots(CommandButton.SLOT_FORWARD_SECONDARY, CommandButton.SLOT_OVERFLOW).build());
+                    .setDisplayName(recorder == null ? Words.of(this, "Nagrywaj", "Record") : Words.of(this, "Zakończ nagrywanie", "Stop recording")).setSlots(CommandButton.SLOT_FORWARD_SECONDARY, CommandButton.SLOT_OVERFLOW).build());
         }
         session.setMediaButtonPreferences(all);
     }
@@ -1062,6 +1088,10 @@ public class PlayerService extends MediaLibraryService {
             spectrum.playing(playing);
             if (playing) {
                 Alarms.heard(PlayerService.this);
+                if (risen == 0) {
+                    risen = SystemClock.elapsedRealtime();
+                    rise();
+                }
             }
             // An address is good only after a while: some play a second and break.
             handler.removeCallbacks(settled);

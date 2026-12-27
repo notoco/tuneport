@@ -140,7 +140,7 @@ public class Widget extends AppWidgetProvider {
         views.setImageViewBitmap(R.id.play, look.key(now.playing() ? R.drawable.widget_pause : R.drawable.widget_play, 58, 52, true));
         views.setImageViewBitmap(R.id.before, look.key(R.drawable.widget_before, 42, 52, false));
         views.setImageViewBitmap(R.id.next, look.key(R.drawable.widget_next, 42, 52, false));
-        views.setContentDescription(R.id.play, now.playing() ? "Pauza" : "Graj");
+        views.setContentDescription(R.id.play, now.playing() ? Words.of(context, "Pauza", "Pause") : Words.of(context, "Graj", "Play"));
         views.setOnClickPendingIntent(R.id.play, now.playing() ? press(context, PlayerService.REST, 0) : start(context, 1, new Intent(PlayerService.PLAY_LAST)));
         views.setOnClickPendingIntent(R.id.before, now.playing() ? press(context, PlayerService.STEP, -1) : start(context, 2, new Intent(PlayerService.PLAY_LAST).putExtra("step", -1)));
         views.setOnClickPendingIntent(R.id.next, now.playing() ? press(context, PlayerService.STEP, 1) : start(context, 3, new Intent(PlayerService.PLAY_LAST).putExtra("step", 1)));
@@ -166,13 +166,13 @@ public class Widget extends AppWidgetProvider {
         MAIN.removeCallbacksAndMessages(NEXT);
         MediaItem item = now.item();
         if (item == null) {
-            return "Wybierz stację";
+            return Words.of(library.context(), "Wybierz stację", "Choose a station");
         }
         if (!PlayerService.isRadio(item)) {
             return item.mediaMetadata.artist == null ? "" : item.mediaMetadata.artist.toString();
         }
         if (now.waiting()) {
-            return "Łączę…";
+            return Words.of(library.context(), "Łączę…", "Connecting…");
         }
         String song = String.valueOf(item.mediaMetadata.title);
         if (now.playing() && Songs.isSong(song, String.valueOf(item.mediaMetadata.station))) {
@@ -188,7 +188,7 @@ public class Widget extends AppWidgetProvider {
                 return one.optString(2);
             }
         }
-        return now.playing() ? "Na żywo" : "Zatrzymane";
+        return now.playing() ? Words.of(library.context(), "Na żywo", "Live") : Words.of(library.context(), "Zatrzymane", "Stopped");
     }
 
     private static PendingIntent press(Context context, String action, int step) {

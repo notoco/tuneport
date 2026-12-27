@@ -42,7 +42,11 @@ const wideButton = (picture, label, onclick, kind = '') => make('button', {class
 const pictureButton = (picture, label, onclick, kind = '') => make('button', {class: 'button ' + kind, title: label, 'aria-label': label, onclick}, icon(picture));
 const chip = (label, on, onclick, picture) => make('button', {class: on ? 'chip on' : 'chip', 'aria-pressed': String(Boolean(on)), onclick}, picture ? icon(picture) : '', label);
 const choice = (picture, label, onclick) => make('button', {class: 'choice', onclick}, icon(picture), make('span', {class: 'grow'}, label));
-const spinner = () => make('div', {class: 'spinner', role: 'status', 'aria-label': 'Wczytuję'});
+// Tiles of the settings and of sheets: a name with a line under it, which may be a node changed later.
+const under = (text) => make('span', {class: 'soft small block'}, text);
+const row = (label, about, onclick, picture = 'chevron-right') => make('button', {class: 'choice', onclick}, make('span', {class: 'grow'}, label, about instanceof Node ? about : under(about)), icon(picture));
+const tickTile = (label, about, checked, onchange) => make('label', {}, make('input', {type: 'checkbox', checked: Boolean(checked), onchange: (event) => onchange(event.target.checked)}), make('span', {}, label, under(about)));
+const spinner = () => make('div', {class: 'spinner', role: 'status', 'aria-label': t('Wczytuję')});
 const status = (picture, text, ...more) => make('div', {class: 'status'}, icon(picture), text, more.length ? make('div', {}, more) : '');
 const go = (address) => { location.hash = address; };
 
@@ -69,7 +73,7 @@ const DEFAULTS = {
     update: null, // {at, list}: what GitHub told about versions
     listed: 0, // when the list of stations was downloaded
     covers: {}, // folder -> {at, found, query}: covers looked for in the net
-    options: {theme: 'tower', accent: 'green', size: 1, stations: 1, records: 1, folder: '', hidden: [], covers: true, light: false, level: false, songCovers: true, shuffle: false, repeat: 0, sound: [0, 0, 0, 0, 0, 0, 0], spectrum: 'tower', glow: 'turquoise', timeLeft: false, timeShift: false, stock: false, resume: false, laser: false, guide: false, guideAbout: true, remind: false, alarm: {on: false, time: '07:00', days: [], once: 0, station: null, screen: true, level: 60, note: true}, updates: true, car: ['', ''], wholeAfter: 30, whole: 'zegar'},
+    options: {theme: 'tower', accent: 'green', size: 1, stations: 1, records: 1, folder: '', hidden: [], covers: true, language: '', light: false, level: false, songCovers: true, shuffle: false, repeat: 0, sound: [0, 0, 0, 0, 0, 0, 0], spectrum: 'tower', glow: 'turquoise', timeLeft: false, timeShift: false, stock: false, resume: false, laser: false, guide: false, guideAbout: true, remind: false, alarm: {on: false, time: '07:00', days: [], once: 0, station: null, screen: true, level: 60, note: true}, updates: true, car: ['', ''], wholeAfter: 30, whole: 'zegar'},
 };
 
 function readState(text) {
@@ -110,7 +114,7 @@ function tellCar(wait = 3000) {
             readMusic();
         }
         const lists = {
-            stations: {stations: stationList.all, cats: [...state.own.length ? [[MINE, 'Własne']] : [], ...CATEGORIES.map(([id, name]) => [id, name])]},
+            stations: {stations: stationList.all, cats: [...state.own.length ? [[MINE, t('Własne')]] : [], ...CATEGORIES.map(([id, name]) => [id, name])]},
             own: {favorites: state.favorites, records: [...records?.values() ?? []]},
         };
         if (!state.options.guide || guide.at) { // not before the guide is read
@@ -134,7 +138,7 @@ let afterSheet = null;
 function openSheet(title, ...content) {
     const already = !sheet.hidden;
     toastBox.hidden = true;
-    sheet.replaceChildren(make('div', {class: 'top'}, make('h2', {}, title), iconButton('x', 'Zamknij', () => closeSheet())));
+    sheet.replaceChildren(make('div', {class: 'top'}, make('h2', {}, title), iconButton('x', t('Zamknij'), () => closeSheet())));
     add(sheet, content);
     sheet.hidden = shade.hidden = false;
     sheet.scrollTop = 0;
@@ -300,10 +304,10 @@ window.playerState = (told) => {
 const position = () => Math.min(player.duration || Infinity, player.position + (player.playing && !player.waiting ? Date.now() - player.at : 0));
 const clock = (time) => Math.floor(time / 60000) + ':' + String(Math.floor(time / 1000) % 60).padStart(2, '0');
 
-const playButton = () => make('button', {class: player.waiting && player.playing ? 'play waiting' : 'play', 'aria-label': player.playing ? 'Pauza' : 'Graj', onclick: toggle}, icon(player.playing ? 'player-pause' : 'player-play'));
+const playButton = () => make('button', {class: player.waiting && player.playing ? 'play waiting' : 'play', 'aria-label': player.playing ? t('Pauza') : t('Graj'), onclick: toggle}, icon(player.playing ? 'player-pause' : 'player-play'));
 
 function muteButton() {
-    const label = player.muted ? 'Włącz dźwięk' : 'Wycisz';
+    const label = player.muted ? t('Włącz dźwięk') : t('Wycisz');
     return iconButton(player.muted ? 'volume-off' : 'volume', label, () => {
         const muted = !player.muted;
         if (android) {
@@ -328,9 +332,9 @@ function readTape() {
     if (before && ended > before.ended) {
         records = null;
         if (kept) {
-            toast('Nagranie zapisane', 'Pokaż', () => go('#/plyta/' + encodeURIComponent(TAPES)));
+            toast(t('Nagranie zapisane'), t('Pokaż'), () => go('#/plyta/' + encodeURIComponent(TAPES)));
         } else {
-            toast('Nagranie się nie udało');
+            toast(t('Nagranie się nie udało'));
         }
     }
     if (before && (before.can !== can || before.time < 0 !== time < 0)) {
@@ -345,13 +349,13 @@ function tapeButton() {
     if (currentItem()?.kind !== 'radio' || !(on || taped?.can)) {
         return '';
     }
-    const node = iconButton(on ? 'player-stop' : 'player-record', on ? 'Zakończ nagrywanie' : 'Nagrywaj', () => { android?.record(!on); setTimeout(readTape, 150); }, on ? 'tape on' : 'tape');
+    const node = iconButton(on ? 'player-stop' : 'player-record', on ? t('Zakończ nagrywanie') : t('Nagrywaj'), () => { android?.record(!on); setTimeout(readTape, 150); }, on ? 'tape on' : 'tape');
     add(node, make('span', {class: 'time'}, on ? clock(taped.time) : ''));
     return node;
 }
 
 function skipButton(step) {
-    const node = iconButton(step > 0 ? 'player-skip-forward' : 'player-skip-back', step > 0 ? 'Następny' : 'Poprzedni', () => skip(step), step > 0 ? 'after' : 'before');
+    const node = iconButton(step > 0 ? 'player-skip-forward' : 'player-skip-back', step > 0 ? t('Następny') : t('Poprzedni'), () => skip(step), step > 0 ? 'after' : 'before');
     node.disabled = !hasNeighbour(step);
     return node;
 }
@@ -359,10 +363,10 @@ function skipButton(step) {
 // The second line: the song a station gives, or the artist.
 function underTitle(item) {
     if (player.id === item.id && player.error) {
-        return item.kind === 'radio' ? 'Stacja nie odpowiada' : 'Nie udało się odtworzyć pliku';
+        return item.kind === 'radio' ? t('Stacja nie odpowiada') : t('Nie udało się odtworzyć pliku');
     }
     if (player.id === item.id && player.playing && player.waiting) {
-        return 'Łączę…';
+        return t('Łączę…');
     }
     if (item.kind !== 'radio') {
         return item.artist;
@@ -383,8 +387,8 @@ function showPlayer() {
     now.hidden = !bar;
     if (bar) {
         now.replaceChildren(spectrumNode(),
-            make('button', {class: 'what', 'aria-label': 'Pokaż odtwarzacz: ' + item.name, onclick: () => go('#/gra')}, playingPicture(item),
-                make('span', {class: 'grow words'}, make('span', {class: 'cut rolls'}, item.name), make('span', {class: 'cut soft small rolls'}, underTitle(item) || (item.kind === 'radio' ? 'Radio' : item.album)))),
+            make('button', {class: 'what', 'aria-label': t('Pokaż odtwarzacz: {}', item.name), onclick: () => go('#/gra')}, playingPicture(item),
+                make('span', {class: 'grow words'}, make('span', {class: 'cut rolls'}, item.name), make('span', {class: 'cut soft small rolls'}, underTitle(item) || (item.kind === 'radio' ? t('Radio') : item.album)))),
             skipButton(-1), playButton(), skipButton(1), muteButton());
         if (now.dataset.of !== item.id) {
             slideIn(now.querySelector('.what'));
@@ -435,8 +439,8 @@ function startAll(items, mixed) {
 
 function modeButton(name) {
     const {options} = state;
-    const [image, label] = name === 'shuffle' ? ['arrows-shuffle', options.shuffle ? 'Losowo' : 'Po kolei']
-        : [['repeat', 'Bez powtarzania'], ['repeat-once', 'Powtarzaj utwór'], ['repeat', 'Powtarzaj wszystko']][options.repeat];
+    const [image, label] = name === 'shuffle' ? ['arrows-shuffle', options.shuffle ? t('Losowo') : t('Po kolei')]
+        : [['repeat', t('Bez powtarzania')], ['repeat-once', t('Powtarzaj utwór')], ['repeat', t('Powtarzaj wszystko')]][options.repeat];
     return iconButton(image, label, () => {
         options[name] = name === 'shuffle' ? !options.shuffle : {0: 2, 2: 1, 1: 0}[options.repeat];
         save();
@@ -491,21 +495,21 @@ function shiftBar() {
         return '';
     }
     const [behind, back] = shifted;
-    return make('div', {class: 'seek shift'}, make('input', {type: 'range', min: -Math.max(back, 1000), max: 0, value: -behind, 'aria-label': 'Cofnięcie radia',
+    return make('div', {class: 'seek shift'}, make('input', {type: 'range', min: -Math.max(back, 1000), max: 0, value: -behind, 'aria-label': t('Cofnięcie radia'),
         oninput: (event) => { seeking = true; paintShift(-event.target.value); },
         onchange: (event) => { seeking = false; shiftTo(-event.target.value); }}),
-    make('span', {}, behind ? '−' + clock(behind) : ''), make('button', {class: behind ? 'live' : 'live on', onclick: () => shifted?.[0] && shiftTo(0)}, behind ? 'Wróć na żywo' : 'Na żywo'));
+    make('span', {}, behind ? '−' + clock(behind) : ''), make('button', {class: behind ? 'live' : 'live on', onclick: () => shifted?.[0] && shiftTo(0)}, behind ? t('Wróć na żywo') : t('Na żywo')));
 }
 
 function paintShift(behind) {
     const bar = view.querySelector('.shift');
     bar.children[1].textContent = behind >= 1000 ? '−' + clock(behind) : '';
-    bar.children[2].textContent = behind >= 1000 ? 'Wróć na żywo' : 'Na żywo';
+    bar.children[2].textContent = behind >= 1000 ? t('Wróć na żywo') : t('Na żywo');
     bar.children[2].classList.toggle('on', behind < 1000);
 }
 
 function jumpButton(back) {
-    const node = iconButton(back ? 'rewind-backward-30' : 'rewind-forward-30', back ? 'Cofnij o 30 sekund' : 'Do przodu o 30 sekund',
+    const node = iconButton(back ? 'rewind-backward-30' : 'rewind-forward-30', back ? t('Cofnij o 30 sekund') : t('Do przodu o 30 sekund'),
         () => { readShift(); if (shifted) { shiftTo(Math.max(0, Math.min(shifted[1], shifted[0] + (back ? JUMP : -JUMP)))); } }, back ? 'mode back' : 'mode ahead');
     node.disabled = back ? shifted[1] < 5000 : !shifted[0];
     return node;
@@ -544,7 +548,7 @@ function drawPlayer() {
     }
     const radio = item.kind === 'radio';
     const bar = !radio && player.duration ? make('div', {class: 'seek'},
-        make('input', {type: 'range', min: 0, max: Math.round(player.duration), value: position(), 'aria-label': 'Miejsce w utworze',
+        make('input', {type: 'range', min: 0, max: Math.round(player.duration), value: position(), 'aria-label': t('Miejsce w utworze'),
             oninput: (event) => { seeking = true; event.target.nextSibling.textContent = clock(event.target.value); },
             onchange: (event) => {
                 seeking = false;
@@ -576,10 +580,16 @@ function drawPlayer() {
     showLyrics(node.querySelector('.cover'), item);
 }
 
-// On an upright phone the cover takes what is left over by the display and the keys, so these are never cut.
+// The keys are never cut: on an upright phone the cover takes what the display and the keys leave, and where even that is too little, these are made smaller.
 function fitCover(node) {
+    const side = node.querySelector('.side');
     const {paddingTop, paddingBottom, rowGap} = getComputedStyle(node);
-    node.style.setProperty('--left', Math.max(96, innerHeight - parseFloat(paddingTop) - parseFloat(paddingBottom) - parseFloat(rowGap) - node.querySelector('.side').offsetHeight) + 'px');
+    const room = innerHeight - parseFloat(paddingTop) - parseFloat(paddingBottom);
+    side.style.zoom = '';
+    const left = room - parseFloat(rowGap) - side.offsetHeight;
+    node.style.setProperty('--left', Math.max(96, left) + 'px');
+    const most = lying.matches ? room : room - parseFloat(rowGap) - 96;
+    side.style.zoom = side.offsetHeight > most ? most / side.offsetHeight : '';
 }
 window.addEventListener('resize', () => {
     const node = view.querySelector('.player');
@@ -598,12 +608,12 @@ setInterval(() => {
 
 // ---- the spectrum: how loud each part of the sound is, from bass to treble ----
 
-const SPECTRA = [['tower', 'Wieża z lat 90.'], ['dots', 'Kropki'], ['bars', 'Paski'], ['vu', 'Wskaźniki wychyłowe'], ['', 'Wyłączony']];
+const SPECTRA = [['tower', t('Wieża z lat 90.')], ['dots', t('Kropki')], ['bars', t('Paski')], ['vu', t('Wskaźniki wychyłowe')], ['', t('Wyłączony')]];
 const spectrumStyle = () => SPECTRA.some(([name]) => name && name === state.options.spectrum) ? state.options.theme === 'amp' ? 'vu' : state.options.spectrum : '';
 const TONES = 28; // as in Spectrum.java
 const ROWS = 7;
 const SMALL = 34; // px: over the bar of what is playing
-const spectrumCanvas = make('canvas', {class: 'spectrum', role: 'img', 'aria-label': 'Analizator widma', onclick: () => screenName !== 'gra' && go('#/gra')});
+const spectrumCanvas = make('canvas', {class: 'spectrum', role: 'img', 'aria-label': t('Analizator widma'), onclick: () => screenName !== 'gra' && go('#/gra')});
 let tones = new Array(TONES).fill(0);
 const peaks = Array.from({length: TONES / 2}, () => ({level: 0, since: 0}));
 let spectrumRuns = false;
@@ -820,10 +830,10 @@ function drawSpectrum(time) {
 // ---- equalizer ----
 
 const LOUDEST = 10; // dB
-const BANDS = ['60', '150', '400', '1k', '2,4k', '6k', '15k']; // Hz, as in Equalizer.java
+const BANDS = ['60', '150', '400', '1k', t('2,4k'), '6k', '15k']; // Hz, as in Equalizer.java
 const FLAT = [0, 0, 0, 0, 0, 0, 0];
-const SOUNDS = [['Bez zmian', FLAT], ['Więcej basu', [6, 5, 2, 0, 0, 0, 0]], ['Więcej góry', [0, 0, 0, 0, 2, 4, 6]], ['Bas i góra', [6, 4, 0, -2, 0, 3, 5]],
-    ['Rock', [5, 3, -1, -2, 1, 3, 4]], ['Mowa', [-8, -4, 0, 3, 4, 2, 0]], ['Łagodnie', [0, 0, 0, 0, -1, -4, -6]]];
+const SOUNDS = [[t('Bez zmian'), FLAT], [t('Więcej basu'), [6, 5, 2, 0, 0, 0, 0]], [t('Więcej góry'), [0, 0, 0, 0, 2, 4, 6]], [t('Bas i góra'), [6, 4, 0, -2, 0, 3, 5]],
+    [t('Rock'), [5, 3, -1, -2, 1, 3, 4]], [t('Mowa'), [-8, -4, 0, 3, 4, 2, 0]], [t('Łagodnie'), [0, 0, 0, 0, -1, -4, -6]]];
 
 // A copy made by hand could hold anything.
 function soundNow() {
@@ -831,7 +841,7 @@ function soundNow() {
     return Array.isArray(sound) && sound.length === BANDS.length && sound.every((value) => Number.isInteger(value) && Math.abs(value) <= LOUDEST) ? sound : FLAT;
 }
 
-const soundName = () => SOUNDS.find(([, sound]) => sound.join() === soundNow().join())?.[0] ?? 'Własny';
+const soundName = () => SOUNDS.find(([, sound]) => sound.join() === soundNow().join())?.[0] ?? t('Własny');
 
 function soundSheet(changed) {
     const signed = (value) => (value > 0 ? '+' : value < 0 ? '−' : '') + Math.abs(value);
@@ -846,7 +856,7 @@ function soundSheet(changed) {
     };
     const columns = BANDS.map((hertz, band) => {
         const told = make('output', {});
-        const range = make('input', {type: 'range', min: -LOUDEST, max: LOUDEST, step: 1, 'aria-label': hertz.replace('k', ' tys.') + ' Hz',
+        const range = make('input', {type: 'range', min: -LOUDEST, max: LOUDEST, step: 1, 'aria-label': hertz.replace('k', t(' tys.')) + ' Hz',
             oninput: () => change(soundNow().map((value, place) => place === band ? Number(range.value) : value))});
         bands.append(make('label', {}, told, range, make('span', {class: 'soft'}, hertz)));
         return {told, range};
@@ -861,7 +871,7 @@ function soundSheet(changed) {
         });
     };
     paint();
-    openSheet('Korektor dźwięku', chips, bands, make('p', {class: 'soft small'}, 'Z lewej bas, z prawej góra. Wartości w dB.'));
+    openSheet(t('Korektor dźwięku'), chips, bands, make('p', {class: 'soft small'}, t('Z lewej bas, z prawej góra. Wartości w dB.')));
 }
 
 function drawNow(node) {
@@ -869,7 +879,7 @@ function drawNow(node) {
         go('#/radio');
         return;
     }
-    add(node, make('header', {class: 'head'}, iconButton('chevron-down', 'Wstecz', goBack), make('span', {class: 'grow'}), make('span', {class: 'corner'}, make('span', {id: 'like'}), make('span', {id: 'quiet'}), iconButton('microphone-2', 'Tekst piosenki', () => { lyricsShown = !lyricsShown; drawPlayer(); }, 'words-on'), iconButton('maximize', 'LCD na pełnym ekranie', () => go('#/zegar')), iconButton('adjustments-horizontal', 'Korektor dźwięku', () => soundSheet()), iconButton('settings', 'Ustawienia', () => go('#/ustawienia')))), make('div', {class: 'player'}));
+    add(node, make('header', {class: 'head'}, iconButton('chevron-down', t('Wstecz'), goBack), make('span', {class: 'grow'}), make('span', {class: 'corner'}, make('span', {id: 'like'}), make('span', {id: 'quiet'}), iconButton('microphone-2', t('Tekst piosenki'), () => { lyricsShown = !lyricsShown; drawPlayer(); }, 'words-on'), iconButton('maximize', t('LCD na pełnym ekranie'), () => go('#/zegar')), iconButton('adjustments-horizontal', t('Korektor dźwięku'), () => soundSheet()), iconButton('settings', t('Ustawienia'), () => go('#/ustawienia')))), make('div', {class: 'player'}));
 }
 
 // ---- pictures ----
@@ -953,10 +963,10 @@ function toggleFavorite(station) {
     if (isFavorite(station.id)) {
         const before = state.favorites;
         state.favorites = before.filter((other) => other.id !== station.id);
-        toast('Usunięto z ulubionych', 'Cofnij', () => { state.favorites = before; save(); route(); });
+        toast(t('Usunięto z ulubionych'), t('Cofnij'), () => { state.favorites = before; save(); route(); });
     } else {
         state.favorites = [...state.favorites, {...station, kind: 'radio'}];
-        toast('Dodano do ulubionych');
+        toast(t('Dodano do ulubionych'));
     }
     save();
 }
@@ -965,7 +975,7 @@ function heart(station) {
     const node = iconButton('heart', '', () => { toggleFavorite(station); paint(); if (screenName === 'ulubione') { route(); } });
     const paint = () => {
         node.classList.toggle('loved', isFavorite(station.id));
-        node.title = isFavorite(station.id) ? 'Usuń z ulubionych' : 'Dodaj do ulubionych';
+        node.title = isFavorite(station.id) ? t('Usuń z ulubionych') : t('Dodaj do ulubionych');
         node.setAttribute('aria-label', node.title);
     };
     paint();
@@ -978,20 +988,14 @@ function playStation(station, among) {
     start(list.map((one) => ({...one, kind: 'radio'})), list.findIndex((one) => one.id === station.id));
 }
 
-function stationTile(station, among, withHeart) {
+function stationTile(station, among) {
     const node = make('div', {class: station.id === currentItem()?.id ? 'tile on' : 'tile', 'data-id': station.id},
-        make('button', {onclick: () => { if (!arranging) { playStation(station, among); } }}, picture(station), make('span', {class: 'name'}, station.name, station.place ? make('span', {class: 'soft block'}, station.place) : ''), airLine(station)),
-        guideCorner(station), withHeart ? heart(station) : '', screenName === 'ulubione' ? arrangeMarks(station) : '');
+        make('button', {onclick: () => playStation(station, among)}, picture(station), make('span', {class: 'name'}, station.name, station.place ? make('span', {class: 'soft block'}, station.place) : ''), airLine(station)),
+        guideCorner(station), heart(station));
     node.addEventListener('contextmenu', (event) => {
         event.preventDefault();
-        if (screenName === 'ulubione') {
-            arrange(true);
-        } else if (pinch) {
-            return;
-        } else if (onTv || station.cats?.includes(MINE)) {
+        if (onTv || !pinch && screenName !== 'ulubione' && station.cats?.includes(MINE)) {
             stationSheet(station);
-        } else if (view.classList.contains('tight')) {
-            toggleFavorite(station); // these tiles are too small for a heart
         }
     });
     return node;
@@ -1009,23 +1013,23 @@ function stationSheet(station) {
         stationSheet(station);
     };
     openSheet(station.name,
-        onTv && choice('heart', place >= 0 ? 'Usuń z ulubionych' : 'Dodaj do ulubionych', () => closeSheet(() => { toggleFavorite(station); route(); })),
-        onTv && place > 0 ? choice('arrow-up', 'Przesuń wcześniej', move(-1)) : '',
-        onTv && place >= 0 && place < state.favorites.length - 1 ? choice('arrow-down', 'Przesuń dalej', move(1)) : '',
-        station.cats?.includes(MINE) ? [choice('pencil', 'Zmień nazwę lub adres', () => ownSheet(station)), choice('trash', 'Usuń stację', () => closeSheet(() => dropOwn(station)))] : '');
+        onTv && choice('heart', place >= 0 ? t('Usuń z ulubionych') : t('Dodaj do ulubionych'), () => closeSheet(() => { toggleFavorite(station); route(); })),
+        onTv && place > 0 ? choice('arrow-up', t('Przesuń wcześniej'), move(-1)) : '',
+        onTv && place >= 0 && place < state.favorites.length - 1 ? choice('arrow-down', t('Przesuń dalej'), move(1)) : '',
+        station.cats?.includes(MINE) ? [choice('pencil', t('Zmień nazwę lub adres'), () => ownSheet(station)), choice('trash', t('Usuń stację'), () => closeSheet(() => dropOwn(station)))] : '');
 }
 
 // What was searched for is mostly to be kept, so each found station has its heart, whatever the size of the tiles.
 const stationRow = (station, among) => make('li', {class: station.id === currentItem()?.id ? 'on' : '', 'data-id': station.id},
-    make('button', {class: 'track', onclick: () => playStation(station, among)}, picture(station), make('span', {class: 'grow'}, station.name, station.place ? make('span', {class: 'soft small block'}, station.place) : '', airLine(station))), guideCorner(station), heart(station));
+    make('button', {class: 'track', onclick: () => playStation(station, among)}, picture(station), make('span', {class: 'grow'}, station.name, station.place ? under(station.place) : '', airLine(station))), guideCorner(station), heart(station));
 
 // Tiles come in portions as the list is scrolled.
-function tileGrid(list, withHeart = true, rows = false) {
+function tileGrid(list, rows = false) {
     const grid = rows ? make('ul', {class: 'list stations'}) : make('div', {class: 'tiles'});
     const end = make('div');
     let shown = 0;
     const more = () => {
-        add(grid, list.slice(shown, shown + 90).map((station) => rows ? stationRow(station, list) : stationTile(station, list, withHeart)));
+        add(grid, list.slice(shown, shown + 90).map((station) => rows ? stationRow(station, list) : stationTile(station, list)));
         shown += 90;
     };
     more();
@@ -1043,27 +1047,27 @@ function tileGrid(list, withHeart = true, rows = false) {
     return [grid, end];
 }
 
-const gear = () => iconButton('settings', 'Ustawienia', () => go('#/ustawienia'));
+const gear = () => iconButton('settings', t('Ustawienia'), () => go('#/ustawienia'));
 const topLine = (title, ...buttons) => make('header', {class: 'head'}, make('h1', {}, title), buttons, gear());
-const underLine = (title, ...buttons) => make('header', {class: 'head'}, iconButton('arrow-left', 'Wstecz', goBack), make('h1', {class: 'cut'}, title), buttons);
-const searchButton = () => iconButton('search', 'Szukaj stacji', () => go('#/szukaj'));
+const underLine = (title, ...buttons) => make('header', {class: 'head'}, iconButton('arrow-left', t('Wstecz'), goBack), make('h1', {class: 'cut'}, title), buttons);
+const searchButton = () => iconButton('search', t('Szukaj stacji'), () => go('#/szukaj'));
 
 function drawFavorites(node) {
-    add(node, topLine('Ulubione', wideButton('check', 'Gotowe', () => arrange(false), 'done'), searchButton()), state.favorites.length ? tileGrid(state.favorites, false)
-        : status('heart', 'Serduszko na kafelku stacji doda ją tutaj.', wideButton('radio', 'Wybierz stacje', () => go('#/radio'))));
+    add(node, topLine(t('Ulubione'), searchButton()), state.favorites.length ? tileGrid(state.favorites)
+        : status('heart', t('Serduszko na kafelku stacji doda ją tutaj.'), wideButton('radio', t('Wybierz stacje'), () => go('#/radio'))));
 }
 
 async function drawRadio(node) {
     const body = make('div', {}, spinner());
     const chips = make('div', {class: 'chips line'});
-    add(node, topLine('Radio', iconButton('history', 'Co leciało', () => go('#/piosenki')), iconButton('plus', 'Dodaj własną stację', () => ownSheet()), searchButton()), chips, body);
+    add(node, topLine(t('Radio'), iconButton('history', t('Co leciało'), () => go('#/piosenki')), iconButton('plus', t('Dodaj własną stację'), () => ownSheet()), searchButton()), chips, body);
     await stationList.ready;
     if (state.category === MINE && !state.own.length) {
         state.category = '';
     }
     const paint = () => {
         const scrolled = chips.scrollLeft;
-        chips.replaceChildren(...[['', 'Popularne', 'trending-up'], ...state.own.length ? [[MINE, 'Własne', 'link']] : [], ...CATEGORIES].map(([id, label, image]) => chip(label, state.category === id, () => {
+        chips.replaceChildren(...[['', t('Popularne'), 'trending-up'], ...state.own.length ? [[MINE, t('Własne'), 'link']] : [], ...CATEGORIES].map(([id, label, image]) => chip(label, state.category === id, () => {
             state.category = id;
             save();
             paint();
@@ -1080,18 +1084,18 @@ let searched = '';
 
 async function drawSearch(node) {
     const found = make('div');
-    const input = make('input', {type: 'search', placeholder: 'Nazwa stacji lub adres strumienia', 'aria-label': 'Szukaj stacji', value: searched, enterkeyhint: 'search'});
-    add(node, underLine('Szukaj stacji'), make('form', {class: 'field', onsubmit: (event) => { event.preventDefault(); input.blur(); }}, icon('search'), input), found);
+    const input = make('input', {type: 'search', placeholder: t('Nazwa stacji lub adres strumienia'), 'aria-label': t('Szukaj stacji'), value: searched, enterkeyhint: 'search'});
+    add(node, underLine(t('Szukaj stacji')), make('form', {class: 'field', onsubmit: (event) => { event.preventDefault(); input.blur(); }}, icon('search'), input), found);
     await stationList.ready;
     const world = async (text, button) => {
         const place = make('div', {}, spinner());
         button.replaceWith(place);
         try {
             const list = await searchWorld(text);
-            place.replaceChildren(make('h2', {}, 'Cały świat'), ...list.length ? tileGrid(list, true, true) : [make('p', {class: 'soft'}, 'Nie ma takiej stacji.')]);
+            place.replaceChildren(make('h2', {}, t('Cały świat')), ...list.length ? tileGrid(list, true) : [make('p', {class: 'soft'}, t('Nie ma takiej stacji.'))]);
         } catch (error) {
-            const again = wideButton('refresh', 'Spróbuj ponownie', () => world(text, place), 'quiet');
-            place.replaceChildren(make('div', {class: 'status'}, 'Nie udało się przeszukać bazy stacji.', make('div', {}, again)));
+            const again = wideButton('refresh', t('Spróbuj ponownie'), () => world(text, place), 'quiet');
+            place.replaceChildren(make('div', {class: 'status'}, t('Nie udało się przeszukać bazy stacji.'), make('div', {}, again)));
         }
     };
     const paint = () => {
@@ -1099,12 +1103,12 @@ async function drawSearch(node) {
         found.replaceChildren();
         if (isUrl(searched)) {
             const own = {id: 'url:' + searched, name: new URL(searched).hostname, logo: '', cats: [], urls: [searched]};
-            add(found, make('h2', {}, 'Własny adres'), tileGrid([own], true, true), wideButton('plus', 'Dodaj do własnych stacji', () => ownSheet(null, searched), 'quiet wide'));
+            add(found, make('h2', {}, t('Własny adres')), tileGrid([own], true), wideButton('plus', t('Dodaj do własnych stacji'), () => ownSheet(null, searched), 'quiet wide'));
         } else if (searched.length > 1) {
             const words = plain(searched).split(/\s+/);
             const list = stationList.all.filter((station) => words.every((word) => plain(station.name).includes(word)));
-            const button = wideButton('world', 'Szukaj na całym świecie', () => world(searched, button), 'quiet wide');
-            add(found, list.length ? tileGrid(list, true, true) : make('p', {class: 'status'}, 'Nie ma takiej polskiej stacji.'), button);
+            const button = wideButton('world', t('Szukaj na całym świecie'), () => world(searched, button), 'quiet wide');
+            add(found, list.length ? tileGrid(list, true) : make('p', {class: 'status'}, t('Nie ma takiej polskiej stacji.')), button);
         }
     };
     input.addEventListener('input', paint);
@@ -1113,131 +1117,6 @@ async function drawSearch(node) {
         input.focus();
     }
 }
-
-// ---- words of songs, from LRCLIB ----
-
-const LYRICS_KEPT = 60;
-let lyricsShown = false;
-let lyricsLines = []; // of the song on the screen: [{at, node}], when the time of each is known
-let lyricsTouched = 0;
-const lyricsMissing = new Set();
-
-const halves = (song) => song.split(/\s+[-–—]\s+(.*)/s).slice(0, 2);
-const words = (text) => plain(text.replace(/\(.*?\)|\[.*?\]/g, ' ')).split(/[^\p{L}\p{N}]+/u).filter((word) => word && !/^(the|a|an|feat|ft|and|i|x|remaster(ed)?|live|version|remix|edit)$/.test(word));
-
-function alike(one, two) {
-    const [first, second] = [words(one), words(two)];
-    const shared = second.filter((word) => first.includes(word)).length;
-    return shared > 0 && shared >= .6 * Math.min(first.length, second.length) && shared >= .4 * Math.max(first.length, second.length);
-}
-
-async function findLyrics({artist, title, duration}) {
-    const key = words(artist).join(' ') + '|' + words(title).join(' ');
-    const kept = JSON.parse(localStorage.getItem('lyrics') || '[]');
-    const old = kept.find((one) => one.key === key);
-    if (old) {
-        return old;
-    }
-    if (lyricsMissing.has(key)) {
-        return null;
-    }
-    // Some stations tell the title first.
-    for (const [who, what] of [[artist, title], [title, artist]]) {
-        const bare = (text) => text.replace(/\(.*?\)|\[.*?\]|\b(feat|ft)\b.*/gi, ' ').trim() || text;
-        const reply = await fetch('/fetch?url=' + encodeURIComponent('https://lrclib.net/api/search?' + new URLSearchParams({artist_name: bare(who), track_name: bare(what)})));
-        if (!reply.ok) {
-            throw new Error('LRCLIB ' + reply.status);
-        }
-        const near = (one) => duration ? Math.abs(one.duration * 1000 - duration) : 0;
-        const [best] = (await reply.json()).filter((one) => (one.plainLyrics || one.syncedLyrics) && alike(one.artistName, who) && alike(one.trackName, what))
-            .sort((one, two) => (near(one) > 4000) - (near(two) > 4000) || !one.syncedLyrics - !two.syncedLyrics || near(one) - near(two));
-        if (best) {
-            // The times fit only the same recording.
-            const found = {key, plain: best.plainLyrics || best.syncedLyrics.replace(/^\[.*?\] ?/gm, ''), timed: duration && near(best) <= 4000 ? best.syncedLyrics || '' : ''};
-            localStorage.setItem('lyrics', JSON.stringify([found, ...kept].slice(0, LYRICS_KEPT)));
-            return found;
-        }
-    }
-    lyricsMissing.add(key);
-    return null;
-}
-
-const timed = (text) => text.split('\n').flatMap((line) => {
-    const found = /^\[(\d+):(\d+(?:\.\d+)?)\] ?(.*)$/.exec(line);
-    return found ? [{at: (found[1] * 60 + Number(found[2])) * 1000, text: found[3]}] : [];
-});
-
-async function fillLyrics(place, song, follow) {
-    let found = null;
-    try {
-        found = await findLyrics(song);
-    } catch (error) {
-        console.error(error);
-        place.replaceChildren(make('div', {class: 'status'}, 'Nie udało się pobrać tekstu.', make('div', {}, wideButton('refresh', 'Spróbuj ponownie', () => { place.replaceChildren(spinner()); fillLyrics(place, song, follow); }, 'quiet'))));
-        return;
-    }
-    if (!place.isConnected) {
-        return;
-    }
-    if (!found) {
-        place.replaceChildren(status('microphone-2', 'Nie ma tekstu tej piosenki.'));
-        return;
-    }
-    const lines = follow ? timed(found.timed) : [];
-    const nodes = lines.length ? lines.map(({at, text}) => make('p', {onclick: () => { lyricsTouched = 0; seekTo(at); }}, text || '♪')) : found.plain.split('\n').map((line) => make('p', {}, line || '\u00a0'));
-    place.replaceChildren(...nodes, make('p', {class: 'soft small'}, 'Tekst: lrclib.net'));
-    if (follow) {
-        lyricsLines = lines.map(({at}, index) => ({at, node: nodes[index]}));
-        place.scrollTop = 0;
-    }
-}
-
-// Over the cover, as long as the button is on.
-function showLyrics(box, item) {
-    view.closest('body').querySelector('.words-on')?.classList.toggle('loved', lyricsShown);
-    const drawn = box?.querySelector('.lyrics');
-    if (!box || !lyricsShown) {
-        drawn?.remove();
-        lyricsLines = [];
-        return;
-    }
-    const radio = item.kind === 'radio';
-    const of = radio ? player.song || '' : item.id;
-    if (drawn?.dataset.of === of) {
-        return;
-    }
-    drawn?.remove();
-    lyricsLines = [];
-    lyricsTouched = 0;
-    const place = make('div', {class: 'lyrics', ontouchmove: () => { lyricsTouched = Date.now(); }}, spinner());
-    place.dataset.of = of;
-    box.append(place);
-    if (radio && !songNow()) {
-        place.replaceChildren(status('microphone-2', 'Stacja nie podaje teraz tytułu piosenki.'));
-        return;
-    }
-    const [artist, title] = radio ? halves(player.song) : [item.artist || '', item.name];
-    fillLyrics(place, {artist, title, duration: radio ? 0 : player.duration || item.duration}, !radio);
-}
-
-setInterval(() => {
-    if (!lyricsLines.length || document.hidden) {
-        return;
-    }
-    const place = position() + 200;
-    const line = lyricsLines.findLast(({at}) => at <= place);
-    if (line?.node.classList.contains('now')) {
-        return;
-    }
-    const box = lyricsLines[0].node.parentNode;
-    box?.querySelector('.now')?.classList.remove('now');
-    if (line && box) {
-        line.node.classList.add('now');
-        if (Date.now() - lyricsTouched > 4000) {
-            box.scrollTo({top: line.node.offsetTop - box.clientHeight / 2 + line.node.offsetHeight / 2, behavior: calm.matches ? 'auto' : 'smooth'});
-        }
-    }
-}, 250);
 
 // ---- long titles roll over the display ----
 
@@ -1271,10 +1150,10 @@ function toggleLiked(song, station) {
     const before = state.liked;
     if (isLiked(song)) {
         state.liked = before.filter((one) => one.song !== song);
-        toast('Usunięto z polubionych', 'Cofnij', () => { state.liked = before; save(); route(); });
+        toast(t('Usunięto z polubionych'), t('Cofnij'), () => { state.liked = before; save(); route(); });
     } else {
         state.liked = [{song, station, time: Date.now()}, ...before];
-        toast('Dodano do polubionych piosenek');
+        toast(t('Dodano do polubionych piosenek'));
     }
     save();
 }
@@ -1283,7 +1162,7 @@ function likeButton(song, station) {
     const node = iconButton('music-heart', '', () => { toggleLiked(song, station); paint(); });
     const paint = () => {
         node.classList.toggle('loved', isLiked(song));
-        node.title = isLiked(song) ? 'Usuń z polubionych piosenek' : 'Polub piosenkę';
+        node.title = isLiked(song) ? t('Usuń z polubionych piosenek') : t('Polub piosenkę');
         node.setAttribute('aria-label', node.title);
     };
     paint();
@@ -1294,24 +1173,24 @@ function songSheet(one) {
     const query = encodeURIComponent(one.song);
     const [artist, title] = halves(one.song);
     openSheet(one.song, make('p', {class: 'soft small'}, one.station),
-        choice('microphone-2', 'Tekst piosenki', () => {
+        choice('microphone-2', t('Tekst piosenki'), () => {
             const place = make('div', {class: 'lyrics-sheet'}, spinner());
             openSheet(one.song, place);
             fillLyrics(place, {artist, title});
         }),
-        choice('brand-youtube', 'Znajdź w YouTube', () => closeSheet(() => android?.open('https://www.youtube.com/results?search_query=' + query))),
-        choice('copy', 'Kopiuj tytuł', () => closeSheet(() => { android?.copy(one.song); toast('Skopiowano'); })));
+        choice('brand-youtube', t('Znajdź w YouTube'), () => closeSheet(() => android?.open('https://www.youtube.com/results?search_query=' + query))),
+        choice('copy', t('Kopiuj tytuł'), () => closeSheet(() => { android?.copy(one.song); toast(t('Skopiowano')); })));
 }
 
 let likedOnly = false;
 
 function drawSongs(node) {
     const songs = likedOnly ? state.liked : JSON.parse(android?.songs() || '[]');
-    const clear = () => openSheet('Wyczyścić listę piosenek?', wideButton('trash', 'Wyczyść', () => closeSheet(() => { android?.clearSongs(); route(); }), 'wide'));
-    add(node, underLine('Piosenki z radia', songs.length && !likedOnly ? iconButton('trash', 'Wyczyść listę', clear) : ''),
-        make('div', {class: 'chips'}, chip('Co leciało', !likedOnly, () => { likedOnly = false; route(); }, 'history'), chip('Polubione', likedOnly, () => { likedOnly = true; route(); }, 'music-heart')));
+    const clear = () => openSheet(t('Wyczyścić listę piosenek?'), wideButton('trash', t('Wyczyść'), () => closeSheet(() => { android?.clearSongs(); route(); }), 'wide'));
+    add(node, underLine(t('Piosenki z radia'), songs.length && !likedOnly ? iconButton('trash', t('Wyczyść listę'), clear) : ''),
+        make('div', {class: 'chips'}, chip(t('Co leciało'), !likedOnly, () => { likedOnly = false; route(); }, 'history'), chip(t('Polubione'), likedOnly, () => { likedOnly = true; route(); }, 'music-heart')));
     if (!songs.length) {
-        add(node, likedOnly ? status('music-heart', 'Nutka z serduszkiem przy granej piosence zapisze ją tutaj.') : status('history', 'Tu zobaczysz piosenki, które grały stacje. Nie każda stacja podaje tytuły.'));
+        add(node, likedOnly ? status('music-heart', t('Nutka z serduszkiem przy granej piosence zapisze ją tutaj.')) : status('history', t('Tu zobaczysz piosenki, które grały stacje. Nie każda stacja podaje tytuły.')));
         return;
     }
     let day = '';
@@ -1321,10 +1200,10 @@ function drawSongs(node) {
         if (its !== day) {
             day = its;
             const ago = Math.round((new Date().setHours(12, 0, 0, 0) - new Date(time).setHours(12, 0, 0, 0)) / DAY);
-            add(node, make('h2', {}, ago === 0 ? 'Dzisiaj' : ago === 1 ? 'Wczoraj' : time.toLocaleDateString('pl-PL', {weekday: 'long', day: 'numeric', month: 'long'})), make('ul', {class: 'list'}));
+            add(node, make('h2', {}, ago === 0 ? t('Dzisiaj') : ago === 1 ? t('Wczoraj') : time.toLocaleDateString(LOCALE, {weekday: 'long', day: 'numeric', month: 'long'})), make('ul', {class: 'list'}));
         }
-        add(node.lastChild, make('li', {}, make('button', {class: 'track', onclick: () => songSheet(one)}, make('span', {class: 'grow'}, one.song, make('span', {class: 'soft small block'}, one.station)),
-            make('span', {class: 'soft'}, time.toLocaleTimeString('pl-PL', {hour: '2-digit', minute: '2-digit'}))), likeButton(one.song, one.station)));
+        add(node.lastChild, make('li', {}, make('button', {class: 'track', onclick: () => songSheet(one)}, make('span', {class: 'grow'}, one.song, under(one.station)),
+            make('span', {class: 'soft'}, time.toLocaleTimeString(LOCALE, {hour: '2-digit', minute: '2-digit'}))), likeButton(one.song, one.station)));
     }
 }
 
@@ -1343,7 +1222,7 @@ function hideFolder(entry) {
         route();
     };
     set([...before.filter((one) => one !== entry), entry]);
-    toast('Ukryto. Przywrócisz w ustawieniach', 'Cofnij', () => set(before));
+    toast(t('Ukryto. Przywrócisz w ustawieniach'), t('Cofnij'), () => set(before));
 }
 
 function recordSheet(record) {
@@ -1357,18 +1236,18 @@ function recordSheet(record) {
             hideFolder(entry);
         }
     });
-    openSheet(record.name, make('p', {class: 'soft small'}, record.folder.slice(0, -1) || 'Pamięć telefonu'),
-        choice('eye-off', 'Ukryj ten katalog', hide(record.folder)),
-        inside ? choice('eye-off', 'Ukryj razem z podkatalogami', hide(record.folder + '*')) : '');
+    openSheet(record.name, make('p', {class: 'soft small'}, record.folder.slice(0, -1) || t('Pamięć telefonu')),
+        choice('eye-off', t('Ukryj ten katalog'), hide(record.folder)),
+        inside ? choice('eye-off', t('Ukryj razem z podkatalogami'), hide(record.folder + '*')) : '');
 }
 
 function hiddenSheet() {
-    openSheet('Ukryte katalogi', make('p', {class: 'soft small'}, 'Stuknij katalog, żeby znów był na liście.'), state.options.hidden.map((entry) => make('button', {class: 'choice', onclick: () => {
+    openSheet(t('Ukryte katalogi'), make('p', {class: 'soft small'}, t('Stuknij katalog, żeby znów był na liście.')), state.options.hidden.map((entry) => make('button', {class: 'choice', onclick: () => {
         state.options.hidden = state.options.hidden.filter((one) => one !== entry);
         records = null;
         save();
-        closeSheet(() => { route(); toast('Katalog wrócił na listę'); });
-    }}, make('span', {class: 'grow'}, entry.replace(/\/?\*?$/, '') || 'Pamięć telefonu', entry.endsWith('*') ? make('span', {class: 'soft small block'}, 'z podkatalogami') : ''), icon('eye'))));
+        closeSheet(() => { route(); toast(t('Katalog wrócił na listę')); });
+    }}, make('span', {class: 'grow'}, entry.replace(/\/?\*?$/, '') || t('Pamięć telefonu'), entry.endsWith('*') ? under(t('z podkatalogami')) : ''), icon('eye'))));
 }
 
 let records = null; // Map: folder -> {folder, name, artist, album, items}
@@ -1411,7 +1290,7 @@ function readMusic() {
     records.get(TAPES)?.tracks.forEach(nameTape);
     for (const record of records.values()) {
         const parts = record.folder.split('/').filter(Boolean);
-        const leaf = parts.at(-1) || 'Pamięć telefonu';
+        const leaf = parts.at(-1) || t('Pamięć telefonu');
         record.name = /^(cd|dis[ck]|płyta) ?\d+$/i.test(leaf) && parts.length > 1 ? parts.at(-2) + ' – ' + leaf : leaf;
         record.artist = mostCommon(record.tracks.map((track) => track.artist));
         record.album = mostCommon(record.tracks.map((track) => track.album));
@@ -1423,7 +1302,7 @@ function readMusic() {
     records = new Map([...records].sort(([, one], [, two]) => natural.compare(one.name, two.name)));
 }
 
-const askForMusic = () => status('folder', 'Tuneport potrzebuje zgody na odczyt muzyki z telefonu.', wideButton('check', 'Zezwól', () => android?.askMusic()));
+const askForMusic = () => status('folder', t('Tuneport potrzebuje zgody na odczyt muzyki z telefonu.'), wideButton('check', t('Zezwól'), () => android?.askMusic()));
 
 // Called from Java after the user's answer, and on each return to the app.
 window.musicChanged = () => {
@@ -1441,8 +1320,8 @@ let musicSearched = '';
 
 function drawMusicSearch(node) {
     const found = make('div');
-    const input = make('input', {type: 'search', placeholder: 'Tytuł, wykonawca lub płyta', 'aria-label': 'Szukaj muzyki', value: musicSearched, enterkeyhint: 'search'});
-    add(node, underLine('Szukaj muzyki'), make('form', {class: 'field', onsubmit: (event) => { event.preventDefault(); input.blur(); }}, icon('search'), input), found);
+    const input = make('input', {type: 'search', placeholder: t('Tytuł, wykonawca lub płyta'), 'aria-label': t('Szukaj muzyki'), value: musicSearched, enterkeyhint: 'search'});
+    add(node, underLine(t('Szukaj muzyki')), make('form', {class: 'field', onsubmit: (event) => { event.preventDefault(); input.blur(); }}, icon('search'), input), found);
     if (!records) {
         readMusic();
     }
@@ -1457,10 +1336,10 @@ function drawMusicSearch(node) {
         const fits = (text) => words.every((word) => text.includes(word));
         const albums = [...records.values()].filter((record) => fits(plain([record.name, record.artist, record.album].join(' '))));
         const items = songs.filter(({text}) => fits(text)).slice(0, 100).map(({item}) => item);
-        add(found, albums.length ? [make('h2', {}, 'Płyty'), make('div', {class: 'tiles records'}, albums.map(recordTile))] : '',
-            items.length ? [make('h2', {}, 'Utwory'), make('ul', {class: 'list'}, items.map((item, index) => make('li', {'data-id': item.id}, make('button', {class: 'track', onclick: () => start(items, index)},
-                make('span', {class: 'grow'}, item.name, make('span', {class: 'soft small block'}, [...new Set([item.artist, item.album])].filter(Boolean).join(' · '))), make('span', {class: 'soft'}, clock(item.duration))))))] : '',
-            albums.length || items.length ? '' : make('p', {class: 'status'}, 'Nic nie pasuje.'));
+        add(found, albums.length ? [make('h2', {}, t('Płyty')), make('div', {class: 'tiles records'}, albums.map(recordTile))] : '',
+            items.length ? [make('h2', {}, t('Utwory')), make('ul', {class: 'list'}, items.map((item, index) => make('li', {'data-id': item.id}, make('button', {class: 'track', onclick: () => start(items, index)},
+                make('span', {class: 'grow'}, item.name, under([...new Set([item.artist, item.album])].filter(Boolean).join(' · '))), make('span', {class: 'soft'}, clock(item.duration))))))] : '',
+            albums.length || items.length ? '' : make('p', {class: 'status'}, t('Nic nie pasuje.')));
         showPlayer();
     };
     input.addEventListener('input', paint);
@@ -1478,7 +1357,7 @@ function drawMusic(node) {
             startAll(items, true);
         }
     };
-    add(node, topLine('Muzyka', ...(allowed ? [iconButton('arrows-shuffle', 'Cała muzyka losowo', mixAll), iconButton('search', 'Szukaj muzyki', () => go('#/znajdz'))] : [])));
+    add(node, topLine(t('Muzyka'), ...(allowed ? [iconButton('arrows-shuffle', t('Cała muzyka losowo'), mixAll), iconButton('search', t('Szukaj muzyki'), () => go('#/znajdz'))] : [])));
     if (!allowed) {
         add(node, askForMusic());
         return;
@@ -1487,7 +1366,7 @@ function drawMusic(node) {
         readMusic();
     }
     add(node, records.size ? make('div', {class: 'tiles records'}, [...records.values()].map(recordTile))
-        : status('music', state.options.hidden.length ? 'Nie ma nic do pokazania. Ukryte katalogi przywrócisz w ustawieniach.' : state.options.folder ? 'W wybranym katalogu nie ma muzyki. Zmienisz go w ustawieniach.' : 'Nie ma muzyki w telefonie. Wgraj ją np. do katalogu Music, każdą płytę w osobnym katalogu.'));
+        : status('music', state.options.hidden.length ? t('Nie ma nic do pokazania. Ukryte katalogi przywrócisz w ustawieniach.') : state.options.folder ? t('W wybranym katalogu nie ma muzyki. Zmienisz go w ustawieniach.') : t('Nie ma muzyki w telefonie. Wgraj ją np. do katalogu Music, każdą płytę w osobnym katalogu.')));
 }
 
 function drawRecord(node, folder) {
@@ -1504,22 +1383,22 @@ function drawRecord(node, folder) {
     const stopped = record.items.findIndex((item) => item.id === place?.id);
     const again = stopped > 0 || (stopped === 0 && place.position > 15000);
     const length = record.items.reduce((sum, item) => sum + item.duration, 0);
-    add(node, underLine('Płyta', iconButton('eye-off', 'Ukryj katalog', () => recordSheet(record)), iconButton('photo-search', 'Zmień okładkę', () => coverSheet(record))),
-        make('div', {class: 'record'}, picture(record.items[0]), make('div', {}, make('h2', {}, record.name), make('div', {class: 'soft small'}, [record.artist, 'utwory: ' + record.items.length, Math.max(1, Math.round(length / 60000)) + ' min'].filter(Boolean).join(' · ')),
-            make('div', {class: 'row'}, pictureButton('player-play', 'Graj', () => startAll(record.items, false)), pictureButton('arrows-shuffle', 'Losowo', () => startAll(record.items, true), 'quiet')))),
+    add(node, underLine(t('Płyta'), iconButton('eye-off', t('Ukryj katalog'), () => recordSheet(record)), iconButton('photo-search', t('Zmień okładkę'), () => coverSheet(record))),
+        make('div', {class: 'record'}, picture(record.items[0]), make('div', {}, make('h2', {}, record.name), make('div', {class: 'soft small'}, [record.artist, t('utwory: {}', record.items.length), Math.max(1, Math.round(length / 60000)) + ' min'].filter(Boolean).join(' · ')),
+            make('div', {class: 'row'}, pictureButton('player-play', t('Graj'), () => startAll(record.items, false)), pictureButton('arrows-shuffle', t('Losowo'), () => startAll(record.items, true), 'quiet')))),
         again ? make('button', {class: 'choice', onclick: () => start(record.items, stopped, place.position)}, icon('history'),
-            make('span', {class: 'grow'}, 'Wznów', make('span', {class: 'soft small block'}, record.items[stopped].name + ', ' + clock(place.position)))) : '',
+            make('span', {class: 'grow'}, t('Wznów'), under(record.items[stopped].name + ', ' + clock(place.position)))) : '',
         make('ul', {class: 'list'}, record.items.map((item, index) => make('li', {'data-id': item.id}, make('button', {class: 'track', onclick: () => start(record.items, index)},
-            make('span', {class: 'soft'}, String(index + 1)), make('span', {class: 'grow'}, item.name, item.artist !== record.artist && item.artist !== record.name ? make('span', {class: 'soft small block'}, item.artist) : ''),
-            make('span', {class: 'soft'}, clock(item.duration))), folder === TAPES ? iconButton('trash', 'Usuń nagranie', () => dropTape(item)) : ''))));
+            make('span', {class: 'soft'}, String(index + 1)), make('span', {class: 'grow'}, item.name, item.artist !== record.artist && item.artist !== record.name ? under(item.artist) : ''),
+            make('span', {class: 'soft'}, clock(item.duration))), folder === TAPES ? iconButton('trash', t('Usuń nagranie'), () => dropTape(item)) : ''))));
 }
 
 function dropTape(item) {
-    openSheet('Usunąć nagranie?', make('p', {}, item.name), wideButton('trash', 'Usuń', () => closeSheet(() => {
+    openSheet(t('Usunąć nagranie?'), make('p', {}, item.name), wideButton('trash', t('Usuń'), () => closeSheet(() => {
         const gone = android?.removeRecording(item.track);
         records = null;
         route();
-        toast(gone ? 'Nagranie usunięte' : 'Nie mogę go usunąć. Zrób to w aplikacji Pliki.');
+        toast(gone ? t('Nagranie usunięte') : t('Nie mogę go usunąć. Zrób to w aplikacji Pliki.'));
     }), 'wide'));
 }
 
@@ -1543,7 +1422,7 @@ const between = ({touches: [one, two]}) => ({
 });
 const pinched = {ulubione: 'stations', radio: 'stations', muzyka: 'records', znajdz: 'records'};
 view.addEventListener('touchstart', (event) => {
-    if (event.touches.length !== 2 || arranging || !pinched[screenName] || !view.querySelector('.tiles')) {
+    if (event.touches.length !== 2 || drag || !pinched[screenName] || !view.querySelector('.tiles')) {
         return;
     }
     event.preventDefault();
@@ -1691,44 +1570,13 @@ function swipeEnd(event) {
 view.addEventListener('touchstart', (event) => { if (screenName === 'gra' || screenName === 'zegar') { swipeStart(event); } });
 now.addEventListener('touchstart', swipeStart);
 
-// ---- arranging the favorites: a held tile shows a cross on all of them, and can be moved at once; then each is moved by any part of it ----
+// ---- moving the favorites: a tile held for a moment goes with the finger, and stays where it is let go ----
 
 const HOLD = 420; // ms
-let arranging = false;
 let holding = 0;
 let held = null; // {x, y} of the finger waiting for the hold
 let drag = null;
-
-function arrange(on) {
-    clearTimeout(holding);
-    if (drag) {
-        dropTile();
-    }
-    arranging = on;
-    view.classList.toggle('arranging', on);
-}
-
-function arrangeMarks(station) {
-    const remove = iconButton('x', 'Usuń z ulubionych: ' + station.name, () => {
-        const before = state.favorites;
-        state.favorites = before.filter((one) => one.id !== station.id);
-        save();
-        remove.closest('.tile').remove();
-        if (!state.favorites.length) {
-            route();
-        }
-        toast('Usunięto: ' + station.name, 'Cofnij', () => {
-            state.favorites = before;
-            save();
-            if (screenName === 'ulubione') {
-                const still = arranging;
-                route();
-                arrange(still);
-            }
-        });
-    }, 'remove');
-    return remove;
-}
+let droppedAt = 0;
 
 const tilesNow = () => [...view.querySelectorAll('.tiles > .tile')];
 
@@ -1737,6 +1585,7 @@ function takeTile(tile, x, y) {
     // Places come from the layout, not from where a tile is seen while it moves.
     drag = {tile, x, y, left: x - (tile.offsetLeft - window.scrollX), top: y - (tile.offsetTop - window.scrollY)};
     tile.classList.add('dragged');
+    view.classList.add('moving');
     const follow = () => {
         if (!drag) {
             return;
@@ -1774,6 +1623,8 @@ function moveTile() {
 function dropTile() {
     const {tile, frame} = drag;
     drag = null;
+    droppedAt = Date.now();
+    view.classList.remove('moving');
     cancelAnimationFrame(frame);
     const {transform} = tile.style;
     tile.style.transform = '';
@@ -1791,7 +1642,7 @@ function dropTile() {
 view.addEventListener('touchstart', (event) => {
     clearTimeout(holding);
     const tile = event.target.closest('.tile');
-    if (screenName !== 'ulubione' || !tile || event.target.closest('.remove')) {
+    if (screenName !== 'ulubione' || !tile) {
         return;
     }
     if (event.touches.length > 1) {
@@ -1801,17 +1652,11 @@ view.addEventListener('touchstart', (event) => {
         return;
     }
     const [{clientX: x, clientY: y}] = event.touches;
-    if (arranging) {
-        event.preventDefault();
-        takeTile(tile, x, y);
-        return;
-    }
     held = {x, y};
     holding = setTimeout(() => {
         if (pinch || !tile.isConnected) {
             return;
         }
-        arrange(true);
         takeTile(tile, held.x, held.y);
     }, HOLD);
 }, {passive: false});
@@ -1835,11 +1680,12 @@ for (const name of ['touchend', 'touchcancel']) {
 }
 // A picture under a held finger would start being dragged by the system.
 view.addEventListener('dragstart', (event) => event.preventDefault());
+// Letting a tile go is not pressing it.
 view.addEventListener('click', (event) => {
-    if (arranging && !event.target.closest('.tile, .head')) {
-        arrange(false);
+    if (Date.now() - droppedAt < 400) {
+        event.stopPropagation();
     }
-});
+}, true);
 
 // ---- covers from the net ----
 
@@ -1918,216 +1764,28 @@ window.coverSaved = (folder, done) => {
 
 function coverSheet(record) {
     const found = make('div', {}, spinner());
-    const input = make('input', {type: 'search', value: coverQuery(record), 'aria-label': 'Wykonawca i tytuł', enterkeyhint: 'search'});
+    const input = make('input', {type: 'search', value: coverQuery(record), 'aria-label': t('Wykonawca i tytuł'), enterkeyhint: 'search'});
     const look = async () => {
         found.replaceChildren(spinner());
         try {
             const list = await searchCovers(input.value);
             found.replaceChildren(list.length ? make('div', {class: 'tiles records'}, list.map((one) => make('div', {class: 'tile'}, make('button', {onclick: () => closeSheet(() => {
                 android?.saveCover(record.folder, one.big);
-                toast('Pobieram okładkę');
+                toast(t('Pobieram okładkę'));
             })}, make('span', {class: 'cover'}, icon('disc'), make('img', {alt: '', src: '/logo?url=' + encodeURIComponent(one.small)})), make('span', {class: 'name'}, one.album), make('span', {class: 'cut soft small'}, one.artist)))))
-                : make('p', {class: 'status'}, 'Nic nie znalazłem. Zmień słowa powyżej.'));
+                : make('p', {class: 'status'}, t('Nic nie znalazłem. Zmień słowa powyżej.')));
         } catch (error) {
-            found.replaceChildren(make('div', {class: 'status'}, 'Nie udało się poszukać okładki.', make('div', {}, wideButton('refresh', 'Spróbuj ponownie', look, 'quiet'))));
+            found.replaceChildren(make('div', {class: 'status'}, t('Nie udało się poszukać okładki.'), make('div', {}, wideButton('refresh', t('Spróbuj ponownie'), look, 'quiet'))));
         }
     };
-    openSheet('Okładka', make('form', {class: 'field', onsubmit: (event) => { event.preventDefault(); input.blur(); look(); }}, icon('search'), input), found);
+    openSheet(t('Okładka'), make('form', {class: 'field', onsubmit: (event) => { event.preventDefault(); input.blur(); look(); }}, icon('search'), input), found);
     look();
 }
-
-// ---- settings: the layout of DESIGN.md, chapter 6 ----
-
-const ACCENTS = {
-    green: 'Zielony', emerald: 'Szmaragdowy', teal: 'Morski', cyan: 'Turkusowy', azure: 'Błękitny', blue: 'Niebieski',
-    indigo: 'Indygo', violet: 'Fioletowy', purple: 'Purpurowy', magenta: 'Fuksja', pink: 'Różowy', crimson: 'Malinowy',
-    red: 'Czerwony', orange: 'Pomarańczowy', amber: 'Bursztynowy', yellow: 'Żółty', lime: 'Limonkowy', graphite: 'Grafitowy',
-};
-const GLOWS = [['turquoise', 'Turkusowy'], ['ice', 'Lodowy, jak w Sony'], ['amber', 'Bursztynowy'], ['green', 'Zielony'], ['red', 'Czerwony'], ['blue', 'Niebieski']];
-const OWN = ['tower', 'amp']; // looks with colours of their own
-const knownAccent = (name) => Object.hasOwn(ACCENTS, name) ? name : 'green';
-
-function tellOptions() {
-    const {light, level, songCovers, shuffle, repeat, timeShift, glow, stock} = state.options;
-    android?.options(Boolean(light), Boolean(level), Boolean(songCovers), Boolean(shuffle), [0, 1, 2].includes(repeat) ? repeat : 0, soundNow().join(), Boolean(timeShift), String(glow), Boolean(stock));
-}
-
-// The widget is drawn in Java, also when the app is closed, so it gets the colours of both the day and the night.
-let toldLook = '';
-function tellLook() {
-    if (!android?.look) {
-        return;
-    }
-    const name = knownAccent(state.options.accent) === 'green' ? '[data-accent]' : `[data-accent=${state.options.accent}]`;
-    const rules = [...document.styleSheets].flatMap((sheet) => [...sheet.cssRules]).filter((rule) => rule.selectorText?.replaceAll('"', '').includes(name));
-    const pair = (dark) => {
-        const {style} = rules.find((rule) => rule.selectorText.includes('data-theme') === dark);
-        return [style.getPropertyValue('--accent').trim(), style.getPropertyValue('--on-accent').trim() || '#ffffff'];
-    };
-    const now = getComputedStyle(document.documentElement);
-    const look = JSON.stringify({theme: state.options.theme, lit: now.getPropertyValue('--lit').trim(), song: now.getPropertyValue('--song').trim(), light: pair(false), dark: pair(true)});
-    if (look !== toldLook) {
-        toldLook = look;
-        android.look(look);
-    }
-}
-
-function applyOptions() {
-    const {theme, accent, size} = state.options;
-    const tower = theme === 'tower';
-    const dark = tower || theme === 'dark' || (theme === 'auto' && (android ? android.nightMode() : matchMedia('(prefers-color-scheme: dark)').matches));
-    document.documentElement.dataset.theme = dark ? 'dark' : 'light';
-    document.documentElement.dataset.accent = knownAccent(accent);
-    document.documentElement.style.setProperty('--text-scale', size);
-    document.documentElement.style.setProperty('--stations', tileSize(state.options.stations));
-    document.documentElement.style.setProperty('--records', tileSize(state.options.records));
-    const amp = theme === 'amp';
-    document.documentElement.classList.toggle('hifi', tower);
-    document.documentElement.classList.toggle('amp', amp);
-    document.documentElement.dataset.glow = GLOWS.some(([name]) => name === state.options.glow) ? state.options.glow : 'turquoise';
-    android?.bars(dark, screenName === 'zegar' ? 0 : tower ? 0x17181b : amp ? 0xc9c5bb : dark ? 0 : 0xf2f6f0);
-    tellOptions();
-    tellLook();
-}
-
-function musicFolders() {
-    const counts = new Map();
-    for (const folder of new Set(JSON.parse(android?.tracks() || '[]').map((track) => track.folder))) {
-        const parts = folder.split('/').filter(Boolean);
-        parts.forEach((part, index) => {
-            const path = parts.slice(0, index + 1).join('/') + '/';
-            counts.set(path, (counts.get(path) || 0) + 1);
-        });
-    }
-    return [...counts].sort(([one], [two]) => natural.compare(one, two)).map(([path, count]) => [path, path.slice(0, -1) + (count > 1 ? ' (płyt: ' + count + ')' : '')]);
-}
-
-function drawSettings(node) {
-    const {options} = state;
-    const set = (name, value) => {
-        options[name] = value;
-        save();
-        applyOptions();
-        route();
-        tellAlarms();
-        if (name === 'guide' && value) {
-            guide.asked = 0;
-            watchGuide().then(() => toast('Program ma stacji: ' + stationList.all.filter((station) => programmeOf(station).length).length)).catch((error) => { console.error(error); toast('Nie udało się pobrać programu. Spróbuję później.'); });
-        }
-    };
-    const chooseCar = () => {
-        const devices = JSON.parse(android.devices());
-        window.bluetoothGiven = devices ? null : () => screenName === 'ustawienia' && chooseCar();
-        if (devices) {
-            choose('Graj po połączeniu z', [['', 'Wyłączone'], ...devices], options.car[0], (address) => {
-                android.playAfter(address);
-                set('car', [address, devices.find(([one]) => one === address)?.[1] || '']);
-            });
-        }
-    };
-    const letters = (value, label) => make('button', {class: options.size === value ? 'chip letter on' : 'chip letter', 'aria-label': label, title: label, 'aria-pressed': String(options.size === value), onclick: () => set('size', value)}, make('span', {}, 'A'));
-    const theme = (value, label, image) => make('button', {class: options.theme === value ? 'chip bare on' : 'chip bare', 'aria-label': label, title: label, 'aria-pressed': String(options.theme === value), onclick: () => set('theme', value)}, icon(image));
-    const look = (value, label, about, image) => make('button', {class: options.theme === value ? 'choice on' : 'choice', 'aria-pressed': String(options.theme === value), onclick: () => set('theme', options.theme === value ? 'auto' : value)}, icon(image),
-        make('span', {class: 'grow'}, label, make('span', {class: 'soft small block'}, about)), options.theme === value ? icon('check') : '');
-    const listed = make('span', {class: 'soft small block'}, state.listed ? 'Pobrana ' + new Date(state.listed).toLocaleDateString('pl-PL', {day: 'numeric', month: 'long'}) : 'Dołączona do apki');
-    const tiles = (label, name) => make('button', {class: 'choice', onclick: () => choose(label, SIZES.map((value) => [value, percent(value)]), options[name], (value) => set(name, value))},
-        make('span', {class: 'grow'}, label, make('span', {class: 'soft small block'}, percent(options[name]) + ', także dwoma palcami')), icon('chevron-right'));
-    const tick = (name, label, about) => make('li', {}, make('label', {}, make('input', {type: 'checkbox', checked: Boolean(options[name]), onchange: (event) => set(name, event.target.checked)}),
-        make('span', {}, label, make('span', {class: 'soft small block'}, about))));
-    const alarmLabel = make('span', {class: 'soft small block'}, alarmText(options.alarm));
-    window.alarmChanged = () => { alarmLabel.textContent = alarmText(state.options.alarm); };
-    const soundLabel = make('span', {class: 'soft small block'}, soundName());
-    let busy = false;
-    add(node, underLine('Ustawienia'),
-        make('h2', {}, 'Wygląd'), make('div', {class: 'chips'}, theme('auto', 'Jak w telefonie', 'device-mobile'), theme('light', 'Jasny', 'sun'), theme('dark', 'Ciemny', 'moon')),
-        look('tower', 'Wieża z lat 90.', 'Klawisze i świecący wyświetlacz', 'radio'), look('amp', 'Wzmacniacz z lat 70.', 'Aluminium, drewno i wskaźniki wychyłowe', 'gauge'),
-        options.theme === 'tower' ? [make('h2', {}, 'Kolor wyświetlacza'), make('div', {class: 'swatches'}, GLOWS.map(([name, label]) => make('button', {
-            class: 'swatch', 'data-glow': name, title: label, 'aria-label': label, 'aria-pressed': String(name === document.documentElement.dataset.glow), onclick: () => set('glow', name)}, make('i'))))] : '',
-        OWN.includes(options.theme) ? '' : make('h2', {}, 'Kolor akcentu'), OWN.includes(options.theme) ? '' : make('div', {class: 'swatches'}, Object.entries(ACCENTS).map(([name, label]) => make('button', {
-            class: 'swatch', 'data-accent': name, title: label, 'aria-label': label, 'aria-pressed': String(name === knownAccent(options.accent)), onclick: () => set('accent', name)}, make('i')))),
-        android?.canPin?.() ? [make('h2', {}, 'Ekran główny'), make('button', {class: 'choice', onclick: () => android.pin()}, make('span', {class: 'grow'}, 'Dodaj widget', make('span', {class: 'soft small block'}, 'Co gra, klawisze i pierwsze pięć ulubionych stacji')), icon('chevron-right'))] : '',
-        make('h2', {}, 'Pełny ekran'), make('button', {class: 'choice', onclick: () => choose('Włączaj pełny ekran', WAITS, options.wholeAfter, (value) => set('wholeAfter', value))},
-            make('span', {class: 'grow'}, 'Włączaj sam', make('span', {class: 'soft small block'}, (WAITS.find(([value]) => value === options.wholeAfter) || WAITS[0])[1] + (options.wholeAfter ? ' bez dotykania, gdy coś gra' : ''))), icon('chevron-right')),
-        options.wholeAfter ? make('button', {class: 'choice', onclick: () => choose('Co włączać', WHOLES, options.whole, (value) => set('whole', value))},
-            make('span', {class: 'grow'}, 'Co włączać', make('span', {class: 'soft small block'}, (WHOLES.find(([value]) => value === options.whole) || WHOLES[0])[1])), icon('chevron-right')) : '',
-        make('h2', {}, 'Wielkość tekstu'), make('div', {class: 'chips'}, letters(.9, 'Mała'), letters(1, 'Zwykła'), letters(1.15, 'Duża'), letters(1.3, 'Bardzo duża')),
-        make('h2', {}, 'Radio'), tiles('Wielkość kafelków stacji', 'stations'), make('button', {class: 'choice', onclick: async () => {
-            if (busy) {
-                return;
-            }
-            busy = true;
-            listed.textContent = 'Pobieram…';
-            try {
-                await refreshStations();
-                listed.textContent = 'Pobrana teraz, stacji: ' + stationList.all.length;
-            } catch (error) {
-                console.error(error);
-                listed.textContent = 'Nie udało się pobrać. Zostaje poprzednia lista.';
-            }
-            busy = false;
-        }}, make('span', {class: 'grow'}, 'Odśwież listę stacji', listed), icon('refresh')),
-        make('ul', {class: 'ticks'}, tick('guide', 'Program radiowy', 'Co jest na antenie i co będzie potem, na osobnym ekranie, w odtwarzaczu i na LCD. Raz na dobę pobiera program z epg.ovh, około 0,4 MB'), options.guide ? tick('guideAbout', 'Opisy audycji', 'W programie stacji, jeśli audycja ma opis. Bez tego same nazwy') : '',
-            options.guide && android?.alarms && !android.tv?.() ? tick('remind', 'Przypomnienia o audycjach', 'Stuknij audycję w programie stacji: powiadomienie albo samo włączenie radia' + (options.remind && state.reminders.length ? '. Ustawione: ' + state.reminders.length : '')) : '',
-            tick('songCovers', 'Okładka granej piosenki', 'Wysyła wykonawcę i tytuł do Deezera'),
-            tick('timeShift', 'Cofanie radia', 'Pamięta ostatnie 3 minuty stacji. Działa od następnego połączenia'),
-            tick('stock', 'Większy zapas na trasę', 'Do 30 sekund dźwięku na dziury w zasięgu. Zanim się uzbiera, przez kilkanaście minut radio gra o 3% wolniej'),
-            tick('light', 'Oszczędzaj dane poza Wi-Fi', 'Lżejszy strumień, jeśli stacja go ma. Działa od następnego połączenia')),
-        android?.alarms && !android.tv?.() ? [make('h2', {}, 'Budzik radiem'), make('button', {class: 'choice', onclick: () => alarmSheet(() => { alarmLabel.textContent = alarmText(options.alarm); })}, icon('alarm'), make('span', {class: 'grow'}, 'Ustaw budzik', alarmLabel), icon('chevron-right'))] : '',
-        make('h2', {}, 'Samo włączanie'), make('ul', {class: 'ticks'}, tick('resume', 'Graj od razu po otwarciu', 'Ostatnią stację albo płytę'),
-            android ? make('li', {}, make('button', {class: 'choice', onclick: chooseCar}, make('span', {class: 'grow'}, 'Graj po połączeniu z Bluetooth', make('span', {class: 'soft small block'}, options.car[0] ? options.car[1] : 'Wyłączone. Na przykład z autem')), icon('chevron-right'))) : ''),
-        make('h2', {}, 'Dźwięk'), make('ul', {class: 'ticks'}, make('li', {}, make('button', {class: 'choice', onclick: () => soundSheet(() => { soundLabel.textContent = soundName(); })}, make('span', {class: 'grow'}, 'Korektor dźwięku', soundLabel), icon('chevron-right'))), make('li', {}, make('button', {class: 'choice', onclick: () => choose('Analizator widma', SPECTRA, options.spectrum, (value) => set('spectrum', value))},
-            make('span', {class: 'grow'}, 'Analizator widma', make('span', {class: 'soft small block'}, (SPECTRA.find(([name]) => name === spectrumStyle()) || SPECTRA.at(-1))[1] + ', na ekranie odtwarzania i na pasku na dole')), icon('chevron-right'))), tick('level', 'Wyrównuj głośność', 'Stacje i płyty grają podobnie głośno'), tick('laser', 'Dźwięk lasera CD', 'Silniczek odtwarzacza przy ręcznej zmianie utworu')),
-        make('h2', {}, 'Muzyka'), make('ul', {class: 'ticks'},
-            make('li', {}, tiles('Wielkość okładek płyt', 'records')),
-            make('li', {}, make('button', {class: 'choice', onclick: () => {
-                if (android && !android.musicAllowed()) {
-                    android.askMusic();
-                    return;
-                }
-                choose('Katalog z muzyką', [['', 'Cały telefon'], ...musicFolders()], options.folder, (value) => { records = null; set('folder', value); });
-            }}, make('span', {class: 'grow'}, 'Katalog z muzyką', make('span', {class: 'soft small block'}, options.folder.slice(0, -1) || 'Cały telefon')), icon('chevron-right'))),
-            options.hidden.length ? make('li', {}, make('button', {class: 'choice', onclick: hiddenSheet}, make('span', {class: 'grow'}, 'Ukryte katalogi', make('span', {class: 'soft small block'}, String(options.hidden.length))), icon('chevron-right'))) : '',
-            make('li', {}, make('label', {}, make('input', {type: 'checkbox', checked: options.covers, onchange: (event) => set('covers', event.target.checked)}),
-                make('span', {}, 'Szukaj brakujących okładek w sieci', make('span', {class: 'soft small block'}, 'Wysyła wykonawcę i tytuł płyty do Deezera i iTunes'))))),
-        make('h2', {}, 'Kopia zapasowa'), make('p', {class: 'soft small'}, 'Ulubione stacje i ustawienia w jednym pliku w Pobranych.'),
-        make('div', {class: 'chips'}, chip('Zapisz', false, () => android?.save(JSON.stringify({app: 'tuneport', favorites: state.favorites, own: state.own, options})), 'download'), chip('Wczytaj', false, () => android?.pick(), 'upload')),
-        make('h2', {}, 'O aplikacji'), make('p', {}, 'Tuneport ' + (android?.version() || '')),
-        android ? make('ul', {class: 'ticks'}, make('li', {}, updateButton()), tick('updates', 'Sprawdzaj nowe wersje', 'Raz na dobę pyta GitHuba, nic o Tobie nie wysyła')) : '',
-        make('p', {class: 'small soft'}, 'Stacje: Radio Browser i lista junguler/m3u-radio-music-playlists z GitHuba. Okładki: Deezer i iTunes. Program radiowy: epg.ovh. Ikony: Tabler Icons.'));
-}
-
-// Called from Java with the text of the chosen file.
-window.restoreBackup = (text) => {
-    let backup = null;
-    try {
-        backup = JSON.parse(text);
-    } catch (error) {
-        console.error(error);
-    }
-    const stations = Array.isArray(backup?.favorites) ? backup.favorites.filter(isStation) : [];
-    if (backup?.app !== 'tuneport' || stations.length !== backup.favorites?.length) {
-        toast('To nie jest kopia z Tuneporta');
-        return;
-    }
-    openSheet('Wczytać kopię?', make('p', {}, 'Ulubionych stacji w kopii: ' + stations.length + '. Kopia zastąpi obecne ulubione, własne stacje i ustawienia.'), wideButton('check', 'Wczytaj kopię', () => closeSheet(() => {
-        state.favorites = stations;
-        setOwn((Array.isArray(backup.own) ? backup.own : []).filter(isStation).map((one) => ({...one, cats: [MINE]})));
-        state.options = {...DEFAULTS.options, ...backup.options};
-        state.options.hidden = Array.isArray(state.options.hidden) ? state.options.hidden.filter((one) => typeof one === 'string') : [];
-        state.options.alarm = cleanAlarm(state.options.alarm);
-        records = null;
-        save();
-        applyOptions();
-        tellAlarms();
-        route();
-        toast('Kopia wczytana');
-    }), 'wide'));
-};
 
 // ---- moving between screens ----
 
 const SCREENS = {ulubione: drawFavorites, radio: drawRadio, muzyka: drawMusic, szukaj: drawSearch, plyta: drawRecord, gra: drawNow, piosenki: drawSongs, znajdz: drawMusicSearch, ustawienia: drawSettings, zegar: drawFullScreen, program: drawGuide};
-const TABS = [['ulubione', 'heart', 'Ulubione'], ['radio', 'radio', 'Radio'], ['muzyka', 'music', 'Muzyka'], ['program', 'calendar-time', 'Program']];
+const TABS = [['ulubione', 'heart', t('Ulubione')], ['radio', 'radio', t('Radio')], ['muzyka', 'music', t('Muzyka')], ['program', 'calendar-time', t('Program')]];
 const scrolls = new Map(); // address -> place on the screen
 let screenName = '';
 let clockShown = false;
@@ -2147,7 +1805,10 @@ function route() {
     }
     const node = make('div');
     view.replaceChildren(node);
-    arrange(false);
+    clearTimeout(holding);
+    if (drag) {
+        dropTile();
+    }
     seeking = false;
     pinch = null;
     view.classList.toggle('tight', Boolean(pinched[screenName]) && tileSize(state.options[pinched[screenName]]) < TIGHT);
@@ -2175,7 +1836,12 @@ applyOptions();
 if (!location.hash) {
     history.replaceState(null, '', state.favorites.length ? '#/ulubione' : '#/radio');
 }
+if (sessionStorage.getItem('scroll')) { // after a change of the language
+    scrolls.set(location.hash, Number(sessionStorage.getItem('scroll')));
+    sessionStorage.removeItem('scroll');
+}
 route();
+android?.speak?.(english ? 'en' : 'pl');
 if (android) {
     window.playerState(JSON.parse(android.state()));
 }

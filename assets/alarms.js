@@ -2,7 +2,7 @@
 // Reminders of programmes and the radio alarm clock (Alarms.java wakes the phone). Both are options, and a TV has none: it shows no notifications.
 
 const LOUD = 60; // %
-const WEEK = ['pn', 'wt', 'śr', 'cz', 'pt', 'sb', 'nd'];
+const WEEK = [t('pn'), t('wt'), t('śr'), t('cz'), t('pt'), t('sb'), t('nd')];
 const freshStation = (station) => ({...stationList.all.find((one) => one.id === station.id) || station, kind: 'radio'});
 const mayRemind = () => Boolean(android?.alarms && state.options.guide && state.options.remind);
 const reminderOf = (station, from) => state.reminders.find((one) => one.station.id === station.id && one.from === from);
@@ -93,13 +93,13 @@ function reminderSheet(station, {from, title}) {
     };
     const how = reminderOf(station, from)?.how;
     const option = (value, picture, label, about) => make('button', {class: how === value ? 'choice on' : 'choice', 'aria-pressed': String(how === value), onclick: set(value)}, icon(picture),
-        make('span', {class: 'grow'}, label, make('span', {class: 'soft small block'}, about)), how === value ? icon('check') : '');
-    openSheet(title, make('p', {class: 'soft'}, station.name + ', ' + new Date(from).toLocaleString('pl-PL', {weekday: 'long', hour: '2-digit', minute: '2-digit'})),
-        option('tell', 'bell', 'Przypomnij', 'Powiadomienie 2 minuty wcześniej'), option('play', 'radio', 'Włącz wtedy tę stację', 'Zagra sama, także zamiast tego, co wtedy gra'),
-        how ? choice('trash', 'Usuń przypomnienie', set('')) : '');
+        make('span', {class: 'grow'}, label, under(about)), how === value ? icon('check') : '');
+    openSheet(title, make('p', {class: 'soft'}, station.name + ', ' + new Date(from).toLocaleString(LOCALE, {weekday: 'long', hour: '2-digit', minute: '2-digit'})),
+        option('tell', 'bell', t('Przypomnij'), t('Powiadomienie 2 minuty wcześniej')), option('play', 'radio', t('Włącz wtedy tę stację'), t('Zagra sama, także zamiast tego, co wtedy gra')),
+        how ? choice('trash', t('Usuń przypomnienie'), set('')) : '');
 }
 
-const alarmText = ({on, time, days, station}) => on && station ? [time.replace(/^0/, ''), days.length === 7 ? 'codziennie' : days.length ? WEEK.filter((name, index) => days.includes(index + 1)).join(', ') : 'jeden raz', station.name].join(', ') : 'Wyłączony';
+const alarmText = ({on, time, days, station}) => on && station ? [time.replace(/^0/, ''), days.length === 7 ? t('codziennie') : days.length ? WEEK.filter((name, index) => days.includes(index + 1)).join(', ') : t('jeden raz'), station.name].join(', ') : t('Wyłączony');
 
 // When it rings next, or 0.
 function nextRing({on, time, days, once}) {
@@ -121,12 +121,13 @@ function nextRing({on, time, days, once}) {
 function ringText(alarm) {
     const at = nextRing(alarm);
     if (!at) {
-        return 'Wyłączony, nie zadzwoni.';
+        return t('Wyłączony, nie zadzwoni.');
     }
     const days = Math.round((new Date(at).setHours(0, 0, 0, 0) - new Date().setHours(0, 0, 0, 0)) / DAY);
     const minutes = Math.ceil((at - Date.now()) / 60000);
-    const left = minutes < 60 ? minutes + ' min' : Math.floor(minutes / 60) + ' godz.' + (minutes % 60 ? ' ' + minutes % 60 + ' min' : '');
-    return `Zadzwoni ${days === 0 ? 'dzisiaj' : days === 1 ? 'jutro' : 'w ' + new Date(at).toLocaleDateString('pl-PL', {weekday: 'short'})} o ${hourOf(at)}${days < 2 ? ', za ' + left : ''}.`;
+    const left = minutes < 60 ? minutes + ' min' : t('{} godz.', Math.floor(minutes / 60)) + (minutes % 60 ? ' ' + minutes % 60 + ' min' : '');
+    return days === 0 ? t('Zadzwoni dzisiaj o {}, za {}.', hourOf(at), left) : days === 1 ? t('Zadzwoni jutro o {}, za {}.', hourOf(at), left)
+        : t('Zadzwoni za kilka dni: {}, {}.', new Date(at).toLocaleDateString(LOCALE, {weekday: 'long'}), hourOf(at));
 }
 
 function alarmSheet(done) {
@@ -168,7 +169,7 @@ function alarmSheet(done) {
         turned.checked = false;
         withNotes(() => { turned.checked = true; change({on: true}); });
     }});
-    const time = make('input', {type: 'time', 'aria-label': 'Godzina', value: alarm.time, onchange: () => /^\d\d:\d\d$/.test(time.value) && set({time: time.value})});
+    const time = make('input', {type: 'time', 'aria-label': t('Godzina'), value: alarm.time, onchange: () => /^\d\d:\d\d$/.test(time.value) && set({time: time.value})});
     const days = make('div', {class: 'chips'});
     const paint = () => days.replaceChildren(...WEEK.map((name, index) => chip(name, alarm.days.includes(index + 1), () => {
         set({days: alarm.days.includes(index + 1) ? alarm.days.filter((day) => day !== index + 1) : [...alarm.days, index + 1].sort()});
@@ -176,19 +177,16 @@ function alarmSheet(done) {
     })));
     paint();
     const loud = make('span', {});
-    const showLoud = (level) => { loud.textContent = `Głośność ${level}%`; };
+    const showLoud = (level) => { loud.textContent = t('Głośność {}%', level); };
     showLoud(alarm.level ?? LOUD);
     const stations = new Map([alarm.station, currentItem()?.kind === 'radio' ? currentItem() : null, ...state.favorites].filter(Boolean).map((station) => [station.id, station]));
-    openSheet('Budzik radiem', rings, make('ul', {class: 'ticks'}, make('li', {}, make('label', {}, turned, make('span', {}, 'Włączony'))),
-        make('li', {}, make('label', {}, make('input', {type: 'checkbox', checked: alarm.screen !== false, onchange: (event) => change({screen: event.target.checked})}),
-            make('span', {}, 'Zapal ekran i pokaż LCD', make('span', {class: 'soft small block'}, 'Także na zablokowanym telefonie. Bez tego tylko powiadomienie')))),
-        make('li', {}, make('label', {}, make('input', {type: 'checkbox', checked: alarm.note !== false, onchange: (event) => change({note: event.target.checked})}),
-            make('span', {}, 'Pokazuj, że jest ustawiony', make('span', {class: 'soft small block'}, 'Ikonka na górnym pasku i ciche powiadomienie z klawiszem „Wyłącz”'))))),
-        make('div', {class: 'field alarm-time'}, time), days, make('p', {class: 'soft small'}, 'Bez wybranych dni zadzwoni jeden raz.'),
-        make('button', {class: 'choice', onclick: () => choose('Stacja budzika', [...stations].map(([id, {name}]) => [id, name]), alarm.station.id, (id) => { set({station: stations.get(id)}); alarmSheet(done); })},
-            make('span', {class: 'grow'}, 'Stacja', make('span', {class: 'soft small block'}, alarm.station?.name || '')), icon('chevron-right')),
+    openSheet(t('Budzik radiem'), rings, make('ul', {class: 'ticks'}, make('li', {}, make('label', {}, turned, make('span', {}, t('Włączony')))),
+        make('li', {}, tickTile(t('Zapal ekran i pokaż LCD'), t('Także na zablokowanym telefonie. Bez tego tylko powiadomienie'), alarm.screen !== false, (screen) => change({screen}))),
+        make('li', {}, tickTile(t('Pokazuj, że jest ustawiony'), t('Ikonka na górnym pasku i ciche powiadomienie z klawiszem „Wyłącz”'), alarm.note !== false, (note) => change({note})))),
+        make('div', {class: 'field alarm-time'}, time), days, make('p', {class: 'soft small'}, t('Bez wybranych dni zadzwoni jeden raz.')),
+        row(t('Stacja'), alarm.station?.name || '', () => choose(t('Stacja budzika'), [...stations].map(([id, {name}]) => [id, name]), alarm.station.id, (id) => { set({station: stations.get(id)}); alarmSheet(done); })),
         make('label', {class: 'loud'}, loud, make('input', {type: 'range', min: 10, max: 100, step: 10, value: alarm.level ?? LOUD, oninput: (event) => showLoud(event.target.value), onchange: (event) => change({level: Number(event.target.value)})})),
-        make('p', {class: 'soft small'}, 'Gra głośnością alarmu, także przy wyciszonym telefonie i ściszonej muzyce. Jeśli radio nie zagra w 40 sekund, zadzwoni zwykły dźwięk alarmu.'));
+        make('p', {class: 'soft small'}, t('Gra głośnością alarmu, także przy wyciszonym telefonie i ściszonej muzyce, i przez 20 sekund robi się coraz głośniejszy. Jeśli radio nie zagra w 40 sekund, zadzwoni zwykły dźwięk alarmu.')));
 }
 
 // From a backup: only what has the right form.

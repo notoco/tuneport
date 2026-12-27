@@ -23,6 +23,9 @@ import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.Color;
 import android.graphics.Insets;
+import android.media.AudioAttributes;
+import android.media.AudioDeviceInfo;
+import android.media.AudioManager;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -335,6 +338,45 @@ public class MainActivity extends Activity {
             });
         }
 
+        // The language of the page, "pl" or "en", at each opening.
+        @JavascriptInterface
+        public void speak(String language) {
+            SharedPreferences options = getSharedPreferences("options", MODE_PRIVATE);
+            if (!language.equals(options.getString(Words.LANGUAGE, ""))) {
+                options.edit().putString(Words.LANGUAGE, language).apply();
+                Widget.show(MainActivity.this);
+            }
+        }
+
+        // Where the sound goes: "bluetooth", "headphones" or "speaker".
+        @JavascriptInterface
+        public String output() {
+            AudioManager audio = getSystemService(AudioManager.class);
+            List<AudioDeviceInfo> devices = Build.VERSION.SDK_INT >= 33
+                    ? audio.getAudioDevicesForAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build())
+                    : List.of(audio.getDevices(AudioManager.GET_DEVICES_OUTPUTS));
+            String found = "speaker";
+            for (AudioDeviceInfo device : devices) {
+                switch (device.getType()) {
+                    case AudioDeviceInfo.TYPE_BLUETOOTH_A2DP:
+                    case AudioDeviceInfo.TYPE_BLE_HEADSET:
+                    case AudioDeviceInfo.TYPE_BLE_SPEAKER:
+                    case AudioDeviceInfo.TYPE_BLE_BROADCAST:
+                    case AudioDeviceInfo.TYPE_HEARING_AID:
+                        return "bluetooth";
+                    case AudioDeviceInfo.TYPE_WIRED_HEADPHONES:
+                    case AudioDeviceInfo.TYPE_WIRED_HEADSET:
+                    case AudioDeviceInfo.TYPE_USB_HEADSET:
+                    case AudioDeviceInfo.TYPE_USB_DEVICE:
+                    case AudioDeviceInfo.TYPE_LINE_ANALOG:
+                        found = "headphones";
+                        break;
+                    default:
+                }
+            }
+            return found;
+        }
+
         @JavascriptInterface
         public String state() {
             return told;
@@ -639,7 +681,7 @@ public class MainActivity extends Activity {
             try {
                 startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(address)));
             } catch (RuntimeException exc) {
-                toast("Nie znalazłem przeglądarki");
+                toast(Words.of(MainActivity.this, "Nie znalazłem przeglądarki", "No browser found"));
             }
         }
 
@@ -717,10 +759,10 @@ public class MainActivity extends Activity {
                 try (OutputStream out = getContentResolver().openOutputStream(item)) {
                     out.write(json.getBytes(StandardCharsets.UTF_8));
                 }
-                toast("Kopia jest w Pobranych");
+                toast(Words.of(MainActivity.this, "Kopia jest w Pobranych", "The backup is in Downloads"));
             } catch (IOException | RuntimeException exc) {
                 Log.w(TAG, "copy", exc);
-                toast("Nie udało się zapisać kopii");
+                toast(Words.of(MainActivity.this, "Nie udało się zapisać kopii", "The backup could not be saved"));
             }
         }
 
@@ -733,7 +775,7 @@ public class MainActivity extends Activity {
                 try {
                     startActivityForResult(open, PICK_BACKUP);
                 } catch (ActivityNotFoundException exc) {
-                    web.evaluateJavascript("toast('Na tym urządzeniu nie ma wyboru plików')", null);
+                    web.evaluateJavascript("toast(" + JSONObject.quote(Words.of(MainActivity.this, "Na tym urządzeniu nie ma wyboru plików", "This device has no file picker")) + ")", null);
                 }
             });
         }
@@ -777,7 +819,7 @@ public class MainActivity extends Activity {
             String json = new String(Bytes.read(in, TEXT_LIMIT), StandardCharsets.UTF_8);
             web.evaluateJavascript("restoreBackup(" + JSONObject.quote(json) + ")", null);
         } catch (IOException | RuntimeException exc) {
-            toast("Nie udało się odczytać pliku");
+            toast(Words.of(MainActivity.this, "Nie udało się odczytać pliku", "The file could not be read"));
         }
     }
 
@@ -846,12 +888,12 @@ public class MainActivity extends Activity {
                 connection.disconnect();
                 url = new URL(url, next);
                 if (!url.getProtocol().startsWith("http")) {
-                    return error(400, "To nie jest adres radia.");
+                    return error(400, Words.of(MainActivity.this, "To nie jest adres radia.", "This is not a radio address."));
                 }
             }
             int code = connection.getResponseCode();
             if (code != HttpURLConnection.HTTP_OK) {
-                return error(502, "Serwer odpowiada błędem " + code + ".");
+                return error(502, Words.of(MainActivity.this, "Serwer odpowiada błędem ", "The server answers with the error ") + code + ".");
             }
             String type = String.valueOf(connection.getContentType()).toLowerCase(Locale.ROOT);
             JSONObject told = new JSONObject();
@@ -872,12 +914,12 @@ public class MainActivity extends Activity {
                     told.put("list", text);
                 }
             } else if (!type.startsWith("audio/") && !type.startsWith("video/") && !type.contains("ogg") && !type.contains("octet-stream")) {
-                return error(415, "Pod tym adresem nie ma radia, tylko " + (type.startsWith("text/html") ? "strona internetowa." : "plik innego rodzaju."));
+                return error(415, Words.of(MainActivity.this, "Pod tym adresem nie ma radia, tylko ", "There is no radio at this address, only ") + (type.startsWith("text/html") ? Words.of(MainActivity.this, "strona internetowa.", "a web page.") : Words.of(MainActivity.this, "plik innego rodzaju.", "another kind of file.")));
             }
             return reply("application/json", "no-store", new ByteArrayInputStream(told.toString().getBytes(StandardCharsets.UTF_8)));
         } catch (IOException | JSONException | RuntimeException exc) {
             Log.w(TAG, "stream", exc);
-            return error(502, "Serwer nie odpowiada.");
+            return error(502, Words.of(MainActivity.this, "Serwer nie odpowiada.", "The server does not answer."));
         } finally {
             if (connection != null) {
                 connection.disconnect();

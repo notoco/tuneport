@@ -168,21 +168,21 @@ public class Alarms extends BroadcastReceiver {
             return;
         }
         // Not a "silent" one: phones may hide the icons of those from the bar at the top. It makes no sound all the same.
-        NotificationChannel channel = new NotificationChannel("alarmSet", "Budzik jest ustawiony", NotificationManager.IMPORTANCE_DEFAULT);
+        NotificationChannel channel = new NotificationChannel("alarmSet", Words.of(context, "Budzik jest ustawiony", "Alarm is set"), NotificationManager.IMPORTANCE_DEFAULT);
         channel.setSound(null, null);
         channel.enableVibration(false);
         channel.enableLights(false);
         channel.setShowBadge(false);
         notes.createNotificationChannel(channel);
         notes.deleteNotificationChannel("set"); // of the first trial
-        String when = Instant.ofEpochMilli(at).atZone(ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("EEEE, H:mm", new Locale("pl"))) + (station.isEmpty() ? "" : ", " + station);
+        String when = Instant.ofEpochMilli(at).atZone(ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("EEEE, H:mm", Words.locale(context))) + (station.isEmpty() ? "" : ", " + station);
         RemoteViews text = new RemoteViews(context.getPackageName(), R.layout.alarm_set);
-        text.setChronometer(R.id.left, SystemClock.elapsedRealtime() + at - System.currentTimeMillis(), "Budzik za %s", true);
+        text.setChronometer(R.id.left, SystemClock.elapsedRealtime() + at - System.currentTimeMillis(), Words.of(context, "Budzik za %s", "Alarm in %s"), true);
         text.setChronometerCountDown(R.id.left, true);
         text.setTextViewText(R.id.when, when);
-        notes.notify(SET, new Notification.Builder(context, "alarmSet").setSmallIcon(R.drawable.alarm).setContentTitle("Budzik").setContentText(when).setStyle(new Notification.DecoratedCustomViewStyle()).setCustomContentView(text)
+        notes.notify(SET, new Notification.Builder(context, "alarmSet").setSmallIcon(R.drawable.alarm).setContentTitle(Words.of(context, "Budzik", "Alarm")).setContentText(when).setStyle(new Notification.DecoratedCustomViewStyle()).setCustomContentView(text)
                 .setOngoing(true).setOnlyAlertOnce(true).setShowWhen(false).setVisibility(Notification.VISIBILITY_PUBLIC).setContentIntent(open(context))
-                .addAction(new Notification.Action.Builder(null, "Wyłącz", intent(context, OFF, null)).build()).build());
+                .addAction(new Notification.Action.Builder(null, Words.of(context, "Wyłącz", "Turn off"), intent(context, OFF, null)).build()).build());
     }
 
     // A nap ends and the alarm stays for its next day; otherwise the alarm itself is turned off, and the page learns it from the mark.
@@ -272,10 +272,10 @@ public class Alarms extends BroadcastReceiver {
 
     private static void tell(Context context, String title, String station, String item, long at) {
         ZonedDateTime when = Instant.ofEpochMilli(at).atZone(ZoneId.systemDefault());
-        channel(context, "programme", "Przypomnienia o audycjach", NotificationManager.IMPORTANCE_HIGH);
+        channel(context, "programme", Words.of(context, "Przypomnienia o audycjach", "Programme reminders"), NotificationManager.IMPORTANCE_HIGH);
         context.getSystemService(NotificationManager.class).notify(TOLD, new Notification.Builder(context, "programme").setSmallIcon(R.drawable.tab_radio).setContentTitle(title)
                 .setContentText(String.format("O %d:%02d, %s", when.getHour(), when.getMinute(), station)).setContentIntent(open(context)).setAutoCancel(true)
-                .addAction(new Notification.Action.Builder(null, "Słuchaj", intent(context, LISTEN, item)).build()).build());
+                .addAction(new Notification.Action.Builder(null, Words.of(context, "Słuchaj", "Listen"), intent(context, LISTEN, item)).build()).build());
     }
 
     // ---- the alarm clock ----
@@ -289,7 +289,7 @@ public class Alarms extends BroadcastReceiver {
         volume(audio, Math.max(1, Math.round(audio.getStreamMaxVolume(AudioManager.STREAM_ALARM) * level / 100f)));
         wake(context, System.currentTimeMillis() + PATIENCE, intent(context, CHECK, null), true);
         // On top of the screen, so its keys are at hand; the sound is the radio itself.
-        NotificationChannel channel = new NotificationChannel("alarm", "Budzik radiem", NotificationManager.IMPORTANCE_HIGH);
+        NotificationChannel channel = new NotificationChannel("alarm", Words.of(context, "Budzik radiem", "Radio alarm"), NotificationManager.IMPORTANCE_HIGH);
         channel.setSound(null, null);
         context.getSystemService(NotificationManager.class).createNotificationChannel(channel);
         if (audio.getMode() != AudioManager.MODE_NORMAL) {
@@ -320,18 +320,18 @@ public class Alarms extends BroadcastReceiver {
     // No network or a silent station: the phone's own alarm sound, until it is answered.
     private static void ring(Context context) {
         store(context).edit().putBoolean("ringing", true).apply();
-        NotificationChannel channel = new NotificationChannel("ringing", "Budzik, gdy radio nie gra", NotificationManager.IMPORTANCE_HIGH);
+        NotificationChannel channel = new NotificationChannel("ringing", Words.of(context, "Budzik, gdy radio nie gra", "Alarm when the radio is silent"), NotificationManager.IMPORTANCE_HIGH);
         channel.setSound(RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM), new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build());
         channel.enableVibration(true);
         context.getSystemService(NotificationManager.class).createNotificationChannel(channel);
         context.getSystemService(NotificationManager.class).cancel(WAKING);
-        show(context, "ringing", "Radio nie odpowiada", Notification.FLAG_INSISTENT);
+        show(context, "ringing", Words.of(context, "Radio nie odpowiada", "The radio does not answer"), Notification.FLAG_INSISTENT);
     }
 
     private static void show(Context context, String channel, String text, int flags) {
-        Notification.Builder note = new Notification.Builder(context, channel).setSmallIcon(R.drawable.tab_radio).setContentTitle("Budzik").setContentText(text).setCategory(Notification.CATEGORY_ALARM).setVisibility(Notification.VISIBILITY_PUBLIC)
+        Notification.Builder note = new Notification.Builder(context, channel).setSmallIcon(R.drawable.tab_radio).setContentTitle(Words.of(context, "Budzik", "Alarm")).setContentText(text).setCategory(Notification.CATEGORY_ALARM).setVisibility(Notification.VISIBILITY_PUBLIC)
                 .setContentIntent(open(context)).setDeleteIntent(intent(context, STOP, null))
-                .addAction(new Notification.Action.Builder(null, "Wyłącz", intent(context, STOP, null)).build())
+                .addAction(new Notification.Action.Builder(null, Words.of(context, "Wyłącz", "Turn off"), intent(context, STOP, null)).build())
                 .addAction(new Notification.Action.Builder(null, "Za 10 minut", intent(context, LATER, null)).build());
         if (store(context).getBoolean("screen", true)) {
             // Lights the screen with the LCD, also over the lock; when the phone is in use, Android shows only the notification.

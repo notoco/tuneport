@@ -141,7 +141,7 @@ function placesOf(width, height) {
         parts.forEach((part) => tops.push(tops.at(-1) + part + gap));
         name.y = tops[2];
         song.y = tops[3];
-        return {upright, edge, wide, tall, print, name, song, lamps: {x: edge, y: tops[0], wide, rows: 2}, clock: {right: edge + wide, y: tops[1], tall: clockTall}, count: {right: edge + wide * .235, y: tops[1] + clockTall - wide * .072, tall: wide * .072},
+        return {upright, edge, wide, tall, print, name, song, lamps: {x: edge, y: tops[0], wide, rows: 2}, clock: {right: edge + wide, y: tops[1], tall: clockTall}, count: {right: edge + wide * .235, y: tops[1] + clockTall - wide * .072, tall: wide * .072}, outputs: {x: edge, y: tops[1], size: wide * .062, step: wide * .08},
             tones: {x: edge, y: tops[4], wide, tall: parts[4]}, meter: {x: edge, y: tops[5], wide, tall: parts[5]}, both: {x: edge, y: tops[4], wide, tall: edge + tall - tops[4]}};
     }
     const side = wide * .27;
@@ -151,7 +151,7 @@ function placesOf(width, height) {
     const under = song.y + song.pitch * DOT_ROWS + tall * .06;
     const rest = edge + tall - under;
     const clockTall = Math.min(side / 3.2, tall * .23);
-    return {upright, edge, wide, tall, print, name, song, lamps: {x: edge, y: edge, wide: wide - side - edge * .6, rows: 1}, clock: {right: edge + wide, y: edge, tall: clockTall}, count: {right: edge + wide, y: edge + clockTall + tall * .05, tall: clockTall * .46},
+    return {upright, edge, wide, tall, print, name, song, lamps: {x: edge, y: edge, wide: wide - side - edge * .6, rows: 1}, clock: {right: edge + wide, y: edge, tall: clockTall}, count: {right: edge + wide, y: edge + clockTall + tall * .05, tall: clockTall * .46}, outputs: {x: edge + wide - side, y: edge + clockTall + tall * .05, size: clockTall * .46, step: side * .19},
         tones: {x: edge, y: under, wide: wide * .56, tall: rest}, meter: {x: edge + wide * .61, y: under + rest * .1, wide: wide * .39, tall: rest * .72}, both: {x: edge, y: under, wide, tall: rest}};
 }
 
@@ -190,6 +190,35 @@ function drawLamps(pen, {x, y, wide, rows}, print, color, lamps, plate) {
     });
 }
 
+// Where the sound goes: a loudspeaker, headphones or bluetooth, the one in use lit.
+const OUTPUTS = [['speaker', 'device-speaker'], ['headphones', 'headphones'], ['bluetooth', 'bluetooth']];
+let output = '';
+let outputAt = -Infinity;
+
+function outputNow(time) {
+    if (time - outputAt > 1500) {
+        outputAt = time;
+        output = android?.output?.() || '';
+    }
+    return output;
+}
+
+function drawOutputs(pen, {x, y, size, step}, paint, only) {
+    OUTPUTS.forEach(([name, sign], index) => {
+        if (only !== undefined && name !== only) {
+            return;
+        }
+        pen.save();
+        pen.translate(x + index * step, y);
+        pen.scale(size / 24, size / 24);
+        pen.strokeStyle = paint;
+        pen.lineWidth = 2;
+        pen.lineCap = pen.lineJoin = 'round';
+        pen.stroke(new Path2D(ICONS[sign]));
+        pen.restore();
+    });
+}
+
 function tonePlaces({x, y, wide, tall}, print) {
     const scale = print * 2.2;
     const step = (wide - scale * 1.2) / (TONE_BARS.length + 1.35);
@@ -216,6 +245,7 @@ function drawPlate(places, color, amp) {
     plateDots(pen, places.song, dim);
     segments(pen, '88:88', places.clock.right, places.clock.y, places.clock.tall, '', dim);
     segments(pen, '88:88', places.count.right, places.count.y, places.count.tall, '', dim);
+    drawOutputs(pen, places.outputs, dim);
     const ink = color('print');
     pen.strokeStyle = pen.fillStyle = ink;
     pen.lineWidth = Math.max(1, print * .09);
@@ -339,12 +369,13 @@ function drawPanel(time) {
 
     const item = player.playing ? currentItem() : null;
     const day = new Date();
-    const date = day.toLocaleDateString('pl-PL', {weekday: 'long', day: 'numeric', month: 'long'});
+    const date = day.toLocaleDateString(LOCALE, {weekday: 'long', day: 'numeric', month: 'long'});
     dotText(pen, item?.name || 'Tuneport', places.name, color('--lit'), time);
     dotText(pen, item && underTitle(item) || date, places.song, color('--song'), time);
     // The colon beats the seconds.
-    const clockText = day.toLocaleTimeString('pl-PL', {hour: '2-digit', minute: '2-digit'});
+    const clockText = day.toLocaleTimeString(LOCALE, {hour: '2-digit', minute: '2-digit'});
     segments(pen, day.getMilliseconds() < 500 || calmNow ? clockText : clockText.replace(':', '_'), places.clock.right, places.clock.y, places.clock.tall, color('--lit'), '');
+    drawOutputs(pen, places.outputs, color('--lit'), outputNow(time));
     const recording = taped?.time >= 0;
     const counted = recording ? clock(taped.time).slice(-5) : item?.kind === 'track' ? trackTime() : shifted?.[0] ? '-' + clock(shifted[0]) : '';
     if (counted) {
@@ -424,7 +455,7 @@ function drawKeys() {
     }
     const item = currentItem();
     if (alarmOn) {
-        panelKeys.replaceChildren(make('div', {class: 'answers'}, answerKey('player-stop', 'Wyłącz', false), answerKey('clock', 'Za 10 minut', true)));
+        panelKeys.replaceChildren(make('div', {class: 'answers'}, answerKey('player-stop', t('Wyłącz'), false), answerKey('clock', t('Za 10 minut'), true)));
         panelKeys.dataset.look = keysLook();
         return;
     }
@@ -443,12 +474,12 @@ function turnKey(back) {
     if (!taped?.can) {
         return '';
     }
-    const node = iconButton(back ? 'rewind-backward-30' : 'rewind-forward-30', back ? 'Cofnij o 30 sekund' : 'Do przodu o 30 sekund', () => {
+    const node = iconButton(back ? 'rewind-backward-30' : 'rewind-forward-30', back ? t('Cofnij o 30 sekund') : t('Do przodu o 30 sekund'), () => {
         state.options.timeShift = true;
         save();
         tellOptions();
         resume(0); // it is remembered from a new connection on
-        toast('Cofanie włączone. Od teraz pamiętam ostatnie 3 minuty.');
+        toast(t('Cofanie włączone. Od teraz pamiętam ostatnie 3 minuty.'));
     }, back ? 'mode back' : 'mode ahead');
     node.disabled = !back || state.options.timeShift;
     return node;
@@ -467,8 +498,8 @@ function drawFullScreen(node) {
 
 // ---- it comes by itself, when something plays and nobody touches the phone ----
 
-const WAITS = [[0, 'Nigdy'], [10, 'Po 10 sekundach'], [30, 'Po 30 sekundach'], [60, 'Po minucie'], [120, 'Po 2 minutach']];
-const WHOLES = [['zegar', 'LCD, wyświetlacz wieży z zegarem'], ['gra', 'Odtwarzacz z okładką']];
+const WAITS = [[0, t('Nigdy')], [10, t('Po 10 sekundach')], [30, t('Po 30 sekundach')], [60, t('Po minucie')], [120, t('Po 2 minutach')]];
+const WHOLES = [['zegar', t('LCD, wyświetlacz wieży z zegarem')], ['gra', t('Odtwarzacz z okładką')]];
 let touchedAt = Date.now();
 let quietSince = 0; // when the sound stopped
 let cameItself = false;
@@ -489,7 +520,7 @@ function watchOver() {
     const shown = display || screenName === target;
     quietSince = player.playing ? 0 : quietSince || now;
     const watched = wait > 0 && player.playing && !document.hidden;
-    const may = watched && sheet.hidden && !arranging && !lyricsShown && !seeking && !['szukaj', 'znajdz', 'ustawienia'].includes(screenName);
+    const may = watched && sheet.hidden && !drag && !lyricsShown && !seeking && !['szukaj', 'znajdz', 'ustawienia'].includes(screenName);
     if (!shown) {
         cameItself = false;
         if (may && now - touchedAt > wait * 1000) {

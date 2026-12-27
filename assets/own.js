@@ -58,15 +58,15 @@ async function askStream(url) {
         byName.set(key, {name: key, urls: [...byName.get(key)?.urls || [], one].slice(0, 5)});
     }
     if (!byName.size) {
-        throw new Error('Na tej liście nie ma adresów stacji.');
+        throw new Error(t('Na tej liście nie ma adresów stacji.'));
     }
     return [...byName.values()];
 }
 
 function ownSheet(station, address = '') {
-    const name = make('input', {type: 'text', placeholder: 'Nazwa, może zostać pusta', 'aria-label': 'Nazwa stacji', enterkeyhint: 'go', value: station?.name || '', maxlength: 80});
-    const url = make('input', {type: 'url', placeholder: 'https://…', 'aria-label': 'Adres strumienia albo listy m3u lub pls', value: station?.urls[0] || address, enterkeyhint: 'go', autocapitalize: 'off', autocomplete: 'off', spellcheck: false});
-    const told = make('p', {class: 'soft small', role: 'status'}, 'Adres strumienia albo listy m3u lub pls.');
+    const name = make('input', {type: 'text', placeholder: t('Nazwa, może zostać pusta'), 'aria-label': t('Nazwa stacji'), enterkeyhint: 'go', value: station?.name || '', maxlength: 80});
+    const url = make('input', {type: 'url', placeholder: 'https://…', 'aria-label': t('Adres strumienia albo listy m3u lub pls'), value: station?.urls[0] || address, enterkeyhint: 'go', autocapitalize: 'off', autocomplete: 'off', spellcheck: false});
+    const told = make('p', {class: 'soft small', role: 'status'}, t('Adres strumienia albo listy m3u lub pls.'));
     const keep = (found) => {
         const byUser = name.value.trim();
         const fresh = found.map((one) => ownStation(found.length === 1 && byUser || shortName(one.name) || new URL(one.urls[0]).hostname, one.urls, found.length === 1 ? station?.id : ''));
@@ -76,11 +76,11 @@ function ownSheet(station, address = '') {
         closeSheet(() => {
             go('#/radio');
             route();
-            toast(fresh.length > 1 ? 'Dodane stacje: ' + fresh.length : (station ? 'Zmieniona: ' : 'Dodana: ') + fresh[0].name);
+            toast(fresh.length > 1 ? t('Dodane stacje: {}', fresh.length) : t(station ? 'Zmieniona: {}' : 'Dodana: {}', fresh[0].name));
         });
     };
-    const anyway = make('button', {type: 'button', class: 'button quiet wide', hidden: true, onclick: () => keep([{name: '', urls: [url.value.trim()]}])}, 'Zapisz mimo to');
-    const send = make('button', {class: 'button wide'}, station ? 'Sprawdź i zapisz' : 'Sprawdź i dodaj');
+    const anyway = make('button', {type: 'button', class: 'button quiet wide', hidden: true, onclick: () => keep([{name: '', urls: [url.value.trim()]}])}, t('Zapisz mimo to'));
+    const send = make('button', {class: 'button wide'}, station ? t('Sprawdź i zapisz') : t('Sprawdź i dodaj'));
     const form = make('form', {class: 'own', onsubmit: async (event) => {
         event.preventDefault();
         let text = url.value.trim();
@@ -89,12 +89,12 @@ function ownSheet(station, address = '') {
         }
         anyway.hidden = true;
         if (!isUrl(text)) {
-            told.textContent = 'Wpisz adres, na przykład https://radio.pl/stream.mp3';
+            told.textContent = t('Wpisz adres, na przykład https://radio.pl/stream.mp3');
             url.focus();
             return;
         }
         send.disabled = true;
-        told.textContent = 'Sprawdzam…';
+        told.textContent = t('Sprawdzam…');
         try {
             const found = await askStream(text);
             if (form.isConnected) {
@@ -106,7 +106,7 @@ function ownSheet(station, address = '') {
         }
         send.disabled = false;
     }}, station ? name : '', url, told, send, anyway); // a new one gets its name from the server
-    openSheet(station ? 'Zmień stację' : 'Własna stacja', form);
+    openSheet(station ? t('Zmień stację') : t('Własna stacja'), form);
     if (!url.value) {
         url.focus();
     }
@@ -117,7 +117,7 @@ function dropOwn(station) {
     state.favorites = state.favorites.filter((one) => one.id !== station.id);
     setOwn(state.own.filter((one) => one.id !== station.id));
     route();
-    toast('Usunięta: ' + station.name, 'Cofnij', () => {
+    toast(t('Usunięta: {}', station.name), t('Cofnij'), () => {
         state.favorites = before.favorites;
         setOwn(before.own);
         route();

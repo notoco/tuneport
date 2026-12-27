@@ -117,20 +117,15 @@ input[type=checkbox]:checked::after { content: ''; width: .35rem; height: .7rem;
 .tile > .icon { position: absolute; top: .25rem; right: .25rem; place-items: start end; padding: .45rem; }
 .tile > .to-guide { right: auto; left: .25rem; place-items: start; }
 .tile > .icon svg { width: 1.4rem; height: 1.4rem; padding: .15rem; border-radius: 50%; background: var(--card); box-sizing: content-box; }
-/* Tiles made small with two fingers: no room for the heart (a held tile gets it), and one line of the name. */
-.tight .tile > .icon { display: none; }
+/* Tiles made small with two fingers: smaller signs in the corners, and one line of the name. */
+.tight .tile > .icon { top: 0; right: 0; width: 1.9rem; height: 1.9rem; padding: .1rem; }
+.tight .tile > .to-guide { right: auto; left: 0; }
+.tight .tile > .icon svg { width: 1rem; height: 1rem; }
 .tight .tile > button:first-child { padding: .35rem; border-radius: 1rem; }
 .tight .tile .name { -webkit-line-clamp: 1; margin-top: .2rem; padding: 0; font-size: .75rem; overflow-wrap: anywhere; }
 .tight .tile .cut { display: none; }
-/* Favorites being arranged. */
-.tile > .remove, .done { display: none; }
-.arranging .tile > .remove { display: grid; color: var(--danger); }
-.arranging .done { display: inline-flex; min-height: 2.5rem; margin-right: .5rem; }
-.arranging .done ~ .icon { display: none; }
-.arranging .tile { touch-action: none; }
-.arranging .tile > .to-guide { display: none; }
-.arranging.tight .tile > .remove { top: 0; right: 0; width: 2.1rem; height: 2.1rem; padding: .1rem; }
-.arranging.tight .tile > .remove svg { width: 1.05rem; height: 1.05rem; }
+/* A favorite being moved. */
+.moving .tile { touch-action: none; }
 .dragged { z-index: 2; filter: drop-shadow(0 .4rem .8rem var(--shade)); }
 
 .cover { position: relative; display: grid; place-items: center; flex: none; width: 100%; aspect-ratio: 1; border-radius: .875rem; overflow: hidden; background: var(--tip); color: var(--soft); }

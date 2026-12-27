@@ -1,0 +1,224 @@
+'use strict';
+// The settings: the layout of DESIGN.md, chapter 6, and what they change at once.
+
+const ACCENTS = {
+    green: t('Zielony'), emerald: t('Szmaragdowy'), teal: t('Morski'), cyan: t('Turkusowy'), azure: t('Błękitny'), blue: t('Niebieski'),
+    indigo: t('Indygo'), violet: t('Fioletowy'), purple: t('Purpurowy'), magenta: t('Fuksja'), pink: t('Różowy'), crimson: t('Malinowy'),
+    red: t('Czerwony'), orange: t('Pomarańczowy'), amber: t('Bursztynowy'), yellow: t('Żółty'), lime: t('Limonkowy'), graphite: t('Grafitowy'),
+};
+const GLOWS = [['turquoise', t('Turkusowy')], ['ice', t('Lodowy, jak w Sony')], ['amber', t('Bursztynowy')], ['green', t('Zielony')], ['red', t('Czerwony')], ['blue', t('Niebieski')]];
+const OWN = ['tower', 'amp']; // looks with colours of their own
+const knownAccent = (name) => Object.hasOwn(ACCENTS, name) ? name : 'green';
+
+function tellOptions() {
+    const {light, level, songCovers, shuffle, repeat, timeShift, glow, stock} = state.options;
+    android?.options(Boolean(light), Boolean(level), Boolean(songCovers), Boolean(shuffle), [0, 1, 2].includes(repeat) ? repeat : 0, soundNow().join(), Boolean(timeShift), String(glow), Boolean(stock));
+}
+
+// The widget is drawn in Java, also when the app is closed, so it gets the colours of both the day and the night.
+let toldLook = '';
+function tellLook() {
+    if (!android?.look) {
+        return;
+    }
+    const name = knownAccent(state.options.accent) === 'green' ? '[data-accent]' : `[data-accent=${state.options.accent}]`;
+    const rules = [...document.styleSheets].flatMap((sheet) => [...sheet.cssRules]).filter((rule) => rule.selectorText?.replaceAll('"', '').includes(name));
+    const pair = (dark) => {
+        const {style} = rules.find((rule) => rule.selectorText.includes('data-theme') === dark);
+        return [style.getPropertyValue('--accent').trim(), style.getPropertyValue('--on-accent').trim() || '#ffffff'];
+    };
+    const now = getComputedStyle(document.documentElement);
+    const look = JSON.stringify({theme: state.options.theme, lit: now.getPropertyValue('--lit').trim(), song: now.getPropertyValue('--song').trim(), light: pair(false), dark: pair(true)});
+    if (look !== toldLook) {
+        toldLook = look;
+        android.look(look);
+    }
+}
+
+function applyOptions() {
+    const {theme, accent, size} = state.options;
+    const tower = theme === 'tower';
+    const dark = tower || theme === 'dark' || (theme === 'auto' && (android ? android.nightMode() : matchMedia('(prefers-color-scheme: dark)').matches));
+    document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+    document.documentElement.dataset.accent = knownAccent(accent);
+    document.documentElement.style.setProperty('--text-scale', size);
+    document.documentElement.style.setProperty('--stations', tileSize(state.options.stations));
+    document.documentElement.style.setProperty('--records', tileSize(state.options.records));
+    const amp = theme === 'amp';
+    document.documentElement.classList.toggle('hifi', tower);
+    document.documentElement.classList.toggle('amp', amp);
+    document.documentElement.dataset.glow = GLOWS.some(([name]) => name === state.options.glow) ? state.options.glow : 'turquoise';
+    android?.bars(dark, screenName === 'zegar' ? 0 : tower ? 0x17181b : amp ? 0xc9c5bb : dark ? 0 : 0xf2f6f0);
+    tellOptions();
+    tellLook();
+}
+
+function musicFolders() {
+    const counts = new Map();
+    for (const folder of new Set(JSON.parse(android?.tracks() || '[]').map((track) => track.folder))) {
+        const parts = folder.split('/').filter(Boolean);
+        parts.forEach((part, index) => {
+            const path = parts.slice(0, index + 1).join('/') + '/';
+            counts.set(path, (counts.get(path) || 0) + 1);
+        });
+    }
+    return [...counts].sort(([one], [two]) => natural.compare(one, two)).map(([path, count]) => [path, path.slice(0, -1) + (count > 1 ? t(' (płyt: {})', count) : '')]);
+}
+
+// Called from Java with the text of the chosen file.
+window.restoreBackup = (text) => {
+    let backup = null;
+    try {
+        backup = JSON.parse(text);
+    } catch (error) {
+        console.error(error);
+    }
+    const stations = Array.isArray(backup?.favorites) ? backup.favorites.filter(isStation) : [];
+    if (backup?.app !== 'tuneport' || stations.length !== backup.favorites?.length) {
+        toast(t('To nie jest kopia z Tuneporta'));
+        return;
+    }
+    openSheet(t('Wczytać kopię?'), make('p', {}, t('Ulubionych stacji w kopii: {}. Kopia zastąpi obecne ulubione, własne stacje i ustawienia.', stations.length)), wideButton('check', t('Wczytaj kopię'), () => closeSheet(() => {
+        state.favorites = stations;
+        setOwn((Array.isArray(backup.own) ? backup.own : []).filter(isStation).map((one) => ({...one, cats: [MINE]})));
+        state.options = {...DEFAULTS.options, ...backup.options};
+        state.options.hidden = Array.isArray(state.options.hidden) ? state.options.hidden.filter((one) => typeof one === 'string') : [];
+        state.options.alarm = cleanAlarm(state.options.alarm);
+        records = null;
+        save();
+        applyOptions();
+        tellAlarms();
+        route();
+        toast(t('Kopia wczytana'));
+    }), 'wide'));
+};
+
+const SOURCES = [
+    [t('Lista stacji'), 'Radio Browser', 'https://www.radio-browser.info'],
+    [t('Lista stacji'), 'm3u-radio-music-playlists', 'https://github.com/junguler/m3u-radio-music-playlists'],
+    [t('Program radiowy'), 'epg.ovh', 'https://epg.ovh'],
+    [t('Okładki'), 'Deezer', 'https://developers.deezer.com'],
+    [t('Okładki płyt'), 'iTunes Search API', 'https://performance-partners.apple.com/search-api'],
+    [t('Teksty piosenek'), 'LRCLIB', 'https://lrclib.net'],
+    [t('Odtwarzacz'), 'AndroidX Media3', 'https://github.com/androidx/media'],
+    [t('Ikony'), 'Tabler Icons', 'https://tabler.io/icons'],
+    [t('Czcionka klawiszy'), 'Michroma', 'https://fonts.google.com/specimen/Michroma'],
+    [t('Czcionka wyświetlacza'), 'Handjet', 'https://fonts.google.com/specimen/Handjet'],
+];
+
+function drawSettings(node) {
+    const {options} = state;
+    const set = (name, value) => {
+        options[name] = value;
+        save();
+        applyOptions();
+        route();
+        tellAlarms();
+    };
+    const setGuide = (on) => {
+        set('guide', on);
+        if (on) {
+            guide.asked = 0;
+            watchGuide().then(() => toast(t('Program ma stacji: {}', stationList.all.filter((station) => programmeOf(station).length).length)))
+                .catch((error) => { console.error(error); toast(t('Nie udało się pobrać programu. Spróbuję później.')); });
+        }
+    };
+    const setLanguage = (value) => {
+        options.language = value;
+        save();
+        sessionStorage.setItem('scroll', window.scrollY);
+        location.reload(); // all texts are drawn anew
+    };
+    const chooseCar = () => {
+        const devices = JSON.parse(android.devices());
+        window.bluetoothGiven = devices ? null : () => screenName === 'ustawienia' && chooseCar();
+        if (devices) {
+            choose(t('Graj po połączeniu z'), [['', t('Wyłączone')], ...devices], options.car[0], (address) => {
+                android.playAfter(address);
+                set('car', [address, devices.find(([one]) => one === address)?.[1] || '']);
+            });
+        }
+    };
+    const chooseFolder = () => {
+        if (android && !android.musicAllowed()) {
+            android.askMusic();
+        } else {
+            choose(t('Katalog z muzyką'), [['', t('Cały telefon')], ...musicFolders()], options.folder, (value) => { records = null; set('folder', value); });
+        }
+    };
+    const listed = under(state.listed ? t('Pobrana {}', new Date(state.listed).toLocaleDateString(LOCALE, {day: 'numeric', month: 'long'})) : t('Dołączona do apki'));
+    let busy = false;
+    const refresh = async () => {
+        if (busy) {
+            return;
+        }
+        busy = true;
+        listed.textContent = t('Pobieram…');
+        try {
+            await refreshStations();
+            listed.textContent = t('Pobrana teraz, stacji: {}', stationList.all.length);
+        } catch (error) {
+            console.error(error);
+            listed.textContent = t('Nie udało się pobrać. Zostaje poprzednia lista.');
+        }
+        busy = false;
+    };
+
+    // The kinds of tiles: one of a few by chips, on or off, and what opens a sheet.
+    const section = (title, ...tiles) => tiles.some(Boolean) ? [make('h2', {}, title), make('ul', {class: 'ticks'}, tiles.filter(Boolean).map((tile) => make('li', {}, tile)))] : '';
+    const sign = (name, value, label, inside, kind) => make('button', {class: options[name] === value ? `chip ${kind} on` : `chip ${kind}`, 'aria-label': label, title: label, 'aria-pressed': String(options[name] === value), onclick: () => set(name, value)}, inside);
+    const theme = (value, label, image) => sign('theme', value, label, icon(image), 'bare');
+    const letters = (value, label) => sign('size', value, label, make('span', {}, 'A'), 'letter');
+    const look = (value, label, about, image) => make('button', {class: options.theme === value ? 'choice on' : 'choice', 'aria-pressed': String(options.theme === value), onclick: () => set('theme', options.theme === value ? 'auto' : value)}, icon(image),
+        make('span', {class: 'grow'}, label, under(about)), options.theme === value ? icon('check') : '');
+    const swatches = (title, name, colors, current) => [make('h2', {}, title), make('div', {class: 'swatches'}, colors.map(([value, label]) => make('button', {
+        class: 'swatch', ['data-' + name]: value, title: label, 'aria-label': label, 'aria-pressed': String(value === current), onclick: () => set(name, value)}, make('i'))))];
+    const tick = (name, label, about) => tickTile(label, about, options[name], (on) => set(name, on));
+    const list = (name, label, choices, about = '') => row(label, (choices.find(([value]) => value === options[name]) || choices[0])[1] + about, () => choose(label, choices, options[name], (value) => set(name, value)));
+    const tiles = (name, label) => row(label, t('{}, także dwoma palcami', percent(options[name])), () => choose(label, SIZES.map((value) => [value, percent(value)]), options[name], (value) => set(name, value)));
+
+    const alarms = android?.alarms && !android.tv?.();
+    const alarmLabel = under(alarmText(options.alarm));
+    window.alarmChanged = () => { alarmLabel.textContent = alarmText(state.options.alarm); };
+    const soundLabel = under(soundName());
+    const coloured = !OWN.includes(options.theme);
+    add(node, underLine(t('Ustawienia')),
+        make('h2', {}, t('Wygląd')), make('div', {class: 'chips'}, theme('auto', t('Jak w telefonie'), 'device-mobile'), theme('light', t('Jasny'), 'sun'), theme('dark', t('Ciemny'), 'moon')),
+        look('tower', t('Wieża z lat 90.'), t('Klawisze i świecący wyświetlacz'), 'radio'), look('amp', t('Wzmacniacz z lat 70.'), t('Aluminium, drewno i wskaźniki wychyłowe'), 'gauge'),
+        options.theme === 'tower' ? swatches(t('Kolor wyświetlacza'), 'glow', GLOWS, document.documentElement.dataset.glow) : '',
+        coloured ? swatches(t('Kolor akcentu'), 'accent', Object.entries(ACCENTS), knownAccent(options.accent)) : '',
+        make('h2', {}, t('Wielkość tekstu')), make('div', {class: 'chips'}, letters(.9, t('Mała')), letters(1, t('Zwykła')), letters(1.15, t('Duża')), letters(1.3, t('Bardzo duża'))),
+        make('h2', {}, t('Język')), make('div', {class: 'chips'}, [['', t('Jak w telefonie')], ['pl', 'Polski'], ['en', 'English']].map(([value, label]) => chip(label, options.language === value, () => setLanguage(value)))),
+        section(t('Radio'), tiles('stations', t('Wielkość kafelków stacji')),
+            tick('timeShift', t('Cofanie radia'), t('Pamięta ostatnie 3 minuty stacji. Działa od następnego połączenia')),
+            tick('songCovers', t('Okładka granej piosenki'), t('Wysyła wykonawcę i tytuł do Deezera')),
+            tick('stock', t('Większy zapas na trasę'), t('Do 30 sekund dźwięku na dziury w zasięgu. Zanim się uzbiera, przez kilkanaście minut radio gra o 3% wolniej')),
+            tick('light', t('Oszczędzaj dane poza Wi-Fi'), t('Lżejszy strumień, jeśli stacja go ma. Działa od następnego połączenia')),
+            row(t('Odśwież listę stacji'), listed, refresh, 'refresh')),
+        alarms && section(t('Budzik radiem'), row(t('Ustaw budzik'), alarmLabel, () => alarmSheet(() => window.alarmChanged()))),
+        section(t('Program radiowy'), tickTile(t('Pokazuj program'), t('Co jest na antenie i co będzie potem, na osobnym ekranie, w odtwarzaczu i na LCD. Raz na dobę pobiera program z epg.ovh, około 0,4 MB'), options.guide, setGuide),
+            options.guide && tick('guideAbout', t('Opisy audycji'), t('W programie stacji, jeśli audycja ma opis. Bez tego same nazwy')),
+            options.guide && alarms && tick('remind', t('Przypomnienia o audycjach'), t('Stuknij audycję w programie stacji: powiadomienie albo samo włączenie radia') + (options.remind && state.reminders.length ? t('. Ustawione: {}', state.reminders.length) : ''))),
+        section(t('Muzyka'), tiles('records', t('Wielkość okładek płyt')),
+            row(t('Katalog z muzyką'), options.folder.slice(0, -1) || t('Cały telefon'), chooseFolder),
+            options.hidden.length && row(t('Ukryte katalogi'), String(options.hidden.length), hiddenSheet),
+            tick('covers', t('Szukaj brakujących okładek w sieci'), t('Wysyła wykonawcę i tytuł płyty do Deezera i iTunes'))),
+        section(t('Dźwięk'), row(t('Korektor dźwięku'), soundLabel, () => soundSheet(() => { soundLabel.textContent = soundName(); })),
+            tick('level', t('Wyrównuj głośność'), t('Stacje i płyty grają podobnie głośno')),
+            list('spectrum', t('Analizator widma'), SPECTRA),
+            tick('laser', t('Dźwięk lasera CD'), t('Silniczek odtwarzacza przy ręcznej zmianie utworu'))),
+        section(t('Samo włączanie'), tick('resume', t('Graj od razu po otwarciu'), t('Ostatnią stację albo płytę')),
+            android && row(t('Graj po połączeniu z Bluetooth'), options.car[0] ? options.car[1] : t('Wyłączone. Na przykład z autem'), chooseCar),
+            list('wholeAfter', t('Włączaj pełny ekran'), WAITS, options.wholeAfter ? t(' bez dotykania, gdy coś gra') : ''),
+            options.wholeAfter && list('whole', t('Co na pełnym ekranie'), WHOLES)),
+        android?.canPin?.() && section(t('Ekran główny'), row(t('Dodaj widget'), t('Co gra, klawisze i pierwsze pięć ulubionych stacji'), () => android.pin())),
+        make('h2', {}, t('Kopia zapasowa')), make('p', {class: 'soft small'}, t('Ulubione stacje i ustawienia w jednym pliku w Pobranych.')),
+        make('div', {class: 'chips'}, chip(t('Zapisz'), false, () => android?.save(JSON.stringify({app: 'tuneport', favorites: state.favorites, own: state.own, options})), 'download'), chip(t('Wczytaj'), false, () => android?.pick(), 'upload')),
+        make('h2', {}, t('O aplikacji')), make('p', {}, 'Tuneport ' + (android?.version() || '')),
+        make('p', {class: 'soft small'}, t('Polskie radia i muzyka z telefonu, bez kont i śledzenia. Nazwy i loga stacji należą do ich właścicieli.')),
+        android && make('ul', {class: 'ticks'}, make('li', {}, updateButton()), make('li', {}, tick('updates', t('Sprawdzaj nowe wersje'), t('Raz na dobę pyta GitHuba, nic o Tobie nie wysyła')))),
+        make('div', {class: 'chips'}, chip(t('Strona projektu'), false, () => openPage('https://github.com/notoco/tuneport'), 'external-link'), chip(t('Źródła i linki'), false, sourcesSheet, 'link')));
+}
+
+const openPage = (address) => android ? android.open(address) : window.open(address);
+const sourcesSheet = () => openSheet(t('Źródła i linki'), SOURCES.map(([about, name, address]) => row(name, about, () => openPage(address), 'link')));
