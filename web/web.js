@@ -248,7 +248,7 @@ function picture(station) {
     const box = make('span', {class: station.pale ? 'cover logo pale' : 'cover logo'}, make('b', {}, initials));
     const logos = [...new Set([station.logo, ...station.logos || []].filter(Boolean).map(secure))];
     if (logos.length) {
-        const image = make('img', {alt: '', loading: 'lazy', src: logos.shift()});
+        const image = make('img', {alt: '', draggable: false, loading: 'lazy', src: logos.shift()});
         image.addEventListener('error', () => logos.length ? image.src = logos.shift() : image.remove());
         box.append(image);
     }
@@ -283,6 +283,47 @@ function drawFavorites() {
     loved.replaceChildren(...state.favorites.map((station) => tile(station, state.favorites)));
     lovedNone.hidden = state.favorites.length > 0;
     show();
+}
+
+// A favorite is moved by dragging it with the mouse; the others make room at once.
+let held = null;
+loved.addEventListener('pointerdown', (event) => {
+    const node = event.target.closest('.tile');
+    held = node && event.pointerType === 'mouse' && event.button === 0 ? {node, x: event.clientX, y: event.clientY, moved: false} : null;
+});
+document.addEventListener('pointermove', (event) => {
+    if (!held || !held.moved && Math.hypot(event.clientX - held.x, event.clientY - held.y) < 8) {
+        return;
+    }
+    held.moved = true;
+    held.node.classList.add('held');
+    document.body.classList.add('moving');
+    const over = document.elementFromPoint(event.clientX, event.clientY)?.closest('.tile');
+    if (over && over !== held.node && over.parentNode === loved) {
+        const tiles = [...loved.children];
+        over[tiles.indexOf(over) > tiles.indexOf(held.node) ? 'after' : 'before'](held.node);
+    }
+});
+for (const name of ['pointerup', 'pointercancel']) {
+    document.addEventListener(name, () => {
+        const moved = held?.moved;
+        held = null;
+        if (!moved) {
+            return;
+        }
+        document.body.classList.remove('moving');
+        const order = [...loved.children].map((node) => state.favorites.find((one) => one.id === node.dataset.id));
+        among = among === state.favorites ? order : among; // next and previous follow the new order
+        state.favorites = order;
+        save();
+        // Letting go is not a press of the tile.
+        const quiet = (event) => event.stopPropagation();
+        document.addEventListener('click', quiet, {capture: true});
+        setTimeout(() => {
+            document.removeEventListener('click', quiet, {capture: true});
+            drawFavorites();
+        });
+    });
 }
 
 function drawStations() {

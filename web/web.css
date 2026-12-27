@@ -12,6 +12,8 @@
 .volume svg { flex: none; }
 [hidden] { display: none !important; }
 .chips { margin: .75rem 0; }
+.held { opacity: .45; }
+.moving, .moving * { cursor: grabbing !important; user-select: none; }
 footer { margin-top: 2.5rem; color: var(--soft); }
 footer a { color: var(--accent); }
 /* the pictures come straight from the stations, so they need a ground of their own */
