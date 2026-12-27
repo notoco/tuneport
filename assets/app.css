@@ -67,11 +67,9 @@ p { margin: 0 0 .75rem; }
 .small { font-size: .875rem; }
 .block { display: block; }
 .row { display: flex; align-items: center; gap: .5rem; }
-.wrap { flex-wrap: wrap; }
 .grow { flex: 1; min-width: 0; }
 .cut { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 svg { fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
-svg.danger.danger { color: var(--danger); }
 
 .head { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; gap: .15rem; margin: 0 -1rem; padding: .6rem 1rem; background: var(--ground); }
 .head h1 { flex: 1; min-width: 0; }
@@ -521,6 +519,9 @@ body { --meter: 5.5rem; }
 .whole .keys .answers button { max-width: 22rem; height: 6rem; font-size: 1rem; color: var(--lit); }
 
 /* The programme of a station and the alarm clock. */
+.rings { margin: 0 0 .75rem; color: var(--accent); font-weight: 500; }
+.loud { display: block; margin: .25rem 0 .5rem; }
+.loud input { width: 100%; height: 48px; margin: 0; accent-color: var(--accent); }
 .alarm-time input { width: 100%; min-height: 3.6rem; padding: .4rem 1rem; border: 0; border-radius: .3rem; background: var(--card); color: var(--accent); font: inherit; font-size: 1.8rem; }
 .hifi .alarm-time input { background: var(--glass); box-shadow: inset 0 0 0 1px #23282b; font: 400 2.2rem Display, monospace; }
 .amp .alarm-time input { background: #1a120b; color: var(--lit); }

@@ -217,6 +217,15 @@ public class MainActivity extends Activity {
         }
     }
 
+    // Back from the shade, where the alarm may have been turned off.
+    @Override
+    public void onWindowFocusChanged(boolean focused) {
+        super.onWindowFocusChanged(focused);
+        if (focused) {
+            web.evaluateJavascript("window.lookAtAlarm?.()", null);
+        }
+    }
+
     @Override
     protected void onPause() {
         super.onPause();
@@ -447,6 +456,11 @@ public class MainActivity extends Activity {
                 runOnUiThread(() -> requestPermissions(new String[] {Manifest.permission.POST_NOTIFICATIONS}, ASK_NOTES));
             }
             return given;
+        }
+
+        @JavascriptInterface
+        public boolean alarmTurnedOff() {
+            return Alarms.turnedOff(MainActivity.this);
         }
 
         @JavascriptInterface

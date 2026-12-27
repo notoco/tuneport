@@ -10,6 +10,8 @@ import android.content.Intent;
 import android.content.IntentFilter;
 import android.content.SharedPreferences;
 import android.database.Cursor;
+import android.media.AudioFocusRequest;
+import android.media.AudioManager;
 import android.net.ConnectivityManager;
 import android.net.Network;
 import android.net.Uri;
@@ -96,6 +98,7 @@ public class PlayerService extends MediaLibraryService {
     static final String PLAY_FAVORITE = "pl.domowe.tuneport.PLAY_FAVORITE";
     static final String REST = "pl.domowe.tuneport.REST";
     static final String STEP = "pl.domowe.tuneport.STEP";
+    static final String AS_ALARM = "alarm"; // an extra of PLAY_THIS: heard also when the phone is silenced
     private static final long STOCKED = 30_000; // ms of sound waiting for a hole in the network
     private static final float SLOWER = .97f; // so the stock grows; the pitch stays
     static final String REPEAT = "repeat"; // a Player.RepeatMode, for music
@@ -138,6 +141,7 @@ public class PlayerService extends MediaLibraryService {
     private Library library;
     private String buttons = "";
     private boolean inCar;
+    private AudioFocusRequest alarmFocus; // only while the alarm clock plays
     private final ConnectivityManager.NetworkCallback networks = new ConnectivityManager.NetworkCallback() {
         private Network last;
 
@@ -191,7 +195,7 @@ public class PlayerService extends MediaLibraryService {
         player = new ExoPlayer.Builder(this, renderers)
                 .setMediaSourceFactory(new DefaultMediaSourceFactory(new ResolvingDataSource.Factory(new DefaultDataSource.Factory(this, timeShift), this::choose),
                         new DefaultExtractorsFactory().setConstantBitrateSeekingEnabled(true))) // so a recording in AAC can be moved along
-                .setAudioAttributes(new AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).build(), true)
+                .setAudioAttributes(sound(C.USAGE_MEDIA), true)
                 .setHandleAudioBecomingNoisy(true)
                 .setWakeMode(C.WAKE_MODE_NETWORK)
                 .build();
@@ -241,6 +245,7 @@ public class PlayerService extends MediaLibraryService {
                     mute(false);
                 }
                 session.getPlayer().setMediaItems(items, index, C.TIME_UNSET);
+                asAlarm(intent.getBooleanExtra(AS_ALARM, false));
                 session.getPlayer().prepare();
                 session.getPlayer().play();
                 remember(this, json, index);
@@ -352,6 +357,29 @@ public class PlayerService extends MediaLibraryService {
             player.seekToNextMediaItem();
         } else if (step < 0) {
             player.seekToPreviousMediaItem();
+        }
+    }
+
+    private static AudioAttributes sound(int usage) {
+        return new AudioAttributes.Builder().setUsage(usage).setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).build();
+    }
+
+    // The alarm clock plays as alarms do: with their volume, and in spite of the silent mode. The player asks others for silence only for music, so here it is done by hand.
+    private void asAlarm(boolean on) {
+        if (on == (alarmFocus != null)) {
+            return;
+        }
+        AudioManager audio = getSystemService(AudioManager.class);
+        if (on) {
+            alarmFocus = new AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
+                    .setAudioAttributes(new android.media.AudioAttributes.Builder().setUsage(android.media.AudioAttributes.USAGE_ALARM).setContentType(android.media.AudioAttributes.CONTENT_TYPE_MUSIC).build()).build();
+            player.setAudioAttributes(sound(C.USAGE_ALARM), false);
+            audio.requestAudioFocus(alarmFocus);
+        } else {
+            audio.abandonAudioFocusRequest(alarmFocus);
+            alarmFocus = null;
+            player.setAudioAttributes(sound(C.USAGE_MEDIA), true);
+            Alarms.restore(this);
         }
     }
 
@@ -792,6 +820,7 @@ public class PlayerService extends MediaLibraryService {
             }
             paused = true;
             super.pause();
+            asAlarm(false);
         }
 
         @Override
@@ -811,6 +840,7 @@ public class PlayerService extends MediaLibraryService {
         @Override
         public void setMediaItems(List<MediaItem> items, int index, long position) {
             paused = false;
+            asAlarm(false);
             endRecording();
             timeShift.stop();
             if (muted) {

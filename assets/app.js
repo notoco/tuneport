@@ -69,7 +69,7 @@ const DEFAULTS = {
     update: null, // {at, list}: what GitHub told about versions
     listed: 0, // when the list of stations was downloaded
     covers: {}, // folder -> {at, found, query}: covers looked for in the net
-    options: {theme: 'tower', accent: 'green', size: 1, stations: 1, records: 1, folder: '', hidden: [], covers: true, light: false, level: false, songCovers: true, shuffle: false, repeat: 0, sound: [0, 0, 0, 0, 0, 0, 0], spectrum: 'tower', glow: 'turquoise', timeLeft: false, timeShift: false, stock: false, resume: false, laser: false, guide: false, guideAbout: true, remind: false, alarm: {on: false, time: '07:00', days: [1, 2, 3, 4, 5], once: 0, station: null, screen: true}, updates: true, car: ['', ''], wholeAfter: 30, whole: 'zegar'},
+    options: {theme: 'tower', accent: 'green', size: 1, stations: 1, records: 1, folder: '', hidden: [], covers: true, light: false, level: false, songCovers: true, shuffle: false, repeat: 0, sound: [0, 0, 0, 0, 0, 0, 0], spectrum: 'tower', glow: 'turquoise', timeLeft: false, timeShift: false, stock: false, resume: false, laser: false, guide: false, guideAbout: true, remind: false, alarm: {on: false, time: '07:00', days: [], once: 0, station: null, screen: true, level: 60, note: true}, updates: true, car: ['', ''], wholeAfter: 30, whole: 'zegar'},
 };
 
 function readState(text) {
@@ -374,12 +374,14 @@ function underTitle(item) {
 function showPlayer() {
     const item = currentItem();
     const full = screenName === 'gra' || screenName === 'zegar';
-    document.body.classList.toggle('playing', Boolean(item));
+    const told = Boolean(item) && screenName !== 'ustawienia'; // the settings have the whole screen
+    const bar = told && !full;
+    document.body.classList.toggle('playing', told);
     document.body.classList.toggle('full', full);
     document.body.classList.toggle('spectral', Boolean(spectrumStyle()));
     fitStatusBar();
-    now.hidden = !item || full;
-    if (item && !full) {
+    now.hidden = !bar;
+    if (bar) {
         now.replaceChildren(spectrumNode(),
             make('button', {class: 'what', 'aria-label': 'Pokaż odtwarzacz: ' + item.name, onclick: () => go('#/gra')}, playingPicture(item),
                 make('span', {class: 'grow words'}, make('span', {class: 'cut rolls'}, item.name), make('span', {class: 'cut soft small rolls'}, underTitle(item) || (item.kind === 'radio' ? 'Radio' : item.album)))),
@@ -2033,6 +2035,7 @@ function drawSettings(node) {
     const tick = (name, label, about) => make('li', {}, make('label', {}, make('input', {type: 'checkbox', checked: Boolean(options[name]), onchange: (event) => set(name, event.target.checked)}),
         make('span', {}, label, make('span', {class: 'soft small block'}, about))));
     const alarmLabel = make('span', {class: 'soft small block'}, alarmText(options.alarm));
+    window.alarmChanged = () => { alarmLabel.textContent = alarmText(state.options.alarm); };
     const soundLabel = make('span', {class: 'soft small block'}, soundName());
     let busy = false;
     add(node, underLine('Ustawienia'),
@@ -2069,7 +2072,8 @@ function drawSettings(node) {
             tick('timeShift', 'Cofanie radia', 'Pamięta ostatnie 3 minuty stacji. Działa od następnego połączenia'),
             tick('stock', 'Większy zapas na trasę', 'Do 30 sekund dźwięku na dziury w zasięgu. Zanim się uzbiera, przez kilkanaście minut radio gra o 3% wolniej'),
             tick('light', 'Oszczędzaj dane poza Wi-Fi', 'Lżejszy strumień, jeśli stacja go ma. Działa od następnego połączenia')),
-        make('h2', {}, 'Samo włączanie'), make('ul', {class: 'ticks'}, android?.alarms && !android.tv?.() ? make('li', {}, make('button', {class: 'choice', onclick: () => alarmSheet(() => { alarmLabel.textContent = alarmText(options.alarm); })}, make('span', {class: 'grow'}, 'Budzik radiem', alarmLabel), icon('chevron-right'))) : '', tick('resume', 'Graj od razu po otwarciu', 'Ostatnią stację albo płytę'),
+        android?.alarms && !android.tv?.() ? [make('h2', {}, 'Budzik radiem'), make('button', {class: 'choice', onclick: () => alarmSheet(() => { alarmLabel.textContent = alarmText(options.alarm); })}, icon('alarm'), make('span', {class: 'grow'}, 'Ustaw budzik', alarmLabel), icon('chevron-right'))] : '',
+        make('h2', {}, 'Samo włączanie'), make('ul', {class: 'ticks'}, tick('resume', 'Graj od razu po otwarciu', 'Ostatnią stację albo płytę'),
             android ? make('li', {}, make('button', {class: 'choice', onclick: chooseCar}, make('span', {class: 'grow'}, 'Graj po połączeniu z Bluetooth', make('span', {class: 'soft small block'}, options.car[0] ? options.car[1] : 'Wyłączone. Na przykład z autem')), icon('chevron-right'))) : ''),
         make('h2', {}, 'Dźwięk'), make('ul', {class: 'ticks'}, make('li', {}, make('button', {class: 'choice', onclick: () => soundSheet(() => { soundLabel.textContent = soundName(); })}, make('span', {class: 'grow'}, 'Korektor dźwięku', soundLabel), icon('chevron-right'))), make('li', {}, make('button', {class: 'choice', onclick: () => choose('Analizator widma', SPECTRA, options.spectrum, (value) => set('spectrum', value))},
             make('span', {class: 'grow'}, 'Analizator widma', make('span', {class: 'soft small block'}, (SPECTRA.find(([name]) => name === spectrumStyle()) || SPECTRA.at(-1))[1] + ', na ekranie odtwarzania i na pasku na dole')), icon('chevron-right'))), tick('level', 'Wyrównuj głośność', 'Stacje i płyty grają podobnie głośno'), tick('laser', 'Dźwięk lasera CD', 'Silniczek odtwarzacza przy ręcznej zmianie utworu')),

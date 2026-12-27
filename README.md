@@ -15,7 +15,7 @@ Apka na Androida (10+) i Android TV: polskie radia z kafelków i muzyka z katalo
 - `assets/remote.js` – Android TV: ramka przesuwana strzałkami pilota; ta sama aplikacja działa na telefonie i telewizorze
 - `assets/own.js` – własne stacje: adres strumienia albo listy m3u lub pls
 - `src/.../Guide.java`, `assets/guide.js` – program radiowy z [epg.ovh](https://epg.ovh) (opcja): co jest na antenie i co będzie potem
-- `src/.../Alarms.java`, `assets/alarms.js` – przypomnienia o audycjach i budzik radiem (opcje); budzik zapala ekran i pokazuje LCD, a gdy radio nie zagra, dzwoni zwykłym alarmem
+- `src/.../Alarms.java`, `assets/alarms.js` – przypomnienia o audycjach i budzik radiem (opcje); budzik zapala ekran i pokazuje LCD, a gdy radio nie zagra, dzwoni zwykłym alarmem; gra głośnością alarmu, a gdy jest ustawiony, widać to w powiadomieniu
 - `src/.../Widget.java`, `Look.java` – widget na ekran główny w motywie aplikacji: co gra, klawisze, a w wyższym ulubione stacje
 - `assets/laser.js` – dźwięk szukającego lasera odtwarzacza CD (opcja), liczony, nie nagrany
 - `src/.../Recorder.java` – nagrywanie radia do `Music/Nagrania z radia`: strumień zapisany bez zmian (MP3 lub AAC)

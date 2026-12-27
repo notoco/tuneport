@@ -13,19 +13,23 @@ import android.media.AudioAttributes;
 import android.media.AudioManager;
 import android.media.RingtoneManager;
 import android.os.Build;
+import android.os.SystemClock;
 import android.util.Log;
+import android.widget.RemoteViews;
 import androidx.media3.common.util.UnstableApi;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
+import java.time.format.DateTimeFormatter;
+import java.util.Locale;
 import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 
 /**
  * Reminders of programmes and the radio alarm clock. The page gives the whole list at each change:
- * [{kind: "tell" | "play" | "alarm", at: ms or hour, minute, days: [1-7], title, screen: does the alarm light it, item: a station}].
+ * [{kind: "tell" | "play" | "alarm", at: ms or hour, minute, days: [1-7], title, screen: does the alarm light it, level: how loud, in %, note: is it told that it is set, item: a station}].
  * Android wakes the app for the nearest one only; then the next is set.
  */
 @UnstableApi
@@ -35,14 +39,16 @@ public class Alarms extends BroadcastReceiver {
     private static final String LISTEN = "pl.domowe.tuneport.LISTEN";
     private static final String STOP = "pl.domowe.tuneport.STOP";
     private static final String LATER = "pl.domowe.tuneport.LATER";
+    private static final String OFF = "pl.domowe.tuneport.OFF"; // before it rings
     static final String SCREEN = "alarm"; // an extra of the intent that opens the page
     private static final long EARLIER = 2 * 60_000; // a reminder comes before the programme
     private static final long LATE = 10 * 60_000; // the phone was off: what is older is not told any more
     private static final long PATIENCE = 40_000; // for the radio; then an ordinary alarm rings
     private static final long NAP = 10 * 60_000;
-    private static final float LOUD = .4f; // of the full volume, at least, or a silent phone would wake nobody
+    static final int LEVEL = 60; // %
     private static final int TOLD = 10;
     private static final int WAKING = 11;
+    private static final int SET = 12;
 
     private static SharedPreferences store(Context context) {
         return context.getSharedPreferences("alarms", Context.MODE_PRIVATE);
@@ -74,7 +80,10 @@ public class Alarms extends BroadcastReceiver {
                 break;
             case LISTEN:
                 notes.cancel(TOLD);
-                play(context, intent.getStringExtra("item"));
+                play(context, intent.getStringExtra("item"), false);
+                break;
+            case OFF:
+                turnOff(context);
                 break;
             case LATER:
                 nap(context);
@@ -84,6 +93,7 @@ public class Alarms extends BroadcastReceiver {
                 store(context).edit().putBoolean("on", false).apply();
                 notes.cancel(WAKING);
                 PlayerService.halt();
+                restore(context);
                 break;
             default: // the phone was started, its clock was moved or the app was updated
                 schedule(context);
@@ -127,19 +137,79 @@ public class Alarms extends BroadcastReceiver {
         long nap = store(context).getLong("nap", 0);
         long nearest = nap > now ? nap : Long.MAX_VALUE;
         boolean loud = nap > now;
+        long rings = nap > now ? nap : Long.MAX_VALUE; // the nearest alarm, and not a reminder
+        String station = nap > now ? store(context).getString("napTitle", "") : null;
         for (int index = 0; index < list.length(); index++) {
             long at = next(list.optJSONObject(index), now);
+            if (at > 0 && at < rings && list.optJSONObject(index).optString("kind").equals("alarm")) {
+                rings = at;
+                JSONObject item = list.optJSONObject(index).optJSONObject("item");
+                station = !list.optJSONObject(index).optBoolean("note", true) ? null : item == null ? "" : item.optString("name");
+            }
             if (at > 0 && at < nearest) {
                 nearest = at;
                 loud = !list.optJSONObject(index).optString("kind").equals("tell");
             }
         }
+        tellSet(context, rings, rings < Long.MAX_VALUE ? station : null);
         AlarmManager alarms = context.getSystemService(AlarmManager.class);
         PendingIntent due = intent(context, DUE, null);
         alarms.cancel(due);
         if (nearest < Long.MAX_VALUE) {
             wake(context, nearest, due, loud);
         }
+    }
+
+    // In the bar at the top and among the quiet notifications.
+    private static void tellSet(Context context, long at, String station) {
+        NotificationManager notes = context.getSystemService(NotificationManager.class);
+        if (station == null) {
+            notes.cancel(SET);
+            return;
+        }
+        // Not a "silent" one: phones may hide the icons of those from the bar at the top. It makes no sound all the same.
+        NotificationChannel channel = new NotificationChannel("alarmSet", "Budzik jest ustawiony", NotificationManager.IMPORTANCE_DEFAULT);
+        channel.setSound(null, null);
+        channel.enableVibration(false);
+        channel.enableLights(false);
+        channel.setShowBadge(false);
+        notes.createNotificationChannel(channel);
+        notes.deleteNotificationChannel("set"); // of the first trial
+        String when = Instant.ofEpochMilli(at).atZone(ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("EEEE, H:mm", new Locale("pl"))) + (station.isEmpty() ? "" : ", " + station);
+        RemoteViews text = new RemoteViews(context.getPackageName(), R.layout.alarm_set);
+        text.setChronometer(R.id.left, SystemClock.elapsedRealtime() + at - System.currentTimeMillis(), "Budzik za %s", true);
+        text.setChronometerCountDown(R.id.left, true);
+        text.setTextViewText(R.id.when, when);
+        notes.notify(SET, new Notification.Builder(context, "alarmSet").setSmallIcon(R.drawable.alarm).setContentTitle("Budzik").setContentText(when).setStyle(new Notification.DecoratedCustomViewStyle()).setCustomContentView(text)
+                .setOngoing(true).setOnlyAlertOnce(true).setShowWhen(false).setVisibility(Notification.VISIBILITY_PUBLIC).setContentIntent(open(context))
+                .addAction(new Notification.Action.Builder(null, "Wyłącz", intent(context, OFF, null)).build()).build());
+    }
+
+    // A nap ends and the alarm stays for its next day; otherwise the alarm itself is turned off, and the page learns it from the mark.
+    private static synchronized void turnOff(Context context) {
+        SharedPreferences store = store(context);
+        if (store.getLong("nap", 0) > System.currentTimeMillis()) {
+            store.edit().remove("nap").apply();
+        } else {
+            JSONArray left = new JSONArray();
+            JSONArray list = list(context);
+            for (int index = 0; index < list.length(); index++) {
+                if (!list.optJSONObject(index).optString("kind").equals("alarm")) {
+                    left.put(list.optJSONObject(index));
+                }
+            }
+            store.edit().putString("list", left.toString()).putBoolean("turnedOff", true).apply();
+        }
+        schedule(context);
+    }
+
+    /** Was it turned off from the notification? Told once. */
+    static synchronized boolean turnedOff(Context context) {
+        boolean off = store(context).getBoolean("turnedOff", false);
+        if (off) {
+            store(context).edit().remove("turnedOff").apply();
+        }
+        return off;
     }
 
     private static void wake(Context context, long at, PendingIntent what, boolean loud) {
@@ -172,7 +242,7 @@ public class Alarms extends BroadcastReceiver {
         if (nap > 0 && nap <= now) {
             store.edit().remove("nap").apply();
             if (nap > done) {
-                start(context, store.getString("napItem", ""), store.getString("napTitle", ""), store.getBoolean("screen", true));
+                start(context, store.getString("napItem", ""), store.getString("napTitle", ""), store.getBoolean("screen", true), store.getInt("level", LEVEL));
             }
         }
         JSONArray list = list(context);
@@ -185,16 +255,16 @@ public class Alarms extends BroadcastReceiver {
             String item = String.valueOf(entry.optJSONObject("item"));
             String station = entry.optJSONObject("item") == null ? "" : entry.optJSONObject("item").optString("name");
             switch (entry.optString("kind")) {
-                case "alarm": start(context, item, station, entry.optBoolean("screen", true)); break;
-                case "play": play(context, item); break;
+                case "alarm": start(context, item, station, entry.optBoolean("screen", true), entry.optInt("level", LEVEL)); break;
+                case "play": play(context, item, false); break;
                 default: tell(context, entry.optString("title"), station, item, entry.optLong("at"));
             }
         }
     }
 
-    private static void play(Context context, String item) {
+    private static void play(Context context, String item, boolean alarm) {
         try {
-            context.startForegroundService(new Intent(context, PlayerService.class).setAction(PlayerService.PLAY_THIS).putExtra("items", "[" + item + "]"));
+            context.startForegroundService(new Intent(context, PlayerService.class).setAction(PlayerService.PLAY_THIS).putExtra("items", "[" + item + "]").putExtra(PlayerService.AS_ALARM, alarm));
         } catch (RuntimeException exc) {
             Log.w("Tuneport", "alarm", exc);
         }
@@ -210,25 +280,41 @@ public class Alarms extends BroadcastReceiver {
 
     // ---- the alarm clock ----
 
-    private static void start(Context context, String item, String title, boolean screen) {
-        store(context).edit().putBoolean("on", true).putBoolean("screen", screen).putBoolean("waiting", true).putBoolean("ringing", false).putString("napItem", item).putString("napTitle", title).apply();
+    private static void start(Context context, String item, String title, boolean screen, int level) {
+        store(context).edit().putInt("level", level).putBoolean("on", true).putBoolean("screen", screen).putBoolean("waiting", true).putBoolean("ringing", false).putString("napItem", item).putString("napTitle", title).apply();
         AudioManager audio = context.getSystemService(AudioManager.class);
-        int least = Math.round(audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC) * LOUD);
-        if (audio.getStreamVolume(AudioManager.STREAM_MUSIC) < least) {
-            try {
-                audio.setStreamVolume(AudioManager.STREAM_MUSIC, least, 0);
-            } catch (SecurityException exc) {
-                Log.w("Tuneport", "volume", exc); // "do not disturb" may forbid it
-            }
+        if (!store(context).contains("before")) {
+            store(context).edit().putInt("before", audio.getStreamVolume(AudioManager.STREAM_ALARM)).apply();
         }
+        volume(audio, Math.max(1, Math.round(audio.getStreamMaxVolume(AudioManager.STREAM_ALARM) * level / 100f)));
         wake(context, System.currentTimeMillis() + PATIENCE, intent(context, CHECK, null), true);
         // On top of the screen, so its keys are at hand; the sound is the radio itself.
         NotificationChannel channel = new NotificationChannel("alarm", "Budzik radiem", NotificationManager.IMPORTANCE_HIGH);
         channel.setSound(null, null);
         context.getSystemService(NotificationManager.class).createNotificationChannel(channel);
-        context.getSystemService(NotificationManager.class).deleteNotificationChannel("waking"); // of the first trials
+        if (audio.getMode() != AudioManager.MODE_NORMAL) {
+            ring(context); // the radio must not burst into a phone call
+            return;
+        }
         show(context, "alarm", title, 0);
-        play(context, item);
+        play(context, item, true);
+    }
+
+    private static void volume(AudioManager audio, int level) {
+        try {
+            audio.setStreamVolume(AudioManager.STREAM_ALARM, level, 0);
+        } catch (SecurityException exc) {
+            Log.w("Tuneport", "volume", exc);
+        }
+    }
+
+    /** The volume of alarms, shared with the phone's own clock, goes back to what it was. */
+    static void restore(Context context) {
+        SharedPreferences store = store(context);
+        if (store.contains("before") && !store.getBoolean("ringing", false)) {
+            volume(context.getSystemService(AudioManager.class), store.getInt("before", 1));
+            store.edit().remove("before").apply();
+        }
     }
 
     // No network or a silent station: the phone's own alarm sound, until it is answered.
