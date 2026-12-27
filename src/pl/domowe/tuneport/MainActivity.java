@@ -2,6 +2,7 @@ package pl.domowe.tuneport;
 
 import android.Manifest;
 import android.app.Activity;
+import android.app.ActivityManager;
 import android.app.KeyguardManager;
 import android.bluetooth.BluetoothAdapter;
 import android.bluetooth.BluetoothClass;
@@ -238,10 +239,24 @@ public class MainActivity extends Activity {
     @Override
     protected void onDestroy() {
         Updates.listener = null;
+        // Taken off the list of open apps. The service is told too, but on one phone it once played on.
+        if (!isChangingConfigurations() && !listed()) {
+            PlayerService.halt();
+        }
         MediaController.releaseFuture(connecting);
         root.removeView(web);
         web.destroy();
         super.onDestroy();
+    }
+
+    // "Back" of older Androids closes this screen too, but leaves the app on the list, and then it plays on.
+    private boolean listed() {
+        for (ActivityManager.AppTask task : getSystemService(ActivityManager.class).getAppTasks()) {
+            if (task.getTaskInfo().taskId == getTaskId()) {
+                return true;
+            }
+        }
+        return false;
     }
 
     @Override
@@ -959,7 +974,7 @@ public class MainActivity extends Activity {
     // A logo of a station is told on what page it will be: dark or light. Covers come without it, as they are.
     private WebResourceResponse logo(String address, String on) {
         try {
-            byte[] picture = on == null ? bytes(address, PICTURE_LIMIT) : Logos.forPage(Logos.kept(this, address), on.equals("dark"));
+            byte[] picture = on == null ? bytes(address, PICTURE_LIMIT) : Logos.onPage(this, address, on.equals("dark"));
             return reply(Logos.isSvg(picture) ? "image/svg+xml" : "image/png", "max-age=2592000", new ByteArrayInputStream(picture));
         } catch (IOException | RuntimeException exc) {
             return error(404, "brak");

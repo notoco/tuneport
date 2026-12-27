@@ -6,6 +6,7 @@ import android.graphics.BitmapFactory;
 import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.Rect;
+import android.util.Log;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -16,6 +17,8 @@ import java.nio.file.attribute.FileTime;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.Base64;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import java.util.stream.Stream;
 
 /** Logos of the stations, kept on the phone after the first download. Android may clear them when it runs out of space. */
@@ -25,6 +28,7 @@ class Logos {
     private static final long FRESH = 30 * DAY; // then it is downloaded again; the old one serves when that fails
     private static final long MISSING = 2 * DAY; // an address without a picture is not asked again so soon
     private static final long FORGOTTEN = 120 * DAY;
+    private static final ExecutorService LATER = Executors.newSingleThreadExecutor();
     private static boolean cleaned;
 
     private Logos() {
@@ -160,8 +164,34 @@ class Logos {
         return page;
     }
 
+    /** For the page, drawn once and kept: the start of the app needs dozens of them at the same moment. An old one is given at once and renewed later. */
+    static byte[] onPage(Context context, String address, boolean dark) throws IOException {
+        Path folder = context.getCacheDir().toPath().resolve("logos");
+        Path file = folder.resolve(name(address) + (dark ? "-dark" : "-light"));
+        if (!Files.exists(file)) {
+            return draw(context, address, dark, folder, file);
+        }
+        byte[] ready = Files.readAllBytes(file);
+        if (System.currentTimeMillis() - Files.getLastModifiedTime(file).toMillis() > FRESH) {
+            LATER.execute(() -> {
+                try {
+                    draw(context, address, dark, folder, file);
+                } catch (IOException | RuntimeException exc) {
+                    Log.w("Tuneport", "logo", exc);
+                }
+            });
+        }
+        return ready;
+    }
+
+    private static byte[] draw(Context context, String address, boolean dark, Path folder, Path file) throws IOException {
+        byte[] page = forPage(kept(context, address), dark);
+        write(folder, file, page);
+        return page;
+    }
+
     /** For the page. Android does not draw SVG, so that one gets the white page it was made for. */
-    static byte[] forPage(byte[] picture, boolean dark) throws IOException {
+    private static byte[] forPage(byte[] picture, boolean dark) throws IOException {
         if (isSvg(picture)) {
             return ("<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 100 100\"><rect width=\"100\" height=\"100\" fill=\"#fff\"/><image x=\"8\" y=\"8\" width=\"84\" height=\"84\" href=\"data:image/svg+xml;base64,"
                     + Base64.getEncoder().encodeToString(picture) + "\"/></svg>").getBytes(StandardCharsets.UTF_8);
