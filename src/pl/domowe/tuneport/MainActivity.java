@@ -686,6 +686,12 @@ public class MainActivity extends Activity {
         }
 
         @JavascriptInterface
+        public void share(String text) {
+            Intent send = new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text);
+            startActivity(Intent.createChooser(send, null));
+        }
+
+        @JavascriptInterface
         public boolean musicAllowed() {
             return musicGranted();
         }

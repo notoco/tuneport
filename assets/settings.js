@@ -219,8 +219,11 @@ function drawSettings(node) {
         make('h2', {}, t('O aplikacji')), make('p', {}, 'Tuneport ' + (android?.version() || '')),
         make('p', {class: 'soft small'}, t('Polskie radia i muzyka z telefonu, bez kont i śledzenia. Nazwy i loga stacji należą do ich właścicieli.')),
         android && make('ul', {class: 'ticks'}, make('li', {}, updateButton()), make('li', {}, tick('updates', t('Sprawdzaj nowe wersje'), t('Raz na dobę pyta GitHuba, nic o Tobie nie wysyła')))),
-        make('div', {class: 'chips'}, chip(t('Strona projektu'), false, () => openPage(PROJECT), 'external-link'), chip(t('Źródła i linki'), false, sourcesSheet, 'link')));
+        make('div', {class: 'chips'}, chip(t('Strona projektu'), false, () => openPage(PROJECT), 'external-link'), chip(t('Źródła i linki'), false, sourcesSheet, 'link')),
+        android?.share && !onTv && make('ul', {class: 'ticks'}, make('li', {}, row(t('Udostępnij aplikację'), t('Wysyła link do pliku APK z najnowszą wersją'), shareApp, 'share'))));
 }
 
+// Downloads the file of the newest release at once, so in each release it has to be named tuneport.apk.
+const shareApp = () => android.share(t('Tuneport – polskie radia i muzyka z telefonu') + '\n' + PROJECT + '/releases/latest/download/tuneport.apk');
 const openPage = (address) => android ? android.open(address) : window.open(address);
 const sourcesSheet = () => openSheet(t('Źródła i linki'), SOURCES.map(([about, name, address]) => row(name, about, () => openPage(address), 'link')));
