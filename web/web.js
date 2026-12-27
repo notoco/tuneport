@@ -4,14 +4,11 @@
 
 Object.assign(ENGLISH, {
     'Aplikacja na Androida': 'The Android app',
-    'Dodaj stację sercem poniżej albo wczytaj kopię ustawień z aplikacji.': 'Add a station with a heart below, or load a settings backup from the app.',
+    'Dodaj stację sercem poniżej.': 'Add a station with a heart below.',
     'Kod źródłowy': 'Source code',
     'Listy stacji: {} i {}. Nazwy i loga należą do stacji.': 'Station lists: {} and {}. Names and logos belong to the stations.',
     'Głośność': 'Volume',
-    'To nie jest kopia z Tuneporta': 'This is not a Tuneport backup',
     'Wszystkie': 'All',
-    'Wczytaj ulubione z aplikacji': 'Load favourites from the app',
-    'Wczytane ulubione: {}': 'Favourites loaded: {}',
 });
 
 const [view, toastBox] = ['view', 'toast'].map((id) => document.getElementById(id));
@@ -272,9 +269,8 @@ function tile(station, list) {
 }
 
 const loved = make('div', {class: 'tiles'});
-const lovedNone = make('p', {class: 'soft'}, t('Dodaj stację sercem poniżej albo wczytaj kopię ustawień z aplikacji.'));
+const lovedNone = make('p', {class: 'soft'}, t('Dodaj stację sercem poniżej.'));
 const others = make('div', {class: 'tiles'});
-const load = make('label', {class: 'chip pick'}, icon('upload'), t('Wczytaj ulubione z aplikacji'), make('input', {type: 'file', accept: '.json,application/json', onchange: readBackup}));
 const chips = make('div', {class: 'chips'});
 const end = make('div'); // more tiles come when it is near
 let more = null;
@@ -285,7 +281,7 @@ main.classList.add('play');
 
 function drawFavorites() {
     loved.replaceChildren(...state.favorites.map((station) => tile(station, state.favorites)));
-    lovedNone.hidden = load.hidden = state.favorites.length > 0;
+    lovedNone.hidden = state.favorites.length > 0;
     show();
 }
 
@@ -323,26 +319,6 @@ function show() {
     }
 }
 
-// The backup made in the settings of the app holds its favorites.
-async function readBackup({target}) {
-    try {
-        const backup = JSON.parse(await target.files[0].text());
-        const good = backup.app === 'tuneport' && backup.favorites.every((one) => one.id && one.name && Array.isArray(one.urls) && one.urls.every(isUrl));
-        if (!good) {
-            throw new Error('not a backup');
-        }
-        state.favorites = [...state.favorites, ...backup.favorites.filter((one) => !isFavorite(one.id))];
-        save();
-        drawFavorites();
-        drawStations();
-        toast(t('Wczytane ulubione: {}', backup.favorites.length));
-    } catch (error) {
-        console.error(error);
-        toast(t('To nie jest kopia z Tuneporta'));
-    }
-    target.value = '';
-}
-
 function build() {
     const link = (href, text) => make('a', {href, rel: 'noopener'}, text);
     const [before, between, after] = t('Listy stacji: {} i {}. Nazwy i loga należą do stacji.', '\n', '\n').split('\n');
@@ -354,7 +330,6 @@ function build() {
         make('div', {class: 'deck'}, back, main, ahead, make('label', {class: 'volume'}, icon('volume'),
             make('input', {type: 'range', min: 0, max: 1, step: .01, value: state.volume, 'aria-label': t('Głośność'), oninput: ({target}) => { state.volume = audio.volume = Number(target.value); }, onchange: save}))),
         make('h2', {}, t('Ulubione')), lovedNone, loved,
-        load,
         make('div', {class: 'field'}, icon('search'), make('input', {type: 'search', placeholder: t('Szukaj stacji'), 'aria-label': t('Szukaj stacji'), oninput: ({target}) => { sought = target.value; shown = PORTION; drawStations(); }})),
         chips, others, nothing, end,
         make('footer', {class: 'small'},
