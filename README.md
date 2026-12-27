@@ -4,6 +4,8 @@ Polski · [English](README.en.md)
 
 Apka na Androida (10+) i Android TV: polskie radia z kafelków i muzyka z katalogów telefonu.
 
+W przeglądarce, tylko ulubione stacje i LCD: [notoco.github.io/tuneport](https://notoco.github.io/tuneport/)
+
 - `assets/stations.js` – lista stacji: [Radio Browser](https://www.radio-browser.info) + [junguler/m3u-radio-music-playlists](https://github.com/junguler/m3u-radio-music-playlists), łączenie powtórzeń (`KNOWN`), kategorie (`CATEGORIES`)
 - `assets/stations.json` – lista na start; robi ją `test/make-list.sh`. Apka pobiera nową sama raz w tygodniu
 - `assets/app.js`, `app.css` – ekrany; `settings.js` – ustawienia; `lyrics.js` – teksty piosenek; `icons.js` – [Tabler Icons](https://tabler.io/icons) 3.36, MIT
@@ -24,6 +26,7 @@ Apka na Androida (10+) i Android TV: polskie radia z kafelków i muzyka z katalo
 - `src/.../Recorder.java` – nagrywanie radia do `Music/Nagrania z radia`: strumień zapisany bez zmian (MP3 lub AAC)
 - `assets/panel.js` – pełny ekran jak wyświetlacz wieży z lat 90. i jego samoczynne włączanie
 - `assets/fonts` – czcionki motywu „Wieża z lat 90.”: Michroma i Handjet, licencja SIL OFL (pliki obok)
+- `web/` – strona [notoco.github.io/tuneport](https://notoco.github.io/tuneport/): korzysta z plików apki, składa ją `test/web.sh`, a listę stacji grających po https robi `test/make-web.py`
 - `src/.../Equalizer.java` – korektor, siedem pasm
 - `src/.../Leveler.java` – wyrównywanie głośności (opcja)
 - `src/.../Logos.java`, `LogoPlan.java` – logo stacji: pamięć na telefonie i tło, na którym je widać

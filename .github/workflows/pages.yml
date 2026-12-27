@@ -1,0 +1,27 @@
+# The page notoco.github.io/tuneport: web/ and the files of the app it uses.
+name: Pages
+on:
+  push:
+    branches: [main]
+    paths: [web/**, assets/**, .github/workflows/pages.yml]
+  workflow_dispatch:
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: pages
+jobs:
+  pages:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.pages.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: sh test/web.sh build/web
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: build/web
+      - id: pages
+        uses: actions/deploy-pages@v4

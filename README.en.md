@@ -4,6 +4,8 @@
 
 An app for Android (10+) and Android TV: Polish radio stations as tiles, and music from the folders of the phone. In Polish and English.
 
+In the browser, only favourite stations and the LCD: [notoco.github.io/tuneport](https://notoco.github.io/tuneport/)
+
 - `assets/stations.js` – the list of stations: [Radio Browser](https://www.radio-browser.info) + [junguler/m3u-radio-music-playlists](https://github.com/junguler/m3u-radio-music-playlists), joining of doubles (`KNOWN`), categories (`CATEGORIES`)
 - `assets/stations.json` – the list to start with, made by `test/make-list.sh`. The app downloads a new one by itself once a week
 - `assets/app.js`, `app.css` – the screens; `settings.js` – the settings; `lyrics.js` – lyrics; `icons.js` – [Tabler Icons](https://tabler.io/icons) 3.36, MIT
@@ -24,6 +26,7 @@ An app for Android (10+) and Android TV: Polish radio stations as tiles, and mus
 - `src/.../Recorder.java` – recording the radio to `Music/Nagrania z radia`: the stream saved unchanged (MP3 or AAC)
 - `assets/panel.js` – the full screen like the display of a 90s hi-fi tower, and how it comes by itself
 - `assets/fonts` – fonts of the 90s look: Michroma and Handjet, SIL OFL licence (files next to them)
+- `web/` – the page [notoco.github.io/tuneport](https://notoco.github.io/tuneport/): it uses the files of the app, `test/web.sh` puts it together and `test/make-web.py` lists the stations that play over https
 - `src/.../Equalizer.java` – the equaliser, seven bands
 - `src/.../Leveler.java` – evening out the volume (option)
 - `src/.../Logos.java`, `LogoPlan.java` – logos of stations: kept on the phone, and the background on which they are seen
