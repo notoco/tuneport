@@ -1,6 +1,6 @@
 /* Only what the page on GitHub has of its own; the rest is the app's app.css. */
 #view { padding-bottom: 3rem; }
-.lcd { max-width: 32rem; margin: .5rem auto 1rem; padding: .5rem; border-radius: .5rem; background: #0b0c0d; box-shadow: var(--edge); }
+.lcd { max-width: 46rem; margin: .5rem auto 1rem; padding: .5rem; border-radius: .5rem; background: #0b0c0d; box-shadow: var(--edge); }
 .lcd .panel { flex: none; width: 100%; height: auto; aspect-ratio: 5 / 2; }
 .deck { display: flex; align-items: center; justify-content: center; gap: .75rem; margin: 0 0 1rem; }
 .deck button { display: grid; place-items: center; width: 4.5rem; height: 3.25rem; border-radius: .3rem; background: var(--key); box-shadow: var(--edge); }
@@ -10,6 +10,8 @@
 .volume { display: flex; flex: 0 1 14rem; align-items: center; gap: .6rem; color: var(--soft); }
 .volume input { flex: 1; min-width: 0; height: 2.75rem; accent-color: var(--accent); }
 .volume svg { flex: none; }
+[hidden] { display: none !important; }
+.chips { margin: .75rem 0; }
 .pick { cursor: pointer; }
 .pick input { display: none; }
 footer { margin-top: 2.5rem; color: var(--soft); }

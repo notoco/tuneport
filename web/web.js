@@ -9,6 +9,7 @@ Object.assign(ENGLISH, {
     'Listy stacji: {} i {}. Nazwy i loga należą do stacji.': 'Station lists: {} and {}. Names and logos belong to the stations.',
     'Głośność': 'Volume',
     'To nie jest kopia z Tuneporta': 'This is not a Tuneport backup',
+    'Wszystkie': 'All',
     'Wczytaj ulubione z aplikacji': 'Load favourites from the app',
     'Wczytane ulubione: {}': 'Favourites loaded: {}',
 });
@@ -16,7 +17,7 @@ Object.assign(ENGLISH, {
 const [view, toastBox] = ['view', 'toast'].map((id) => document.getElementById(id));
 const KEPT = 'tuneport-web'; // all pages of one GitHub account share their storage
 const POPULAR = 24;
-const FOUND = 60;
+const PORTION = 60;
 
 function kept() {
     try {
@@ -241,7 +242,9 @@ function toggle() {
 
 const isFavorite = (id) => state.favorites.some((one) => one.id === id);
 let stations = [];
+let shown = PORTION;
 let sought = '';
+let category = 'popular';
 
 function picture(station) {
     const initials = station.name.replace(/^(radio|polskie radio)\s+/i, '').split(/[^\p{L}\p{N}]+/u).filter(Boolean).slice(0, 2).map((word) => [...word][0]).join('').toUpperCase();
@@ -271,7 +274,10 @@ function tile(station, list) {
 const loved = make('div', {class: 'tiles'});
 const lovedNone = make('p', {class: 'soft'}, t('Dodaj stację sercem poniżej albo wczytaj kopię ustawień z aplikacji.'));
 const others = make('div', {class: 'tiles'});
-const othersTitle = make('h2');
+const load = make('label', {class: 'chip pick'}, icon('upload'), t('Wczytaj ulubione z aplikacji'), make('input', {type: 'file', accept: '.json,application/json', onchange: readBackup}));
+const chips = make('div', {class: 'chips'});
+const end = make('div'); // more tiles come when it is near
+let more = null;
 const nothing = make('p', {class: 'soft'}, t('Nic nie pasuje.'));
 const [back, main, ahead] = [['player-skip-back', 'Poprzedni', () => skip(-1)], ['player-play', 'Graj', toggle], ['player-skip-forward', 'Następny', () => skip(1)]]
     .map(([sign, name, does]) => make('button', {'aria-label': t(name), title: t(name), onclick: does}, icon(sign)));
@@ -279,15 +285,23 @@ main.classList.add('play');
 
 function drawFavorites() {
     loved.replaceChildren(...state.favorites.map((station) => tile(station, state.favorites)));
-    lovedNone.hidden = state.favorites.length > 0;
+    lovedNone.hidden = load.hidden = state.favorites.length > 0;
     show();
 }
 
 function drawStations() {
     const words = plain(sought).split(/\s+/).filter(Boolean);
-    const list = words.length ? stations.filter(({name, place}) => words.every((word) => plain(name + ' ' + (place || '')).includes(word))).slice(0, FOUND) : stations.slice(0, POPULAR);
-    othersTitle.textContent = words.length ? t('Szukaj stacji') : t('Popularne');
-    others.replaceChildren(...list.map((station) => tile(station, list)));
+    const list = words.length ? stations.filter(({name, place}) => words.every((word) => plain(name + ' ' + (place || '')).includes(word)))
+        : category === 'popular' ? stations.slice(0, POPULAR) : category ? stations.filter(({cats}) => cats.includes(category)) : stations;
+    chips.hidden = words.length > 0; // the search looks among all
+    chips.replaceChildren(...[['popular', t('Popularne'), 'trending-up'], ['', t('Wszystkie'), 'radio'], ...CATEGORIES.filter(([id]) => stations.some(({cats}) => cats.includes(id)))].map(([id, name, sign]) =>
+        make('button', {class: id === category ? 'chip on' : 'chip', 'aria-pressed': String(id === category), onclick: () => { category = id; shown = PORTION; drawStations(); }}, icon(sign), name)));
+    others.replaceChildren(...list.slice(0, shown).map((station) => tile(station, list)));
+    more = shown < list.length ? () => {
+        others.append(...list.slice(shown, shown += PORTION).map((station) => tile(station, list)));
+        more = shown < list.length ? more : null;
+        show();
+    } : null;
     nothing.hidden = list.length > 0 || !stations.length;
     show();
 }
@@ -340,9 +354,9 @@ function build() {
         make('div', {class: 'deck'}, back, main, ahead, make('label', {class: 'volume'}, icon('volume'),
             make('input', {type: 'range', min: 0, max: 1, step: .01, value: state.volume, 'aria-label': t('Głośność'), oninput: ({target}) => { state.volume = audio.volume = Number(target.value); }, onchange: save}))),
         make('h2', {}, t('Ulubione')), lovedNone, loved,
-        make('label', {class: 'chip pick'}, icon('upload'), t('Wczytaj ulubione z aplikacji'), make('input', {type: 'file', accept: '.json,application/json', onchange: readBackup})),
-        make('div', {class: 'field'}, icon('search'), make('input', {type: 'search', placeholder: t('Szukaj stacji'), 'aria-label': t('Szukaj stacji'), oninput: ({target}) => { sought = target.value; drawStations(); }})),
-        othersTitle, others, nothing,
+        load,
+        make('div', {class: 'field'}, icon('search'), make('input', {type: 'search', placeholder: t('Szukaj stacji'), 'aria-label': t('Szukaj stacji'), oninput: ({target}) => { sought = target.value; shown = PORTION; drawStations(); }})),
+        chips, others, nothing, end,
         make('footer', {class: 'small'},
             make('p', {}, link('https://github.com/notoco/tuneport/releases/latest/download/tuneport.apk', t('Aplikacja na Androida')), ' · ', link('https://github.com/notoco/tuneport', t('Kod źródłowy'))),
             make('p', {}, before, link('https://www.radio-browser.info', 'Radio Browser'), between, link('https://github.com/junguler/m3u-radio-music-playlists', 'junguler/m3u-radio-music-playlists'), after)));
@@ -360,5 +374,9 @@ async function begin() {
     }
     stations = await (await fetch('stations.json')).json();
     drawStations();
+    const near = new IntersectionObserver(([one]) => one.isIntersecting && more?.(), {rootMargin: '900px'});
+    near.observe(end);
+    // The end may stay near after a portion, and then the observer says nothing.
+    addEventListener('scroll', () => more && end.getBoundingClientRect().top < innerHeight + 900 && more(), {passive: true});
 }
 begin();

@@ -26,7 +26,7 @@ def playable(station):
     tried = list(dict.fromkeys(known + ['https:' + url[5:] for url in station['urls'] if url.startswith('http:')]))
     good = [(url, seen) for url, seen in ((url, answer(url)) for url in tried[:3]) if seen is not None]
     good.sort(key=lambda one: (not one[1], '.m3u8' in one[0]))
-    return good and {**{key: station[key] for key in ('id', 'name', 'place', 'logo', 'logos') if station.get(key)}, 'urls': [url for url, _ in good]}
+    return good and {**{key: station[key] for key in ('id', 'name', 'place', 'logo', 'logos', 'cats') if station.get(key)}, 'urls': [url for url, _ in good]}
 
 
 stations = json.loads((ROOT / 'assets/stations.json').read_text())
