@@ -227,6 +227,12 @@ function skip(step) {
     }
 }
 
+// Muted, the radio plays on, so the sound comes back at once.
+function hush(on) {
+    player.muted = seen.muted = unseen.muted = on;
+    show();
+}
+
 function toggle() {
     if (player.playing) {
         stop();
@@ -278,6 +284,7 @@ const nothing = make('p', {class: 'soft'}, t('Nic nie pasuje.'));
 const [back, main, ahead] = [['player-skip-back', 'Poprzedni', () => skip(-1)], ['player-play', 'Graj', toggle], ['player-skip-forward', 'Następny', () => skip(1)]]
     .map(([sign, name, does]) => make('button', {'aria-label': t(name), title: t(name), onclick: does}, icon(sign)));
 main.classList.add('play');
+const mute = make('button', {class: 'icon', onclick: () => hush(!player.muted)});
 
 function drawFavorites() {
     loved.replaceChildren(...state.favorites.map((station) => tile(station, state.favorites)));
@@ -352,6 +359,10 @@ function show() {
     main.title = name;
     main.setAttribute('aria-label', name);
     main.disabled = !current && !state.favorites.length;
+    mute.replaceChildren(icon(player.muted ? 'volume-off' : 'volume'));
+    mute.title = player.muted ? t('Włącz dźwięk') : t('Wycisz');
+    mute.setAttribute('aria-label', mute.title);
+    mute.classList.toggle('loved', player.muted);
     back.disabled = ahead.disabled = among.length < 2;
     document.title = player.playing ? current.name + ' · Tuneport' : 'Tuneport';
     if ('mediaSession' in navigator) {
@@ -368,8 +379,8 @@ function build() {
     view.append(
         make('header', {class: 'head'}, make('h1', {}, 'Tuneport')),
         make('div', {class: 'lcd'}, panelCanvas),
-        make('div', {class: 'deck'}, back, main, ahead, make('label', {class: 'volume'}, icon('volume'),
-            make('input', {type: 'range', min: 0, max: 1, step: .01, value: state.volume, 'aria-label': t('Głośność'), oninput: ({target}) => { state.volume = audio.volume = Number(target.value); }, onchange: save}))),
+        make('div', {class: 'deck'}, back, main, ahead, make('div', {class: 'volume'}, mute,
+            make('input', {type: 'range', min: 0, max: 1, step: .01, value: state.volume, 'aria-label': t('Głośność'), oninput: ({target}) => { state.volume = audio.volume = Number(target.value); hush(false); }, onchange: save}))),
         make('h2', {}, t('Ulubione')), lovedNone, loved,
         make('div', {class: 'field'}, icon('search'), make('input', {type: 'search', placeholder: t('Szukaj stacji'), 'aria-label': t('Szukaj stacji'), oninput: ({target}) => { sought = target.value; shown = PORTION; drawStations(); }})),
         chips, others, nothing, end,
