@@ -7,12 +7,23 @@ document.documentElement.classList.toggle('tv', onTv);
 const showFrame = (on) => document.documentElement.classList.toggle('framed', on);
 showFrame(onTv);
 document.addEventListener('pointerdown', () => showFrame(onTv), true);
+// Nothing on the screen shows that a tile can be held, so it is said at each opening until somebody does it.
+let heldTold = false;
+function tellHeld(node) {
+    if (!heldTold && !state.held && node.closest('.tile[data-id]')) {
+        toast(t('Przytrzymaj OK na stacji: program, ulubione i kolejność'));
+        heldTold = true;
+    }
+}
 const focusOf = new Map(); // address of a screen -> what was chosen there
 let chosen = null; // {node, label, at}
 let pressed = 0;
 let down = false; // a TV does not tell which key events are repeated
 
 const reachable = () => [...(sheet.hidden ? document : sheet).querySelectorAll('button:not(:disabled), input')].filter((node) => {
+    if (node.matches('.tile[data-id] > .icon')) {
+        return false; // too small to aim at with arrows: all of it is in the menu of a held tile
+    }
     const {width, height} = node.getBoundingClientRect();
     return width && height && getComputedStyle(node).visibility !== 'hidden';
 });
@@ -106,10 +117,11 @@ document.addEventListener('keydown', (event) => {
         const next = node === document.body || !node.isConnected ? firstPlace() : nearest(node, way);
         if (next) {
             choosePlace(next, event.repeat);
+            tellHeld(next);
         } else if (way[1]) {
             (sheet.hidden ? window : sheet).scrollBy({top: way[1] * 200, behavior: 'smooth'});
         }
-    } else if (event.key === 'Enter' && onTv && node.matches('button, input[type=checkbox]')) {
+    } else if (event.key === 'Enter' && byRemote() && node.matches('button, input[type=checkbox]')) {
         event.preventDefault();
         const held = () => {
             clearTimeout(pressed);

@@ -53,7 +53,7 @@ function kept() {
 
 const android = undefined;
 const screenName = 'zegar';
-const state = {favorites: [], volume: 1, language: '', country: '', style: 'tower', glow: 'turquoise', accent: 'green', options: {theme: 'tower', guide: true, glow: 'turquoise', wholeAfter: 0}, ...kept()}; // the display is the tower's in every style
+const state = {favorites: [], volume: 1, language: '', country: '', style: 'tower', glow: 'turquoise', ampGlow: 'red', pane: '', shell: '', meter: '', accent: 'green', options: {theme: 'tower', guide: true, glow: 'turquoise', wholeAfter: 0}, ...kept()}; // the display is the tower's in every style
 const player = {playing: false, waiting: false, muted: false, duration: 0};
 const sources = {radio: null, track: null}; // what each played before the other one took over: {item, among, position}
 const shifted = null;
@@ -73,7 +73,7 @@ const numbered = () => current?.kind === 'track' ? among : state.favorites;
 const calendarNow = () => ({count: numbered().length, at: numbered().findIndex(({id}) => id === current?.id)});
 const clock = (time) => Math.floor(time / 60000) + ':' + String(Math.floor(time / 1000) % 60).padStart(2, '0');
 const underTitle = (item) => player.waiting ? t('Łączę…') : item.kind === 'radio' && onAir(item)?.title || item.place || '';
-const save = () => localStorage.setItem(KEPT, JSON.stringify({favorites: state.favorites, volume: state.volume, style: state.style, glow: state.glow, accent: state.accent, language: state.language, country: state.country}));
+const save = () => localStorage.setItem(KEPT, JSON.stringify({favorites: state.favorites, volume: state.volume, style: state.style, glow: state.glow, ampGlow: state.ampGlow, pane: state.pane, shell: state.shell, meter: state.meter, accent: state.accent, language: state.language, country: state.country}));
 
 // ---- building the page ----
 
@@ -444,7 +444,9 @@ const [back, main, ahead] = [['player-skip-back', 'Poprzedni', () => skip(-1)], 
 main.classList.add('play');
 const mute = make('button', {class: 'icon', onclick: () => hush(!player.muted)});
 
-// Beside the player only when there are records.
+const slider = make('input', {type: 'range', min: 0, max: 1, step: .01, 'aria-label': t('Głośność'), oninput: ({target}) => setVolume(Number(target.value)), onchange: save});
+
+// Only when there are records.
 const towerKeys = make('div', {class: 'deck sources-row', hidden: true},
     make('button', {class: 'tuner', onclick: () => switchSource('radio')}, make('b', {class: 'led'}), 'TUNER'),
     make('button', {title: t('Poprzednia płyta'), 'aria-label': t('Poprzednia płyta'), onclick: () => skipDisc(-1)}, icon('player-track-prev')),
@@ -611,6 +613,8 @@ function show() {
 
 const STYLES = [['tower', t('Wieża'), 'radio'], ['amp', t('Wzmacniacz'), 'gauge'], ['auto', t('Jak w systemie'), 'device-desktop'], ['light', t('Jasny'), 'sun'], ['dark', t('Ciemny'), 'moon']];
 const lcd = make('div', {class: 'lcd'}, panelCanvas);
+// The front of the tower: the display and, set into the same case, its keys.
+const front = make('div', {class: 'front'}, lcd, towerKeys, make('div', {class: 'deck'}, back, main, ahead, make('div', {class: 'volume'}, mute, slider)));
 const settings = make('section', {class: 'settings', hidden: true});
 const gear = make('button', {class: 'icon', title: t('Ustawienia'), 'aria-label': t('Ustawienia'), 'aria-expanded': 'false', onclick: () => {
     settings.hidden = !settings.hidden;
@@ -622,6 +626,9 @@ const gear = make('button', {class: 'icon', title: t('Ustawienia'), 'aria-label'
 }}, icon('settings'));
 const systemDark = matchMedia('(prefers-color-scheme: dark)');
 
+// The amplifier has a colour of its own: red, as the digits in its time.
+const glowKept = () => state.style === 'amp' ? 'ampGlow' : 'glow';
+
 function applyStyle() {
     const page = document.documentElement;
     const {style} = state;
@@ -629,15 +636,25 @@ function applyStyle() {
     page.classList.toggle('hifi', style === 'tower');
     page.classList.toggle('amp', style === 'amp');
     page.dataset.accent = state.accent;
-    page.dataset.glow = lcd.dataset.glow = state.options.glow = state.glow;
+    page.dataset.glow = front.dataset.glow = state.options.glow = state[glowKept()];
+    state.options.pieces = style === 'amp';
+    setPane(lcd, state.pane);
+    state.options.meter = METERS.some(([name]) => name === state.meter) && state.meter || meterOf(style);
+    front.classList.toggle('plastic', state.shell === 'plastic');
     document.querySelector('meta[name=theme-color]').content = getComputedStyle(page).getPropertyValue('--ground').trim();
 }
 
 function drawSettings() {
     const set = (name, value) => { state[name] = value; save(); applyStyle(); drawSettings(); };
-    const swatches = (title, name, colors) => [make('h2', {}, title), make('div', {class: 'swatches'}, colors.map(([value, label]) => make('button', {
-        class: 'swatch', ['data-' + name]: value, title: label, 'aria-label': label, 'aria-pressed': String(value === state[name]), onclick: () => set(name, value)}, make('i'))))];
-    settings.replaceChildren(...[swatches(t('Kolor wyświetlacza'), 'glow', GLOWS),
+    const swatches = (title, name, colors, kept = name) => [make('h2', {}, title), make('div', {class: 'swatches'}, colors.map(([value, label]) => make('button', {
+        class: 'swatch', ['data-' + name]: value, title: label, 'aria-label': label, 'aria-pressed': String(value === state[kept]), onclick: () => set(kept, value)}, make('i'))))];
+    settings.replaceChildren(...[swatches(t('Kolor wyświetlacza'), 'glow', GLOWS, glowKept()),
+        make('h2', {}, t('Analizator')), make('div', {class: 'chips'}, METERS.filter(([value]) => value !== 'off').map(([value, label]) =>
+            make('button', {class: value === state.meter ? 'chip on' : 'chip', 'aria-pressed': String(value === state.meter), onclick: () => set('meter', value)}, label))),
+        make('h2', {}, t('Obudowa LCD')), make('div', {class: 'chips'}, [['', t('Czarna')], ['plastic', t('Plastik wieży')]].map(([value, label]) =>
+            make('button', {class: value === state.shell ? 'chip on' : 'chip', 'aria-pressed': String(value === state.shell), onclick: () => set('shell', value)}, label))),
+        make('h2', {}, t('Szkiełko LCD')), make('div', {class: 'chips'}, PANES.map(([value, label]) =>
+            make('button', {class: value === state.pane ? 'chip on' : 'chip', 'aria-pressed': String(value === state.pane), onclick: () => set('pane', value)}, label))),
         make('h2', {}, t('Styl strony')), make('div', {class: 'chips'}, STYLES.map(([value, label, sign]) =>
             make('button', {class: value === state.style ? 'chip on' : 'chip', 'aria-pressed': String(value === state.style), onclick: () => set('style', value)}, icon(sign), label))),
         ['tower', 'amp'].includes(state.style) ? [] : swatches(t('Kolor akcentu'), 'accent', Object.entries(ACCENTS)),
@@ -658,8 +675,6 @@ addEventListener('appinstalled', () => {
     installing = null;
     drawSettings();
 });
-
-const slider = make('input', {type: 'range', min: 0, max: 1, step: .01, 'aria-label': t('Głośność'), oninput: ({target}) => setVolume(Number(target.value)), onchange: save});
 
 function setVolume(volume) {
     state.volume = audio.volume = Math.max(0, Math.min(1, volume));
@@ -706,10 +721,7 @@ function build() {
     panelCanvas.setAttribute('aria-label', 'LCD');
     view.append(
         make('header', {class: 'head'}, make('h1', {}, 'Tuneport'), gear),
-        lcd,
-        make('div', {class: 'deck'}, back, main, ahead, make('div', {class: 'volume'}, mute,
-            slider)),
-        towerKeys, seek, settings,
+        front, seek, settings,
         make('h2', {}, t('Ulubione')), lovedNone, loved,
         make('h2', {}, t('Płyty')), discKeys, make('p', {class: 'soft small'}, t('Możesz też przeciągnąć katalog na stronę. Pliki zostają na tym komputerze.')), discs,
         make('div', {class: 'field'}, icon('search'), make('input', {type: 'search', placeholder: t('Szukaj stacji'), 'aria-label': t('Szukaj stacji'), oninput: ({target}) => { sought = target.value; shown = PORTION; drawStations(); }}), countryList),

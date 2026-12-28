@@ -21,7 +21,6 @@ import android.content.pm.PackageManager;
 import android.content.res.Configuration;
 import android.database.Cursor;
 import android.graphics.Bitmap;
-import android.graphics.BitmapFactory;
 import android.graphics.Color;
 import android.graphics.Insets;
 import android.media.AudioAttributes;
@@ -185,7 +184,7 @@ public class MainActivity extends Activity {
     // The alarm clock lights the screen and shows the LCD over the lock, until it is answered.
     private boolean wakeFor(Intent intent) {
         waking = intent != null && intent.getBooleanExtra(Alarms.SCREEN, false) && Alarms.on(this);
-        inCar = intent != null && intent.getBooleanExtra(Car.FRONT, false);
+        inCar = intent != null && intent.getBooleanExtra(Car.FRONT, false) && Car.came(this);
         if (waking || inCar) {
             setShowWhenLocked(true);
             setTurnScreenOn(true);
@@ -340,7 +339,10 @@ public class MainActivity extends Activity {
 
         @JavascriptInterface
         public boolean tv() {
-            return getPackageManager().hasSystemFeature(PackageManager.FEATURE_LEANBACK);
+            // Many boxes have the Android of a phone, so what they lack counts too.
+            Configuration device = getResources().getConfiguration();
+            return getPackageManager().hasSystemFeature(PackageManager.FEATURE_LEANBACK) || (device.uiMode & Configuration.UI_MODE_TYPE_MASK) == Configuration.UI_MODE_TYPE_TELEVISION
+                    || device.touchscreen == Configuration.TOUCHSCREEN_NOTOUCH;
         }
 
         // Tells the page how it goes by window.updateTold.
@@ -549,10 +551,11 @@ public class MainActivity extends Activity {
 
         // What the player has to know also when the page is closed.
         @JavascriptInterface
-        public void options(boolean light, boolean level, boolean songCovers, boolean shuffle, int repeat, String sound, boolean timeShift, String glow, boolean stock) {
+        public void options(boolean light, boolean level, boolean songCovers, boolean shuffle, int repeat, String sound, boolean timeShift, String glow, boolean stock, boolean recording) {
             getSharedPreferences("options", MODE_PRIVATE).edit().putBoolean(PlayerService.SAVE_DATA, light).putBoolean(PlayerService.LEVEL, level)
                     .putBoolean(PlayerService.SONG_COVERS, songCovers).putBoolean(PlayerService.SHUFFLE, shuffle).putInt(PlayerService.REPEAT, repeat)
-                    .putString(PlayerService.SOUND, sound).putBoolean(PlayerService.TIME_SHIFT, timeShift).putString(PlayerService.GLOW, glow).putBoolean(PlayerService.STOCK, stock).apply();
+                    .putString(PlayerService.SOUND, sound).putBoolean(PlayerService.TIME_SHIFT, timeShift).putString(PlayerService.GLOW, glow).putBoolean(PlayerService.STOCK, stock)
+                    .putBoolean(PlayerService.RECORDING, recording).apply();
             Widget.show(MainActivity.this);
         }
 
@@ -829,7 +832,7 @@ public class MainActivity extends Activity {
                 boolean done = false;
                 try {
                     byte[] picture = bytes(address, PICTURE_LIMIT);
-                    if (BitmapFactory.decodeByteArray(picture, 0, picture.length) != null) {
+                    if (Pictures.isPicture(picture)) {
                         File file = PlayerService.coverFile(MainActivity.this, folder);
                         File part = new File(file.getPath() + ".part");
                         Files.createDirectories(file.getParentFile().toPath());

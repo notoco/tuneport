@@ -184,6 +184,10 @@ class TimeShift implements DataSource.Factory {
                 if (spare != null && spare.count == 0 && since(triedAt) > CONNECTING) {
                     spare = null; // it hangs
                 }
+                // The old one plays on, and the two do not agree: kept longer, the spare would only fill the memory.
+                if (spare != null && spare.count > 0 && !silent && since(spare.firstAt) > CONNECTING) {
+                    spare = null;
+                }
                 if (spare == null && silent && since(triedAt) > (left < 2000 ? 1000 : Math.min(2500, 1000 + tries * 100L))) {
                     triedAt = System.nanoTime();
                     // Now and then another address, as also a server may be the one that broke.

@@ -3,6 +3,8 @@
 const [view, tabs, now, sheet, shade, toastBox] = ['view', 'tabs', 'now', 'sheet', 'shade', 'toast'].map((id) => document.getElementById(id));
 const android = window.App;
 const onTv = Boolean(android?.tv?.()); // here, as the first screen may need it before remote.js is read
+// The arrows of a remote are in use: also on a box that does not say it is a TV.
+const byRemote = () => onTv || document.documentElement.classList.contains('framed');
 
 // ---- building the page ----
 
@@ -54,6 +56,11 @@ const go = (address) => { location.hash = address; };
 let toastTimer;
 function toast(text, label, action) {
     clearTimeout(toastTimer);
+    if (screenName === 'zegar') { // nothing covers the display: it tells by itself, without the key
+        toastBox.hidden = true;
+        displayTells(text);
+        return;
+    }
     toastBox.replaceChildren(make('span', {}, text), action ? make('button', {onclick: () => { toastBox.hidden = true; action(); }}, label) : '');
     toastBox.hidden = false;
     toastTimer = setTimeout(() => { toastBox.hidden = true; }, action ? 6000 : 3500);
@@ -75,7 +82,7 @@ const DEFAULTS = {
     sources: {}, // what the tuner and the CD played before the other one took over
     listed: 0, // when the list of stations was downloaded
     covers: {}, // folder -> {at, found, query}: covers looked for in the net
-    options: {country: 'PL', theme: 'tower', accent: 'green', size: 1, stations: 1, records: 1, folder: '', hidden: [], covers: true, language: '', light: false, level: false, songCovers: true, shuffle: false, repeat: 0, sound: [0, 0, 0, 0, 0, 0, 0], spectrum: 'tower', glow: 'turquoise', timeLeft: false, timeShift: false, stock: false, resume: false, laser: false, guide: false, guideAbout: true, remind: false, alarm: {on: false, time: '07:00', days: [], once: 0, station: null, screen: true, level: 60, note: true}, updates: true, car: ['', ''], wholeAfter: 30, whole: 'zegar', phoneKey: false, map: '', front: false},
+    options: {country: 'PL', recording: true, meter: '', ampGlow: 'red', ampShell: '', shell: '', quality: {}, pane: '', tapeKey: false, theme: 'tower', accent: 'green', size: 1, stations: 1, records: 1, folder: '', hidden: [], covers: true, language: '', light: false, level: false, songCovers: true, shuffle: false, repeat: 0, sound: [0, 0, 0, 0, 0, 0, 0], glow: 'turquoise', timeLeft: false, timeShift: false, stock: false, resume: false, laser: false, guide: false, guideAbout: true, remind: false, alarm: {on: false, time: '07:00', days: [], once: 0, station: null, screen: true, level: 60, note: true}, updates: true, car: ['', ''], wholeAfter: 30, whole: 'zegar', phoneKey: false, map: '', front: false},
 };
 
 function readState(text) {
@@ -89,7 +96,15 @@ function readState(text) {
     if (saved.options?.theme === 'auto' && !('wholeAfter' in saved.options)) {
         saved.options.theme = 'tower';
     }
-    return {...DEFAULTS, ...saved, covers: {...saved.covers}, options: {...DEFAULTS.options, ...saved.options}};
+    return {...DEFAULTS, ...saved, covers: {...saved.covers}, options: readOptions(saved.options)};
+}
+
+// Up to 2.14 the player had an analyser of its own, and an amplifier always had needles.
+function readOptions({spectrum, ...options} = {}) {
+    if (spectrum !== undefined) {
+        options.meter = spectrum === '' ? 'off' : options.theme !== 'amp' && {dots: 'dots', bars: 'lines', mirror: 'mirror', vu: 'needles'}[spectrum] || options.meter || '';
+    }
+    return {...DEFAULTS.options, ...options};
 }
 
 let state = readState(localStorage.getItem('state') || '{}');
@@ -171,9 +186,14 @@ window.addEventListener('popstate', () => {
 });
 
 function choose(title, choices, current, onchoose) {
-    openSheet(title, choices.map(([value, label]) => make('button', {
+    const list = choices.map(([value, label]) => make('button', {
         class: value === current ? 'choice on' : 'choice', onclick: () => closeSheet(() => onchoose(value)),
-    }, make('span', {class: 'grow'}, label), value === current ? icon('check') : '')));
+    }, make('span', {class: 'grow'}, label), value === current ? icon('check') : ''));
+    const find = choices.length > 20 && make('input', {type: 'search', placeholder: t('Szukaj'), 'aria-label': t('Szukaj'), oninput: () => {
+        const words = plain(find.value.trim());
+        list.forEach((one) => { one.hidden = !plain(one.textContent).includes(words); });
+    }});
+    openSheet(title, find ? make('div', {class: 'field'}, icon('search'), find) : '', list);
 }
 
 // ---- player: in Android the service plays, on a computer (test/serve.py) the browser does ----
@@ -189,27 +209,37 @@ if (desk) {
 
 const currentItem = () => state.last?.items[state.last.index] || null;
 
-// The tuner and the CD each remember where they were left, for the keys beside the display.
+// The tuner, the CD and the tape each remember where they were left, for the keys beside the display.
 function leaveSource(next) {
     const item = currentItem();
-    if (item && item.kind !== next) {
-        state.sources[item.kind] = {...state.last, position: item.kind === 'track' ? position() : 0};
+    if (item && sourceOf(item) !== next) {
+        state.sources[sourceOf(item)] = {...state.last, position: item.kind === 'track' ? position() : 0};
     }
 }
 
 function switchSource(kind) {
-    if (currentItem()?.kind === kind) {
+    if (sourceOf(currentItem()) === kind) {
         if (!player.playing) {
             toggle();
         }
         return;
     }
     const left = state.sources[kind];
-    if (left?.items?.[left.index]) {
+    if (left?.items?.[left.index] && sourceOf(left.items[left.index]) === kind) {
         // After the app was closed only Java knows the place in the song.
         const item = left.items[left.index];
-        const place = kind === 'track' && !left.position ? placeIn(item.folder) : null;
+        const place = kind !== 'radio' && !left.position ? placeIn(item.folder) : null;
         start(left.items, left.index, place?.id === item.id ? place.position : left.position);
+    } else if (kind === 'tape') {
+        if (!records && (!android || android.musicAllowed())) {
+            readMusic();
+        }
+        const tapes = records?.get(TAPES)?.items;
+        if (tapes) {
+            start(tapes, tapes.length - 1); // the newest
+        } else {
+            toast(t('Nie ma jeszcze nagrań. Czerwony klawisz nagrywa radio.'));
+        }
     } else if (kind === 'track') {
         skipDisc(1); // nothing was played yet: the first record
     } else if (state.favorites.length || stationList.all.length) {
@@ -221,7 +251,7 @@ function start(items, index, position = 0, reach = 100) {
     // Long lists are cut: next and previous need only the neighbours.
     const from = Math.max(0, index - reach);
     const before = currentItem();
-    leaveSource(items[index].kind);
+    leaveSource(sourceOf(items[index]));
     state.last = {items: items.slice(from, index + reach), index: index - from};
     save();
     if (items[index].kind === 'track') {
@@ -320,7 +350,7 @@ window.playerState = (told) => {
     if (index < 0 && told.id && android) {
         const chosen = JSON.parse(android.last()); // in the car
         if (chosen.items.some((item) => item.id === told.id)) {
-            leaveSource(chosen.items.find((item) => item.id === told.id).kind);
+            leaveSource(sourceOf(chosen.items.find((item) => item.id === told.id)));
             state.last = chosen;
             index = chosen.items.findIndex((item) => item.id === told.id);
             save();
@@ -354,7 +384,6 @@ function muteButton() {
 
 // ---- recording of a station ----
 
-const TAPES = 'Music/Nagrania z radia/'; // as in Recorder.java
 let taped = null; // {can, time: ms or -1, ended: how many}
 
 function readTape() {
@@ -378,7 +407,7 @@ setInterval(() => !document.hidden && readTape(), 500);
 
 function tapeButton() {
     const on = taped?.time >= 0;
-    if (currentItem()?.kind !== 'radio' || !(on || taped?.can)) {
+    if (currentItem()?.kind !== 'radio' || !(on || taped?.can && state.options.recording)) {
         return '';
     }
     const node = iconButton(on ? 'player-stop' : 'player-record', on ? t('Zakończ nagrywanie') : t('Nagrywaj'), () => { android?.record(!on); setTimeout(readTape, 150); }, on ? 'tape on' : 'tape');
@@ -401,7 +430,7 @@ function underTitle(item) {
         return t('Łączę…');
     }
     if (item.kind !== 'radio') {
-        return item.artist;
+        return [item.artist, item.when].filter(Boolean).join(', ');
     }
     // A song goes first, then the programme; what is left is mostly the station's motto.
     return songNow() ? player.song : onAir(item)?.title || player.song;
@@ -418,7 +447,8 @@ function showPlayer() {
     fitStatusBar();
     now.hidden = !bar;
     if (bar) {
-        now.replaceChildren(spectrumNode(),
+        const quality = item.kind === 'radio' ? qualityKey(freshStation(item)) : '';
+        now.replaceChildren(quality && spectrumStyle() ? make('div', {class: 'meter'}, spectrumNode(), quality) : spectrumNode(), quality && !spectrumStyle() ? quality : '',
             make('button', {class: 'what', 'aria-label': t('Pokaż odtwarzacz: {}', item.name), onclick: () => go('#/gra')}, playingPicture(item),
                 make('span', {class: 'grow words'}, make('span', {class: 'cut rolls'}, item.name), make('span', {class: 'cut soft small rolls'}, underTitle(item) || (item.kind === 'radio' ? t('Radio') : item.album)))),
             skipButton(-1), playButton(), skipButton(1), muteButton());
@@ -478,6 +508,7 @@ function modeButton(name) {
         save();
         tellOptions();
         drawPlayer();
+        drawKeys();
         toast(view.querySelector('.' + name).title);
     }, 'mode ' + name + (options[name] ? ' loved' : ''));
 }
@@ -590,11 +621,12 @@ function drawPlayer() {
     const {level, shuffle, repeat} = state.options;
     // Seen only in the look of a hi-fi tower.
     const lamps = [['Tuner', radio], ['Music', !radio], ['EQ', soundNow().some(Boolean)], ['Level', level], ['Shuf', !radio && shuffle], ['Rep', !radio && repeat], ['Mute', player.muted]];
+    const tape = tapeButton();
     // The whole display is the key to the clock: easy to hit in a car.
     const side = make('div', {class: 'side'}, make('div', {class: 'screen', onclick: (event) => event.target.closest('button') || go('#/zegar')},
         make('div', {class: 'lamps', 'aria-hidden': 'true'}, lamps.map(([name, lit]) => make('span', {class: lit ? 'lit' : ''}, name))),
-        spectrumNode(), make('h1', {class: 'rolls'}, item.name), make('div', {class: 'songline'}, make('p', {class: player.id === item.id && player.error ? 'song wrong rolls' : 'song soft rolls'}, underTitle(item)), radio && songNow() ? likeButton(player.song, item.name) : '', tapeButton()), radio ? airButton(item) : ''),
-        bar, make('div', {class: 'controls'}, radio ? shifted ? jumpButton(true) : '' : modeButton('shuffle'), skipButton(-1), playButton(), skipButton(1), radio ? shifted ? jumpButton(false) : '' : modeButton('repeat')));
+        spectrumNode(), make('h1', {class: 'rolls'}, item.name), make('div', {class: 'songline'}, make('p', {class: player.id === item.id && player.error ? 'song wrong rolls' : 'song soft rolls'}, underTitle(item)), radio && songNow() ? likeButton(player.song, item.name) : '', radio ? qualityKey(freshStation(item)) : ''), radio ? airButton(item) : ''),
+        bar, make('div', {class: 'controls'}, radio ? shifted ? jumpButton(true) : '' : modeButton('shuffle'), skipButton(-1), playButton(), skipButton(1), radio ? shifted ? jumpButton(false) : '' : modeButton('repeat'), tape));
     // The picture stays in place, so it does not blink at each change.
     const drawn = node.querySelector('.cover');
     if (drawn?.dataset.of === item.id + player.art) {
@@ -640,11 +672,9 @@ setInterval(() => {
 
 // ---- the spectrum: how loud each part of the sound is, from bass to treble ----
 
-const SPECTRA = [['tower', t('Wieża z lat 90.')], ['dots', t('Kropki')], ['bars', t('Paski')], ['vu', t('Wskaźniki wychyłowe')], ['', t('Wyłączony')]];
-const spectrumStyle = () => SPECTRA.some(([name]) => name && name === state.options.spectrum) ? state.options.theme === 'amp' ? 'vu' : state.options.spectrum : '';
+const spectrumStyle = () => ({bars: 'tower', lines: 'bars', dots: 'dots', mirror: 'mirror', needles: 'vu', 'needles-night': 'vu'})[meterNow()] || '';
 const TONES = 28; // as in Spectrum.java
 const ROWS = 7;
-const SMALL = 34; // px: over the bar of what is playing
 const spectrumCanvas = make('canvas', {class: 'spectrum', role: 'img', 'aria-label': t('Analizator widma'), onclick: () => screenName !== 'gra' && go('#/gra')});
 let tones = new Array(TONES).fill(0);
 const peaks = Array.from({length: TONES / 2}, () => ({level: 0, since: 0}));
@@ -660,7 +690,7 @@ function spectrumNode() {
         spectrumRuns = true;
         requestAnimationFrame(drawSpectrum);
     }
-    spectrumCanvas.className = 'spectrum ' + spectrumStyle();
+    spectrumCanvas.className = 'spectrum ' + spectrumStyle().replace('mirror', 'tower mirror');
     return spectrumCanvas;
 }
 
@@ -668,7 +698,7 @@ function spectrumNode() {
 function drawTower(pen, width, height, time, passed, color) {
     const [glowing, dark, hot, cold] = ['--lit', '--unlit', '--hot', '--cold'].map(color);
     const tall = spectrumCanvas.clientHeight;
-    const rows = tall < SMALL ? 5 : tall < 56 ? 9 : 14;
+    const rows = tall < SMALL ? 5 : tall < 56 ? 9 : tall < 100 ? 14 : 20;
     const red = Math.ceil(rows / 5);
     const across = width / peaks.length;
     const down = height / rows;
@@ -684,16 +714,19 @@ function drawTower(pen, width, height, time, passed, color) {
         const top = Math.round(peak.level * rows) - 1;
         for (let row = 0; row < rows; row++) {
             const on = row < lit || row === top;
-            pen.fillStyle = row >= rows - red ? (on ? hot : cold) : (on ? glowing : dark);
-            pen.fillRect(across * (index + .09), height - down * (row + .82), across * .82, down * .64);
+            const place = [across * (index + .09), height - down * (row + .82), across * .82, down * .64];
+            pen.fillStyle = row >= rows - red ? cold : dark;
+            pen.fillRect(...place);
+            pen.globalAlpha = fading('tower' + index + ',' + row, on, passed);
+            pen.fillStyle = row >= rows - red ? hot : glowing;
+            pen.fillRect(...place);
+            pen.globalAlpha = 1;
         }
     });
 }
 
 // Needles as in the amplifiers of the seventies: they swing after the sound with a weight of their own.
 const needles = [{at: 0, speed: 0}, {at: 0, speed: 0}];
-const VU = [[-20, '20'], [-10, '10'], [-7, '7'], [-5, '5'], [-3, '3'], [-1, ''], [0, '0'], [1, ''], [2, ''], [3, '3']];
-const swing = (level) => 10 ** ((level - 3) / 20); // the scale is even in volts, not in decibels
 
 function moveNeedles(told, passed) {
     needles.forEach((needle, side) => {
@@ -706,84 +739,7 @@ function moveNeedles(told, passed) {
     });
 }
 
-function drawNeedles(pen, width, whole, sharp, color, stacked) {
-    const small = whole < SMALL * sharp;
-    const height = stacked ? (whole - 10 * sharp) / 2 : whole;
-    needles.forEach(({at}, side) => {
-        if (small) {
-            const tall = height * .3;
-            const top = height * (side ? .58 : .12);
-            pen.fillStyle = color('--unlit');
-            pen.fillRect(0, top, width, tall);
-            pen.fillStyle = color('--lit');
-            pen.fillRect(0, top, width * Math.min(at, swing(0)), tall);
-            pen.fillStyle = color('--hot');
-            pen.fillRect(width * swing(0), top, width * Math.max(0, Math.min(1, at) - swing(0)), tall);
-            return;
-        }
-        const gap = 10 * sharp;
-        const wide = Math.min(stacked ? width : (width - gap) / 2, height * 2.1);
-        const left = stacked ? (width - wide) / 2 : width / 2 + (side ? gap / 2 : -gap / 2 - wide);
-        pen.save();
-        pen.translate(0, stacked && side ? height + gap : 0);
-        pen.beginPath();
-        pen.roundRect(left, 0, wide, height, 5 * sharp);
-        pen.clip();
-        const light = pen.createRadialGradient(left + wide / 2, height, height * .1, left + wide / 2, height, wide * .75);
-        light.addColorStop(0, '#fff3cf');
-        light.addColorStop(.55, '#f7d48a');
-        light.addColorStop(1, '#c98d3f');
-        pen.fillStyle = light;
-        pen.fillRect(left, 0, wide, height);
-        // The needle turns around a point under the glass.
-        const x = left + wide / 2;
-        const y = height * 1.35;
-        const reach = height * 1.05;
-        const half = Math.min(.85, Math.asin(Math.min(1, wide * .37 / reach)));
-        const angle = (part) => -Math.PI / 2 - half + 2 * half * part;
-        const point = (part, far) => [x + Math.cos(angle(part)) * far, y + Math.sin(angle(part)) * far];
-        pen.lineWidth = 1.3 * sharp;
-        pen.strokeStyle = '#33261a';
-        pen.beginPath();
-        pen.arc(x, y, reach, angle(0), angle(swing(0)));
-        pen.stroke();
-        pen.strokeStyle = '#b3261e';
-        pen.lineWidth = 3.2 * sharp;
-        pen.beginPath();
-        pen.arc(x, y, reach, angle(swing(0)), angle(1));
-        pen.stroke();
-        pen.textAlign = 'center';
-        pen.textBaseline = 'middle';
-        pen.font = `600 ${Math.max(7 * sharp, height * .095)}px system-ui, sans-serif`;
-        for (const [level, label] of VU) {
-            const red = level >= 0;
-            pen.strokeStyle = pen.fillStyle = red ? '#b3261e' : '#33261a';
-            pen.lineWidth = 1.3 * sharp;
-            pen.beginPath();
-            pen.moveTo(...point(swing(level), reach));
-            pen.lineTo(...point(swing(level), reach + height * (label ? .07 : .045)));
-            pen.stroke();
-            pen.fillText(label, ...point(swing(level), reach + height * .145));
-        }
-        pen.fillStyle = '#33261a';
-        pen.font = `700 ${height * .17}px system-ui, sans-serif`;
-        pen.fillText('VU', x, height * .64);
-        pen.font = `600 ${height * .1}px system-ui, sans-serif`;
-        pen.fillText(side ? 'RIGHT' : 'LEFT', x, height * .82);
-        pen.strokeStyle = '#1b120b';
-        pen.lineWidth = 1.8 * sharp;
-        pen.shadowColor = '#0006';
-        pen.shadowBlur = 3 * sharp;
-        pen.shadowOffsetY = 2 * sharp;
-        pen.beginPath();
-        pen.moveTo(...point(at, height * .3));
-        pen.lineTo(...point(at, reach + height * .05));
-        pen.stroke();
-        pen.restore();
-    });
-}
-
-const spectrumLook = () => [state.options.spectrum, screenName, spectrumCanvas.clientWidth, document.documentElement.className, ...Object.values(document.documentElement.dataset)].join();
+const spectrumLook = () => [meterNow(), screenName, spectrumCanvas.clientWidth, document.documentElement.className, ...Object.values(document.documentElement.dataset)].join();
 
 function hear(passed) {
     const told = player.playing ? android?.spectrum() || '' : '';
@@ -824,38 +780,27 @@ function drawSpectrum(time) {
     const pen = spectrumCanvas.getContext('2d');
     pen.clearRect(0, 0, width, height);
     if (style === 'vu') {
-        drawNeedles(pen, width, height, sharp, color);
+        drawNeedles(pen, width, height, sharp, color, false, wideMeter() === 'needles-night');
     }
-    if (style === 'tower') {
+    if (style === 'tower' || style === 'mirror') {
         const edge = Math.round((clientHeight < 56 ? 4 : 8) * sharp);
         pen.save();
         pen.translate(edge, edge);
-        drawTower(pen, width - 2 * edge, height - 2 * edge, time, passed, color);
+        const [wide, tall] = [width - 2 * edge, height - 2 * edge];
+        const shade = (name) => color({dim: '--unlit', print: '--song'}[name] || name);
+        if (style === 'tower') {
+            drawTower(pen, wide, tall, time, passed, color);
+        } else if (state.options.theme === 'amp') {
+            drawDiodes(pen, wide, tall, shade, clientHeight < 56 ? 0 : tall * .07, time, passed, clientHeight >= 90);
+        } else {
+            drawMirror(pen, wide, tall, shade, time, passed);
+        }
         pen.restore();
     }
-    const across = width / TONES;
-    const rows = clientHeight < SMALL ? 4 : ROWS;
-    const down = height / rows;
-    (style === 'dots' || style === 'bars' ? tones : []).forEach((tone, index) => {
-        const middle = across * (index + .5);
-        if (style === 'dots') {
-            const lit = Math.round(tone * rows);
-            const size = Math.min(across, down) * .33;
-            for (let row = 0; row < rows; row++) {
-                pen.fillStyle = row < lit ? accent : pale;
-                pen.beginPath();
-                pen.arc(middle, height - down * (row + .5), size, 0, 2 * Math.PI);
-                pen.fill();
-            }
-        } else {
-            const thick = across * .55;
-            const tall = Math.max(thick, tone * height);
-            pen.fillStyle = tone > .02 ? accent : pale;
-            pen.beginPath();
-            pen.roundRect(middle - thick / 2, height - tall, thick, tall, thick / 2);
-            pen.fill();
-        }
-    });
+    if (style === 'dots' || style === 'bars') {
+        const glass = state.options.theme === 'amp'; // the only style with a dark player and a dark accent
+        drawPlain(pen, width, height, glass ? color('--lit') : accent, glass ? color('--unlit') : pale, clientHeight < SMALL ? 4 : ROWS, style === 'dots', time, passed);
+    }
     spectrumCanvas.dataset.drawn = spectrumLook();
 }
 
@@ -948,7 +893,7 @@ function picture(item) {
 
 // ---- stations ----
 
-const EDITION = 4;
+const EDITION = 5;
 const stationList = {all: [], ready: null};
 
 async function loadStations() {
@@ -968,16 +913,48 @@ async function loadStations() {
         state.listed = country === 'PL' ? state.listed : 0; // so the right list is downloaded soon
         save();
     }
-    stationList.all = withOwn(stationList.all);
+    stationList.all = withOwn(stationList.all).map((station) => tuned(station, state.options));
 }
 
 // Their addresses change; the user's order stays.
 function updateFavorites() {
-    stationList.all = withOwn(stationList.all);
+    stationList.all = withOwn(stationList.all).map((station) => tuned(station, state.options));
     const byId = new Map(stationList.all.map((station) => [station.id, station]));
     state.favorites = state.favorites.map((station) => byId.has(station.id) ? {...byId.get(station.id), kind: 'radio'} : station);
 }
 stationList.ready = loadStations();
+
+// After a change of the quality: what is known, what is liked and what plays get the right addresses.
+function tuneAll() {
+    const tune = (station) => tuned(station, state.options);
+    updateFavorites();
+    state.favorites = state.favorites.map(tune);
+    if (state.last) {
+        state.last.items = state.last.items.map((item) => item.kind === 'radio' ? tune(freshStation(item)) : item);
+    }
+    save();
+    tellAlarms();
+}
+
+// Beside the song, and only when there is something to choose from: a frame as on the display, with the kind of the sound.
+function qualityKey(station) {
+    if (!station.kinds) {
+        return '';
+    }
+    const [rate, codec] = station.kinds.find((kind) => kindName(kind) === state.options.quality?.[station.id]) || [];
+    return make('button', {class: 'quality', title: t('Jakość stacji'), 'aria-label': t('Jakość stacji'), onclick: () => qualitySheet(station)}, make('b', {}, codec === undefined ? 'AUTO' : codec, rate ? make('span', {}, rate) : ''));
+}
+
+function qualitySheet(item) {
+    const {quality} = state.options;
+    choose(t('Jakość stacji'), [['', 'Auto'], ...item.kinds.map((kind) => [kindName(kind), kindName(kind)])], quality?.[item.id] || '', (value) => {
+        const {[item.id]: old, ...others} = quality || {};
+        state.options.quality = value ? {...others, [item.id]: value} : others;
+        tuneAll();
+        resume(0);
+        toast(value || 'Auto');
+    });
+}
 tellCar(5000);
 
 async function refreshStations(country = state.options.country) {
@@ -1023,7 +1000,8 @@ function heart(station) {
 
 // A favorite plays among favorites, so "next" on the headphones goes through them.
 function playStation(station, among) {
-    const list = isFavorite(station.id) ? state.favorites : among;
+    const all = isFavorite(station.id) ? state.favorites : among;
+    const list = all.some((one) => one.id === station.id) ? all : [station]; // the list may be newer than what is on the screen
     start(list.map((one) => ({...one, kind: 'radio'})), list.findIndex((one) => one.id === station.id));
 }
 
@@ -1031,16 +1009,25 @@ function stationTile(station, among) {
     const node = make('div', {class: station.id === currentItem()?.id ? 'tile on' : 'tile', 'data-id': station.id},
         make('button', {onclick: () => playStation(station, among)}, picture(station), make('span', {class: 'name'}, station.name, station.place ? make('span', {class: 'soft block'}, station.place) : ''), airLine(station)),
         guideCorner(station), heart(station));
+    return withMenu(node, station);
+}
+
+// What a tile and a row do when they are held.
+function withMenu(node, station) {
     node.addEventListener('contextmenu', (event) => {
         event.preventDefault();
-        if (onTv || !pinch && screenName !== 'ulubione' && station.cats?.includes(MINE)) {
+        if (byRemote() && !state.held) {
+            state.held = true; // it is known now, see remote.js
+            save();
+        }
+        if (byRemote() || !pinch && screenName !== 'ulubione' && station.cats?.includes(MINE)) {
             stationSheet(station);
         }
     });
     return node;
 }
 
-// Only for what a tile has no key for: changing an own station, and on a TV, where nothing can be dragged, the order of favorites.
+// Only for what a tile has no key for: changing an own station, and with a remote, where nothing can be dragged, the order of favorites.
 function stationSheet(station) {
     const place = state.favorites.findIndex((one) => one.id === station.id);
     const move = (step) => () => {
@@ -1052,26 +1039,30 @@ function stationSheet(station) {
         stationSheet(station);
     };
     openSheet(station.name,
-        onTv && choice('heart', place >= 0 ? t('Usuń z ulubionych') : t('Dodaj do ulubionych'), () => closeSheet(() => { toggleFavorite(station); route(); })),
-        onTv && place > 0 ? choice('arrow-up', t('Przesuń wcześniej'), move(-1)) : '',
-        onTv && place >= 0 && place < state.favorites.length - 1 ? choice('arrow-down', t('Przesuń dalej'), move(1)) : '',
+        byRemote() && hasGuide(station) ? choice('calendar-time', t('Program stacji'), () => guideSheet(station)) : '',
+        byRemote() && !state.options.guide && !station.country && !station.id.startsWith('url:') ? choice('calendar-time', t('Włącz program radiowy'), () => closeSheet(() => go('#/ustawienia/radio'))) : '',
+        byRemote() && choice('heart', place >= 0 ? t('Usuń z ulubionych') : t('Dodaj do ulubionych'), () => closeSheet(() => { toggleFavorite(station); route(); })),
+        byRemote() && place > 0 ? choice('arrow-up', t('Przesuń wcześniej'), move(-1)) : '',
+        byRemote() && place >= 0 && place < state.favorites.length - 1 ? choice('arrow-down', t('Przesuń dalej'), move(1)) : '',
         station.cats?.includes(MINE) ? [choice('pencil', t('Zmień nazwę lub adres'), () => ownSheet(station)), choice('trash', t('Usuń stację'), () => closeSheet(() => dropOwn(station)))] : '');
 }
 
 // What was searched for is mostly to be kept, so each found station has its heart, whatever the size of the tiles.
-const stationRow = (station, among) => make('li', {class: station.id === currentItem()?.id ? 'on' : '', 'data-id': station.id},
-    make('button', {class: 'track', onclick: () => playStation(station, among)}, picture(station), make('span', {class: 'grow'}, station.name, station.place ? under(station.place) : '', airLine(station))), guideCorner(station), heart(station));
+const stationRow = (station, among) => withMenu(make('li', {class: station.id === currentItem()?.id ? 'on' : '', 'data-id': station.id},
+    make('button', {class: 'track', onclick: () => playStation(station, among)}, picture(station), make('span', {class: 'grow'}, station.name, station.place ? under(station.place) : '', airLine(station))), guideCorner(station), heart(station)), station);
 
-// Tiles come in portions as the list is scrolled.
+// Tiles come in portions as the list is scrolled. A screen drawn again has as many as before, or it would jump to its top.
+const drawnTiles = new Map(); // address of a screen -> how many
 function tileGrid(list, rows = false) {
     const grid = rows ? make('ul', {class: 'list stations'}) : make('div', {class: 'tiles'});
     const end = make('div');
     let shown = 0;
-    const more = () => {
-        add(grid, list.slice(shown, shown + 90).map((station) => rows ? stationRow(station, list) : stationTile(station, list)));
-        shown += 90;
+    const more = (count = 90) => {
+        add(grid, list.slice(shown, shown + count).map((station) => rows ? stationRow(station, list) : stationTile(station, list)));
+        shown += count;
+        drawnTiles.set(address, shown);
     };
-    more();
+    more(Math.max(90, drawnTiles.get(address) || 0));
     const watcher = new IntersectionObserver((seen) => {
         if (seen[0].isIntersecting) {
             more();
@@ -1113,6 +1104,7 @@ async function drawRadio(node) {
         chips.replaceChildren(...[['', t('Popularne'), 'trending-up'], ...state.own.length ? [[MINE, t('Własne'), 'link']] : [], ...CATEGORIES.filter(([id]) => stationList.all.some((station) => station.cats.includes(id)))].map(([id, label, image]) => chip(label, state.category === id, () => {
             state.category = id;
             save();
+            drawnTiles.delete(address);
             paint();
             window.scrollTo(0, 0);
         }, image)));
@@ -1124,18 +1116,20 @@ async function drawRadio(node) {
 }
 
 let searched = '';
+let abroad = {text: '', list: []}; // what was found in the whole world, kept for the way back
 
 async function drawSearch(node) {
     const found = make('div');
     const input = make('input', {type: 'search', placeholder: t('Nazwa stacji lub adres strumienia'), 'aria-label': t('Szukaj stacji'), value: searched, enterkeyhint: 'search'});
     add(node, underLine(t('Szukaj stacji')), make('form', {class: 'field', onsubmit: (event) => { event.preventDefault(); input.blur(); }}, icon('search'), input), found);
     await stationList.ready;
+    const worldList = () => [make('h2', {}, t('Cały świat')), ...abroad.list.length ? tileGrid(abroad.list, true) : [make('p', {class: 'soft'}, t('Nie ma takiej stacji.'))]];
     const world = async (text, button) => {
         const place = make('div', {}, spinner());
         button.replaceWith(place);
         try {
-            const list = await searchWorld(text);
-            place.replaceChildren(make('h2', {}, t('Cały świat')), ...list.length ? tileGrid(list, true) : [make('p', {class: 'soft'}, t('Nie ma takiej stacji.'))]);
+            abroad = {text, list: await searchWorld(text)};
+            place.replaceChildren(...worldList());
         } catch (error) {
             const again = wideButton('refresh', t('Spróbuj ponownie'), () => world(text, place), 'quiet');
             place.replaceChildren(make('div', {class: 'status'}, t('Nie udało się przeszukać bazy stacji.'), make('div', {}, again)));
@@ -1151,7 +1145,7 @@ async function drawSearch(node) {
             const words = plain(searched).split(/\s+/);
             const list = stationList.all.filter((station) => words.every((word) => plain(station.name).includes(word)));
             const button = wideButton('world', t('Szukaj na całym świecie'), () => world(searched, button), 'quiet wide');
-            add(found, list.length ? tileGrid(list, true) : make('p', {class: 'status'}, state.options.country === 'PL' ? t('Nie ma takiej polskiej stacji.') : t('Nie ma takiej stacji.')), button);
+            add(found, list.length ? tileGrid(list, true) : make('p', {class: 'status'}, state.options.country === 'PL' ? t('Nie ma takiej polskiej stacji.') : t('Nie ma takiej stacji.')), abroad.text === searched ? worldList() : button);
         }
     };
     input.addEventListener('input', paint);
@@ -1309,13 +1303,15 @@ function tidy(title) {
     return /^\p{Ll}\p{Lu}/u.test(text) ? text : text.replace(/^([^\p{L}\p{N}]*)(\p{Ll})/u, (all, before, letter) => before + letter.toLocaleUpperCase('pl'));
 }
 
-// Android does not read the names inside of AAC files: "2026-12-26 12.29 ESKA ROCK - Maanam - Krakowski spleen.aac".
+// Recordings are named by their files, as Android does not read the names inside of AAC: "2026-12-26 12.29 ESKA ROCK - Maanam - Krakowski spleen.aac".
+// After the station comes a song, a programme or nothing.
 function nameTape(track) {
-    const [, month, day, hour, minute, rest] = /^\d{4}-(\d\d)-(\d\d) (\d\d)\.(\d\d) (.+?)(?: \(\d+\))?\.aac$/.exec(track.file) || [];
+    const [, month, day, hour, minute, rest] = /^\d{4}-(\d\d)-(\d\d) (\d\d)\.(\d\d) (.+?)(?: \(\d+\))?\.\w+$/.exec(track.file) || [];
     if (rest) {
-        const [station, artist, ...title] = rest.split(' - ');
-        track.artist = title.length ? artist : station;
-        track.title = title.join(' - ') || `${station}, ${Number(day)}.${month} ${Number(hour)}:${minute}`;
+        const [station, name, ...title] = rest.split(' - ');
+        track.title = title.join(' - ') || name || station;
+        track.artist = title.length ? name : name ? station : '';
+        track.when = `${Number(day)}.${month} ${Number(hour)}:${minute}`;
     }
 }
 
@@ -1338,8 +1334,8 @@ function readMusic() {
         record.artist = mostCommon(record.tracks.map((track) => track.artist));
         record.album = mostCommon(record.tracks.map((track) => track.album));
         record.tracks.sort((one, two) => one.number - two.number || natural.compare(one.file, two.file));
-        record.items = record.tracks.map((track) => ({kind: 'track', id: 'track:' + track.id, track: track.id, name: tidy(track.title.replace(/^\d{1,2}[.\s_-]+(?=\p{L})/u, track.file.startsWith(track.title) ? '' : '$&')), artist: track.artist || record.name, album: record.album || record.name,
-            folder: record.folder, duration: track.duration, urls: [track.url]}));
+        record.items = record.tracks.map((track) => ({kind: 'track', id: 'track:' + track.id, track: track.id, name: tidy(track.title.replace(/^\d{1,2}[.\s_-]+(?=\p{L})/u, track.file.startsWith(track.title) ? '' : '$&')), artist: track.artist || (track.when ? '' : record.name), album: record.album || record.name,
+            folder: record.folder, duration: track.duration, urls: [track.url], ...track.when && {when: track.when}}));
         delete record.tracks;
     }
     records = new Map([...records].sort(([, one], [, two]) => natural.compare(one.name, two.name)));
@@ -1432,7 +1428,7 @@ function drawRecord(node, folder) {
         again ? make('button', {class: 'choice', onclick: () => start(record.items, stopped, place.position)}, icon('history'),
             make('span', {class: 'grow'}, t('Wznów'), under(record.items[stopped].name + ', ' + clock(place.position)))) : '',
         make('ul', {class: 'list'}, record.items.map((item, index) => make('li', {'data-id': item.id}, make('button', {class: 'track', onclick: () => start(record.items, index)},
-            make('span', {class: 'soft'}, String(index + 1)), make('span', {class: 'grow'}, item.name, item.artist !== record.artist && item.artist !== record.name ? under(item.artist) : ''),
+            make('span', {class: 'soft'}, String(index + 1)), make('span', {class: 'grow'}, item.name, item.when || item.artist !== record.artist && item.artist !== record.name ? under([item.artist, item.when].filter(Boolean).join(', ')) : ''),
             make('span', {class: 'soft'}, clock(item.duration))), folder === TAPES ? iconButton('trash', t('Usuń nagranie'), () => dropTape(item)) : ''))));
 }
 
@@ -1455,12 +1451,12 @@ function calendarNow() {
 // The loudness of the phone, {step, steps}.
 const volumeNow = () => JSON.parse(android?.volume?.() || 'null');
 
-// The changer: the record before or after the one that plays, from its first track.
+// The changer: the record before or after the one that plays, from its first track. Recordings are tapes, not records.
 function skipDisc(step) {
     if (!records && (!android || android.musicAllowed())) {
         readMusic();
     }
-    const all = [...records?.values() ?? []];
+    const all = [...records?.values() ?? []].filter(({folder}) => folder !== TAPES);
     if (!all.length) {
         go('#/muzyka');
         return;
@@ -1860,17 +1856,25 @@ let screenName = '';
 let clockShown = false;
 let address = '';
 
-const goBack = () => history.length > 1 ? history.back() : go('#/radio');
+// The screen the app was opened with, e.g. the display in a car, has nothing of the app before it.
+if (!history.state) {
+    history.replaceState({first: true}, '');
+}
+const goBack = () => history.state?.first ? go('#/radio') : history.back();
 
 function route() {
     if (address) {
         scrolls.set(address, window.scrollY);
     }
+    const before = address;
     address = location.hash;
     const [, name = '', rest = ''] = /^#\/([a-z]+)(?:\/(.+))?/.exec(address) || [];
     screenName = Object.hasOwn(SCREENS, name) ? name : 'radio';
     if (screenName !== 'zegar') {
         endAlarm();
+    }
+    if (address !== before && ['gra', 'zegar'].includes(screenName)) {
+        toastBox.hidden = true; // it would cover the display
     }
     const node = make('div');
     view.replaceChildren(node);
@@ -1884,13 +1888,14 @@ function route() {
     const drawn = SCREENS[screenName](node, decodeURIComponent(rest));
     const active = {szukaj: 'radio', piosenki: 'radio', plyta: 'muzyka', znajdz: 'muzyka'}[screenName] || screenName;
     tabs.replaceChildren(...TABS.filter(([tab]) => tab !== 'program' || state.options.guide).map(([tab, image, label]) => make('button', {class: tab === active ? 'on' : '', 'aria-label': label, title: label, onclick: () => go('#/' + tab)}, icon(image))));
-    showPlayer();
+    // Before the player, which measures how much room there is.
     if (clockShown !== (screenName === 'zegar')) {
         clockShown = !clockShown;
         document.body.classList.toggle('clocked', clockShown);
         applyOptions();
         watchOver();
     }
+    showPlayer();
     const shown = address;
     const place = () => shown === address && window.scrollTo(0, scrolls.get(shown) || 0);
     place();

@@ -96,9 +96,11 @@ public class PlayerService extends MediaLibraryService {
     static final String SHUFFLE = "shuffle";
     static final String TIME_SHIFT = "timeShift";
     static final String STOCK = "stock";
+    static final String RECORDING = "recording"; // may the radio be recorded: is there a key for it
     static final String CAR = "car";
     static final String PLAY_LAST = "pl.domowe.tuneport.PLAY_LAST";
-    static final String PLAY_THIS = "pl.domowe.tuneport.PLAY_THIS"; // with the extra "items"
+    static final String PLAY_THIS = "pl.domowe.tuneport.PLAY_THIS"; // with the extras "items" and SIGN
+    static final String SIGN = "sign"; // of the items: the service is open to every app, but only this one says what to play
     // Of the widget: a favorite, with the extra "id", and the keys. PLAY_LAST may have the extra "step" too: 1 or -1.
     static final String PLAY_FAVORITE = "pl.domowe.tuneport.PLAY_FAVORITE";
     static final String REST = "pl.domowe.tuneport.REST";
@@ -217,11 +219,12 @@ public class PlayerService extends MediaLibraryService {
     @Override
     public void onCreate() {
         super.onCreate();
-        DefaultHttpDataSource.Factory http = new DefaultHttpDataSource.Factory().setAllowCrossProtocolRedirects(true)
-                .setUserAgent("Tuneport/1.0").setConnectTimeoutMs(8000).setReadTimeoutMs(10000);
+        DefaultHttpDataSource.Factory http = http();
         timeShift = new TimeShift(http);
         running = this;
-        worker.execute(() -> Recorder.rescue(getContentResolver()));
+        if (!Taping.active) {
+            worker.execute(() -> Recorder.rescue(getContentResolver()));
+        }
         options = getSharedPreferences("options", MODE_PRIVATE);
         DefaultRenderersFactory renderers = new DefaultRenderersFactory(this) {
             @Override
@@ -273,6 +276,9 @@ public class PlayerService extends MediaLibraryService {
             try {
                 String json = String.valueOf(intent.getStringExtra("items"));
                 int index = 0;
+                if (PLAY_THIS.equals(intent.getAction()) && !Pictures.signature(this, json).equals(intent.getStringExtra(SIGN))) {
+                    return START_NOT_STICKY;
+                }
                 if (PLAY_FAVORITE.equals(intent.getAction())) {
                     Library.Picked picked = library.favorite(intent.getStringExtra("id"));
                     if (picked == null) {
@@ -465,6 +471,8 @@ public class PlayerService extends MediaLibraryService {
                 bands[band] = Math.max(-12, Math.min(12, Integer.parseInt(told[band])));
             }
             equalizer.set(bands);
+        } else if (RECORDING.equals(key)) {
+            showButtons();
         } else if (TIME_SHIFT.equals(key)) {
             timeShift.on = options.getBoolean(TIME_SHIFT, false); // from the next connection
             if (!timeShift.on) {
@@ -612,7 +620,8 @@ public class PlayerService extends MediaLibraryService {
     // Next to play, next and previous, which are always there.
     private void showButtons() {
         boolean radio = isRadio(player.getCurrentMediaItem()) && timeShift.kind != null;
-        String wanted = radio + " " + (shifted != null) + " " + (recorder != null);
+        boolean tape = radio && (recorder != null || options.getBoolean(RECORDING, true));
+        String wanted = radio + " " + tape + " " + (shifted != null) + " " + (recorder != null);
         if (wanted.equals(buttons) || session == null) {
             return;
         }
@@ -621,11 +630,15 @@ public class PlayerService extends MediaLibraryService {
         if (radio && shifted != null) {
             all.add(new CommandButton.Builder(CommandButton.ICON_SKIP_BACK_30).setSessionCommand(BACK).setDisplayName(Words.of(this, "Cofnij o 30 sekund", "Back 30 seconds")).setSlots(CommandButton.SLOT_BACK_SECONDARY, CommandButton.SLOT_OVERFLOW).build());
         }
-        if (radio) {
+        if (tape) {
             all.add(new CommandButton.Builder(CommandButton.ICON_UNDEFINED).setCustomIconResId(recorder == null ? R.drawable.tape : R.drawable.tape_stop).setSessionCommand(TAPE)
                     .setDisplayName(recorder == null ? Words.of(this, "Nagrywaj", "Record") : Words.of(this, "Zakończ nagrywanie", "Stop recording")).setSlots(CommandButton.SLOT_FORWARD_SECONDARY, CommandButton.SLOT_OVERFLOW).build());
         }
         session.setMediaButtonPreferences(all);
+    }
+
+    static DefaultHttpDataSource.Factory http() {
+        return new DefaultHttpDataSource.Factory().setAllowCrossProtocolRedirects(true).setUserAgent("Tuneport/1.0").setConnectTimeoutMs(8000).setReadTimeoutMs(10000);
     }
 
     // ---- recording ----
@@ -658,7 +671,7 @@ public class PlayerService extends MediaLibraryService {
             before = Math.max(0, heard - memory.songStart(heard));
         }
         recorded = timeShift.kind;
-        recorder = new Recorder(getContentResolver(), station, recorded, before * 1000 / timeShift.bytesPerSecond());
+        recorder = new Recorder(getContentResolver(), station, recorded, before * 1000 / timeShift.bytesPerSecond(), null);
         if (named) {
             recorder.song(song);
         }
@@ -1045,6 +1058,9 @@ public class PlayerService extends MediaLibraryService {
         @Override
         public ListenableFuture<List<MediaItem>> onAddMediaItems(MediaSession session, MediaSession.ControllerInfo controller, List<MediaItem> items) {
             List<MediaItem> ready = new ArrayList<>();
+            if (controller.getUid() != android.os.Process.myUid()) {
+                return Futures.immediateFuture(ready); // others choose from the library, and give no addresses of their own
+            }
             for (MediaItem item : items) {
                 List<String> urls = urls(item);
                 if (!urls.isEmpty()) {

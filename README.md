@@ -24,18 +24,23 @@ Radio i muzyka z telefonu w stylu wieży z lat 90. Na Androida 10 i nowsze oraz 
   </tr>
   <tr>
     <td colspan="2" align="center"><img src="docs/cd.webp" alt="LCD z płytą: muzyka z telefonu, katalog to płyta"><br><sub><b>LCD z płytą</b>: muzyka z telefonu, katalog to płyta</sub></td>
+    <td colspan="2" align="center"><img src="docs/kaseta.webp" alt="LCD z kasetą: nagrania z radia"><br><sub><b>LCD z kasetą</b>: nagrania z radia</sub></td>
+  </tr>
+  <tr>
     <td colspan="2" align="center"><img src="docs/wzmacniacz.webp" alt="LCD wzmacniacza: wskaźniki VU"><br><sub><b>LCD wzmacniacza</b>: wskaźniki VU</sub></td>
+    <td colspan="2" align="center"><img src="docs/czarny.webp" alt="LCD na czarno: dla ekranów OLED, bez szkiełka"><br><sub><b>LCD na czarno</b>: dla ekranów OLED, bez szkiełka</sub></td>
   </tr>
 </table>
 
 ## Co potrafi
 
-- **Radio:** ponad 1000 polskich stacji, a także stacje z 97 innych krajów i własne adresy
+- **Radio:** ponad 1000 polskich stacji, a także stacje z 97 innych krajów i własne adresy; jakość do wyboru, jeśli stacja ma kilka
 - **Program radiowy:** co jest na antenie i co będzie potem, z przypomnieniami
-- **Nagrywanie** radia i cofanie do 3 minut
+- **Nagrywanie** radia, także całych audycji z programu, i cofanie do 3 minut
 - **Muzyka** z katalogów telefonu, z okładkami i tekstami piosenek
 - **Budzik radiem**, widget, korektor dźwięku
-- **W aucie:** Android Auto, Bluetooth i duży wyświetlacz
+- **LCD na pełnym ekranie:** tuner, płyty i kaseta; analizator, obudowa i szkiełko do wyboru
+- **W aucie:** Android Auto i Bluetooth
 
 Większość dodatków to opcje, które włącza się w ustawieniach.
 

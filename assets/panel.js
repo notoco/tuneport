@@ -70,7 +70,7 @@ function segments(pen, text, right, top, height, lit, unlit) {
     const upright = (x, from, to) => [[x, from + thick * .6], [x + thick / 2, from + thick * 1.1], [x + thick / 2, to - thick * 1.1], [x, to - thick * .6], [x - thick / 2, to - thick * 1.1], [x - thick / 2, from + thick * 1.1]];
     const [high, half, low] = [thick / 2, height / 2, height - thick / 2];
     const shapes = {a: flat(high), g: flat(half), d: flat(low), f: upright(thick / 2, high, half), b: upright(wide - thick / 2, high, half), e: upright(thick / 2, half, low), c: upright(wide - thick / 2, half, low)};
-    let x = right - height * lean;
+    let x = right - height * lean + step - wide; // the last digit ends at the edge
     for (const sign of [...text].reverse()) {
         if (sign === '_') {
             x -= step * .42;
@@ -96,6 +96,76 @@ function segments(pen, text, right, top, height, lit, unlit) {
     return x;
 }
 
+// Letters of fourteen straight pieces, as on the red displays before the dots: a-f go round, G and g are the halves of the middle,
+// h i j stand over it and k l m under it, from the left.
+const PIECES = {A: 'abcefGg', B: 'abcdgil', C: 'adef', D: 'abcdil', E: 'adefGg', F: 'aefG', G: 'acdefg', H: 'bcefGg', I: 'adil', J: 'bcde', K: 'efGjm', L: 'def', M: 'bcefhj', N: 'bcefhm', O: 'abcdef', P: 'abefGg', Q: 'abcdefm',
+    R: 'abefGgm', S: 'acdfGg', T: 'ail', U: 'bcdef', V: 'efjk', W: 'bcefkm', X: 'hjkm', Y: 'hjl', Z: 'adjk', 0: 'abcdef', 1: 'bc', 2: 'abdeGg', 3: 'abcdg', 4: 'bcfGg', 5: 'acdfGg', 6: 'acdefGg', 7: 'abc', 8: 'abcdefGg', 9: 'abcdfGg',
+    '-': 'Gg', '+': 'Ggil', '*': 'Gghijklm', '/': 'jk', "'": 'j', '"': 'fi', '(': 'jm', ')': 'hk', ',': 'k', ';': 'k', '=': 'dGg', '!': 'il', '?': 'abgl', '&': 'adehijm', '#': 'bcdGgil', '$': 'acdfGgil', '%': 'cfjk', '@': 'abdefgi', '<': 'jm', '>': 'hk', 'Ł': 'defjk'};
+const ALL_PIECES = 'abcdefGghijklm';
+
+// Adds the pieces of one sign to the path that is being made.
+function pieces(pen, left, top, wide, tall, names, mark) {
+    const thick = tall * .1;
+    const [half, middle, gap] = [tall / 2, wide / 2, thick * .14];
+    const shape = (points) => points.forEach(([x, y], index) => pen[index ? 'lineTo' : 'moveTo'](left + x + (tall - y) * .1, top + y));
+    const flat = (from, to, y) => shape([[from + gap, y], [from + thick / 2 + gap, y - thick / 2], [to - thick / 2 - gap, y - thick / 2], [to - gap, y], [to - thick / 2 - gap, y + thick / 2], [from + thick / 2 + gap, y + thick / 2]]);
+    const upright = (x, from, to) => shape([[x, from + gap], [x + thick / 2, from + thick / 2 + gap], [x + thick / 2, to - thick / 2 - gap], [x, to - gap], [x - thick / 2, to - thick / 2 - gap], [x - thick / 2, from + thick / 2 + gap]]);
+    // A slanting piece fills the window between the others, from corner to corner.
+    const slant = (from, to, y, falls) => {
+        const [near, far, high, low] = [from + thick * .62, to - thick * .62, y + thick * .7, y + half - thick * .7];
+        const [across, down] = [thick * .75, thick * .95];
+        shape(falls ? [[near, high], [near + across, high], [far, low - down], [far, low], [far - across, low], [near, high + down]]
+            : [[far, high], [far - across, high], [near, low - down], [near, low], [near + across, low], [far, high + down]]);
+    };
+    const [first, last, high, low] = [thick / 2, wide - thick / 2, thick / 2, tall - thick / 2];
+    for (const name of names) {
+        switch (name) {
+            case 'a': flat(first, last, high); break;
+            case 'd': flat(first, last, low); break;
+            case 'G': flat(first, middle, half); break;
+            case 'g': flat(middle, last, half); break;
+            case 'f': upright(first, high, half); break;
+            case 'b': upright(last, high, half); break;
+            case 'e': upright(first, half, low); break;
+            case 'c': upright(last, half, low); break;
+            case 'i': upright(middle, high, half); break;
+            case 'l': upright(middle, half, low); break;
+            case 'h': slant(first, middle, 0, true); break;
+            case 'j': slant(middle, last, 0, false); break;
+            case 'k': slant(first, middle, half, false); break;
+            case 'm': slant(middle, last, half, true); break;
+        }
+    }
+    if (mark === '\u00b4') {
+        shape([[middle, -thick * .5], [middle + thick * 1.1, -thick * 1.7], [middle + thick * 2.1, -thick * 1.7], [middle + thick, -thick * .5]]);
+    } else if (mark === '.') {
+        shape([[middle - thick / 2, -thick * 1.6], [middle + thick / 2, -thick * 1.6], [middle + thick / 2, -thick * .6], [middle - thick / 2, -thick * .6]]);
+    } else if (mark === 'ą') {
+        shape([[last - thick, tall + thick * .4], [last, tall + thick * .4], [last + thick * .6, tall + thick * 1.4], [last - thick * .4, tall + thick * 1.4]]);
+    } else if (mark === 'low') {
+        shape([[middle - thick / 2, tall - thick], [middle + thick / 2, tall - thick], [middle + thick / 2, tall], [middle - thick / 2, tall]]);
+    } else if (mark === ':') {
+        for (const y of [.3, .7]) {
+            shape([[middle - thick / 2, tall * y - thick / 2], [middle + thick / 2, tall * y - thick / 2], [middle + thick / 2, tall * y + thick / 2], [middle - thick / 2, tall * y + thick / 2]]);
+        }
+    }
+}
+
+// null in place of the text: all the pieces, not lit.
+function pieceText(pen, shown, {x, y, pitch, signs}, color) {
+    pen.fillStyle = color;
+    pen.beginPath();
+    for (let place = 0; place < signs; place++) {
+        const sign = shown?.[place] || ' ';
+        const [base, mark] = MARKED[sign] || [sign, sign === ':' ? ':' : sign === '.' ? 'low' : ''];
+        pieces(pen, x + place * 6 * pitch, y + 1.7 * pitch, 4.75 * pitch, 7.4 * pitch, shown ? PIECES[base] || '' : ALL_PIECES, mark);
+    }
+    pen.fill();
+}
+
+// The amplifier has the older letters.
+const inPieces = () => state.options.theme === 'amp' || Boolean(state.options.pieces); // the page sets the second
+
 // Text longer than its window goes on by whole letters, as it did.
 function dotText(pen, text, {x, y, pitch, signs}, color, time) {
     let shown = forDots(spelled(text));
@@ -105,6 +175,10 @@ function dotText(pen, text, {x, y, pitch, signs}, color, time) {
         shown = (round + round).slice(from, from + signs);
     } else {
         shown = shown.padStart(shown.length + Math.floor((signs - shown.length) / 2));
+    }
+    if (inPieces()) {
+        pieceText(pen, shown, {x, y, pitch, signs}, color);
+        return;
     }
     pen.fillStyle = color;
     const size = pitch * .8;
@@ -118,6 +192,10 @@ function dotText(pen, text, {x, y, pitch, signs}, color, time) {
 }
 
 function plateDots(pen, {x, y, pitch, signs}, unlit) {
+    if (inPieces()) {
+        pieceText(pen, null, {x, y, pitch, signs}, unlit);
+        return;
+    }
     pen.fillStyle = unlit;
     for (let place = 0; place < signs; place++) {
         for (let across = 0; across < 5; across++) {
@@ -139,45 +217,54 @@ function placesOf(width, height, amp) {
     const edge = Math.min(width, height) * (upright ? .05 : .07);
     const wide = width - 2 * edge;
     const tall = height - 2 * edge;
-    const print = upright ? wide * .027 : Math.min(wide * .0135, tall * .032);
-    const matrix = (x, y, room, signs) => ({x, y, signs, pitch: room / (signs * 6 - 1)});
+    const matrix = (x, y, room, signs) => ({x, y, signs, pitch: room / (signs * 6 - 1.2)});
     if (upright) {
-        const clockTall = Math.min(wide * .235, tall * .17);
-        const name = matrix(edge, 0, wide, 11);
-        const song = matrix(edge, 0, wide, 18);
-        const parts = [print * 7.5, clockTall, name.pitch * DOT_ROWS, song.pitch * DOT_ROWS, print * 2.6, print * 1.4, tall * .27, tall * .11];
-        const gap = (tall - parts.reduce((sum, part) => sum + part, 0)) / (parts.length - 1);
+        // On a screen that is not much higher than wide all rows are made smaller, until there is room between them.
+        const fit = (less) => {
+            const print = wide * .027 * less;
+            const clockTall = Math.min(wide * .235 * less, tall * .17);
+            const [name, song] = [11, 18].map((signs) => matrix(edge, 0, wide, Math.floor(signs / less)));
+            const parts = [print * 7.5, clockTall, name.pitch * DOT_ROWS, song.pitch * DOT_ROWS, print * 2.6, print * 1.4, tall * .27, tall * .11];
+            const gap = (tall - parts.reduce((sum, part) => sum + part, 0)) / (parts.length - 1);
+            return gap < print * 1.5 && less > .5 ? fit(less - .04) : {print, clockTall, name, song, parts, gap, less};
+        };
+        const {print, clockTall, name, song, parts, gap, less} = fit(1);
         const tops = [edge];
         parts.forEach((part) => tops.push(tops.at(-1) + part + gap));
         name.y = tops[2];
         song.y = tops[3];
-        return {upright, edge, wide, tall, print, name, song, lamps: {x: edge, y: tops[0], wide, rows: 2}, clock: {right: edge + wide, y: tops[1], tall: clockTall}, count: {right: edge + wide * .235, y: tops[1] + clockTall - wide * .072, tall: wide * .072}, outputs: {x: edge, y: tops[1], size: wide * .062, step: wide * .08},
+        const small = wide * less;
+        return {upright, edge, wide, tall, print, name, song, lamps: {x: edge, y: tops[0], wide, rows: 2}, clock: {right: edge + wide, y: tops[1], tall: clockTall}, count: {right: edge + small * .235, y: tops[1] + clockTall - small * .072, tall: small * .072}, outputs: {x: edge, y: tops[1], size: small * .062, step: small * .08},
             format: {x: edge, y: tops[4], wide}, volume: {x: edge, y: tops[5], wide}, tones: {x: edge, y: tops[6], wide: wide * .59, tall: parts[6]}, calendar: square(edge + wide * .63, tops[6], wide * .37, parts[6]),
             meter: {x: edge, y: tops[7], wide, tall: parts[7]}, both: {x: edge, y: tops[6], wide: wide * .59, tall: edge + tall - tops[6]}};
     }
+    const print = Math.min(wide * .0135, tall * .032);
     const side = wide * .27;
     const lampsTall = print * 3.2;
     const name = matrix(edge, edge + lampsTall + tall * .035, wide - side - edge * .6, 13);
     const song = matrix(edge, name.y + name.pitch * DOT_ROWS + tall * .03, wide, 28);
-    const under = song.y + song.pitch * DOT_ROWS + tall * .06;
+    const under = song.y + song.pitch * DOT_ROWS + tall * .08;
     const rest = edge + tall - under;
     const clockTall = Math.min(side / 3.2, tall * .23);
+    // The square and the cassette stand in the middle beside the meters.
+    const over = amp && android ? print * 3.4 : 0;
+    const squareTall = Math.min(rest - over, wide * .24);
     const lamps = android?.format ? print * 3.7 : 0; // a browser does not tell the format
-    return {upright, edge, wide, tall, print, name, song, lamps: {x: edge, y: edge, wide: wide - side - edge * .6, rows: 1}, clock: {right: edge + wide, y: edge, tall: clockTall}, count: {right: edge + wide, y: edge + clockTall + tall * .05, tall: clockTall * .46}, outputs: {x: edge + wide - side, y: edge + clockTall + tall * .05, size: clockTall * .46, step: side * .19},
+    return {upright, edge, wide, tall, print, name, song, lamps: {x: edge, y: edge, wide: wide - side - edge * .6, rows: 1}, clock: {right: edge + wide, y: edge, tall: clockTall}, count: {right: edge + wide, y: edge + clockTall + tall * .05, tall: clockTall * .46}, outputs: {x: edge + wide - clockTall * 3.05, y: edge + clockTall + tall * .05, size: clockTall * .46, step: clockTall * .54},
         tones: {x: edge, y: under, wide: wide * .45, tall: rest}, format: {x: edge + wide * .48, y: under, wide: wide * .3}, meter: {x: edge + wide * .48, y: under + lamps, wide: wide * .3, tall: rest - lamps - print * 2.9},
-        volume: {x: amp ? edge : edge + wide * .48, y: amp ? under + print * .5 : under + rest - print * 1.5, wide: wide * (amp ? .44 : .3)}, calendar: square(edge + wide * .8, under, wide * .2, rest), both: {x: edge, y: under + print * 3.4, wide: wide * .78, tall: rest - print * 3.4}};
+        volume: amp && !android ? null : {x: amp ? edge : edge + wide * .48, y: amp ? under + print * .5 : under + rest - print * 1.4, wide: wide * (amp ? .44 : .3)}, calendar: {x: edge + wide * .8, y: under + over + (rest - over - squareTall) / 2, wide: wide * .2, tall: squareTall}, both: {x: edge, y: under + over, wide: wide * .78, tall: rest - over}};
 }
 
 const lampsNow = () => {
     const radio = currentItem()?.kind === 'radio';
     const {level, shuffle, repeat} = state.options;
-    return [['TUNER', Boolean(player.playing && radio), 'box'], ['MUSIC', Boolean(player.playing && !radio), 'box'], ['PLAY', player.playing], ['EQ', soundNow().some(Boolean)], ['LEVEL', level],
+    return [['TUNER', Boolean(player.playing && radio), 'box'], [sourceOf(currentItem()) === 'tape' && state.options.tapeKey ? 'TAPE' : 'MUSIC', Boolean(player.playing && !radio), 'box'], ['PLAY', player.playing], ['EQ', soundNow().some(Boolean)], ['LEVEL', level],
         ['SHUF', !radio && shuffle], ['REP', !radio && Boolean(repeat)], ['SHIFT', Boolean(shifted?.[0])], ['MUTING', player.muted, 'hot'], ['REC', taped?.time >= 0, 'hot'], ...battery ? [['', true, 'battery', battery]] : []];
 };
 
 function drawLamps(pen, {x, y, wide, rows}, print, color, lamps, plate) {
     const perRow = Math.ceil(lamps.length / rows);
-    const step = wide / perRow;
+    const step = (wide + print * .7) / perRow;
     pen.font = `${print}px Case, sans-serif`;
     pen.textAlign = 'center';
     pen.textBaseline = 'middle';
@@ -190,7 +277,8 @@ function drawLamps(pen, {x, y, wide, rows}, print, color, lamps, plate) {
         const top = y + Math.floor(index / perRow) * print * 3.9;
         const room = step - print * .7;
         if (kind === 'battery') {
-            drawBattery(pen, left, top + print * .45, Math.min(room, print * 3.4), print * 1.6, value, color, plate);
+            const long = Math.min(room, print * 3.4);
+            drawBattery(pen, left + room - long, top + print * .45, long, print * 1.6, value, color, plate);
             return;
         }
         const paint = plate ? color('dim') : kind === 'hot' ? color('--hot') : kind === 'box' ? color('--lit') : color('--song');
@@ -232,7 +320,9 @@ function drawBattery(pen, x, y, wide, tall, {charge, charging}, color, plate) {
 
 // What the sound is made of, as the tuner of the tower told STEREO: {codec, channels, rate, bits}, or null when it is not known.
 let format = null;
-const formatLamps = () => [[format?.channels === 1 ? 'MONO' : 'STEREO', Boolean(format?.channels)], [format?.codec || '', Boolean(format?.codec)], [format?.bits ? format.bits + ' k' : '', Boolean(format?.bits)], [format?.rate ? format.rate / 1000 + ' kHz' : '', Boolean(format?.rate)]];
+// Some streams do not tell how dense they are; then it is known from the list, if the kind agrees.
+const denseness = () => format?.bits || freshStation(currentItem() || {}).kinds?.find(([, codec, url]) => url === currentItem().urls?.[0] && codec === format?.codec)?.[0];
+const formatLamps = () => [[format?.channels === 1 ? 'MONO' : 'STEREO', Boolean(format?.channels)], [format?.codec || '', Boolean(format?.codec)], [denseness() ? denseness() + ' k' : '', Boolean(denseness())], [format?.rate ? format.rate / 1000 + ' kHz' : '', Boolean(format?.rate)]];
 
 function drawFormat(pen, {x, y, wide}, print, color, plate) {
     if (!android?.format) {
@@ -254,7 +344,8 @@ function drawFormat(pen, {x, y, wide}, print, color, plate) {
             pen.roundRect(x + index * step, y, room, print * 2.5, print * .35);
             pen.stroke();
         }
-        pen.fillText(plate ? index ? '' : 'STEREO' : label, x + index * step + room / 2, y + print * 1.32, room - print * .5);
+        pen.textAlign = index ? 'center' : 'left';
+        pen.fillText(plate ? index ? '' : 'STEREO' : label, index ? x + index * step + room / 2 : x, y + print * 1.32, room - print * .5);
     });
 }
 
@@ -298,6 +389,76 @@ function drawCalendar(pen, {x, y, wide, tall}, print, color, plate) {
     pen.globalAlpha = 1;
 }
 
+// ---- the tape deck: recordings of the radio ----
+
+const TAPES = 'Music/Nagrania z radia/'; // as in Recorder.java
+const sourceOf = (item) => item?.folder === TAPES ? 'tape' : item?.kind || '';
+// In place of the numbers: while a recording plays, or while the radio is being recorded.
+const tapeSeen = () => Boolean(state.options?.tapeKey && (taped?.time >= 0 || sourceOf(currentItem()) === 'tape'));
+const TAPE_SPEED = .47; // widths of the cassette a second, as the real ones: 4.76 cm
+const reels = [0, 0]; // how far each has turned
+
+function drawTape(pen, {x, y, wide, tall}, print, color, plate, passed) {
+    const high = wide * .64;
+    const top = y + (tall - high) / 2;
+    const recording = taped?.time >= 0;
+    const line = Math.max(1, print * .09);
+    const middle = top + high * .45;
+    const [core, full] = [wide * .07, wide * .19];
+    pen.lineWidth = line;
+    pen.textAlign = 'center';
+    pen.textBaseline = 'middle';
+    if (plate) {
+        pen.strokeStyle = color('print');
+        pen.beginPath();
+        pen.roundRect(x, top, wide, high, wide * .04);
+        pen.moveTo(x + wide * .2, top + high);
+        pen.lineTo(x + wide * .24, top + high * .82);
+        pen.lineTo(x + wide * .76, top + high * .82);
+        pen.lineTo(x + wide * .8, top + high);
+        pen.stroke();
+        pen.fillStyle = color('dim');
+        for (const [across, down] of [[.05, .08], [.95, .08], [.05, .92], [.95, .92]]) {
+            pen.beginPath();
+            pen.arc(x + wide * across, top + high * down, wide * .015, 0, 7);
+            pen.fill();
+        }
+        return;
+    }
+    const part = recording ? Math.min(1, taped.time / 3600000) : player.duration ? Math.min(1, position() / player.duration) : 0;
+    const paint = color(recording ? '--hot' : '--lit');
+    [1 - part, part].forEach((wound, side) => {
+        const across = x + wide * (side ? .71 : .29);
+        const pack = Math.sqrt(core * core + wound * (full * full - core * core));
+        if (player.playing) {
+            reels[side] = (reels[side] - passed * TAPE_SPEED * wide / pack) % (2 * Math.PI); // both turn to the left, the thinner one faster
+        }
+        pen.fillStyle = pen.strokeStyle = color('--song');
+        pen.globalAlpha = .28;
+        pen.beginPath();
+        pen.arc(across, middle, pack, 0, 2 * Math.PI);
+        pen.closePath();
+        pen.moveTo(across + core, middle);
+        pen.arc(across, middle, core, 0, 2 * Math.PI);
+        pen.fill('evenodd');
+        pen.globalAlpha = 1;
+        pen.strokeStyle = paint;
+        pen.lineWidth = line * 1.6;
+        pen.beginPath();
+        pen.arc(across, middle, core, 0, 7);
+        for (let tooth = 0; tooth < 6; tooth++) {
+            const angle = reels[side] + tooth * Math.PI / 3;
+            pen.moveTo(across + Math.cos(angle) * core, middle + Math.sin(angle) * core);
+            pen.lineTo(across + Math.cos(angle) * core * .5, middle + Math.sin(angle) * core * .5);
+        }
+        pen.stroke();
+    });
+    const {count, at} = calendarNow();
+    pen.font = `${print}px Case, sans-serif`;
+    pen.fillStyle = paint;
+    pen.fillText(recording ? 'REC' : count ? `${at + 1} / ${count}` : 'TAPE', x + wide / 2, top + high * .91);
+}
+
 // The number of the song or station in the square at a place of the display, or -1.
 function numberAt({offsetX, offsetY}) {
     const {x, y, wide, tall} = panelPlaces?.calendar || {};
@@ -327,10 +488,11 @@ function readLoudness(time) {
     loudness = now;
 }
 
-function drawLoudness(pen, {x, y, wide}, print, color, plate) {
-    if (!loudness) {
+function drawLoudness(pen, area, print, color, plate) {
+    if (!loudness || !area) { // the page has its slider just under the display
         return;
     }
+    const {x, y, wide} = area;
     const left = x + print * 5.6;
     const step = (wide - print * 7.6) / LOUD_PIECES;
     pen.font = `${print * .82}px Case, sans-serif`;
@@ -381,16 +543,17 @@ function drawOutputs(pen, {x, y, size, step}, paint, only) {
 }
 
 function tonePlaces({x, y, wide, tall}, print) {
-    const scale = print * 2.2;
+    const scale = print * 3;
     const step = (wide - scale * 1.2) / (TONE_BARS.length + 1.35);
     const foot = print * 2;
-    return {left: x + scale, step, bar: step * .74, row: (tall - foot) / TONE_ROWS, bottom: y + tall - foot, top: y};
+    const row = (tall - foot) / (TONE_ROWS - .18); // the highest piece begins at the very top
+    return {left: x + scale, step, bar: step * .74, row, bottom: y + tall - foot, top: y - row * .18};
 }
 
 function meterPlaces({x, y, wide, tall}, print) {
     const label = print * 1.8;
     const title = print * 2.2;
-    const step = (wide - label) / METER.length;
+    const step = (wide - label) / (METER.length - .16);
     const thick = Math.min(print * 2, (tall - title) * .24);
     return {left: x + label, step, thick, y, title: y + print * .6, one: y + title, scale: y + title + thick + (tall - title - 2 * thick) / 2, two: y + tall - thick};
 }
@@ -408,7 +571,7 @@ function drawPlate(places, color, amp) {
     segments(pen, '88:88', places.count.right, places.count.y, places.count.tall, '', dim);
     drawOutputs(pen, places.outputs, dim);
     drawFormat(pen, places.format, print, color, true);
-    drawCalendar(pen, places.calendar, print, color, true);
+    (tapeSeen() ? drawTape : drawCalendar)(pen, places.calendar, print, color, true);
     drawLoudness(pen, places.volume, print, color, true);
     const ink = color('print');
     pen.strokeStyle = pen.fillStyle = ink;
@@ -493,13 +656,268 @@ panelCanvas.addEventListener('click', (event) => {
 
 // A tap on the bars opens the equalizer.
 panelCanvas.addEventListener('click', (event) => {
-    const area = panelPlaces && (state.options.theme === 'amp' ? panelPlaces.both : panelPlaces.tones);
+    const area = panelPlaces && (wideMeter() ? panelPlaces.both : panelPlaces.tones);
     const sharp = panelCanvas.width / panelCanvas.clientWidth;
     const [across, down] = [event.offsetX * sharp, event.offsetY * sharp];
     if (area && across > area.x && across < area.x + area.wide && down > area.y && down < area.y + area.tall) {
         window.openEqualizer?.();
     }
 });
+
+// A tap on the kind of the sound (AAC, 96 k) lets one choose another, if the station has it.
+panelCanvas.addEventListener('click', (event) => {
+    const area = android?.format && panelPlaces?.format;
+    const sharp = panelCanvas.width / panelCanvas.clientWidth;
+    const [across, down] = [event.offsetX * sharp, event.offsetY * sharp];
+    const spare = 10 * sharp;
+    if (area && currentItem()?.kind === 'radio' && across > area.x && across < area.x + area.wide && down > area.y - spare && down < area.y + panelPlaces.print * 2.5 + spare) {
+        const station = freshStation(currentItem());
+        if (station.kinds) {
+            qualitySheet(station);
+        } else {
+            toast(t('Ta stacja ma jedną jakość'));
+        }
+    }
+});
+
+// A message in the line of the song; a long one goes by once.
+let telled = {until: 0};
+function displayTells(text) {
+    const from = performance.now();
+    telled = {text, from, until: from + Math.max(3500, text.length > 18 ? (text.length + 5) * 300 : 0)};
+}
+
+// ---- the needles, also in the player ----
+
+const SMALL = 34; // px: over the bar of what is playing
+const VU = [[-20, '20'], [-10, '10'], [-7, '7'], [-5, '5'], [-3, '3'], [-1, ''], [0, '0'], [1, ''], [2, ''], [3, '3']];
+const swing = (level) => 10 ** ((level - 3) / 20); // the scale is even in volts, not in decibels
+
+function drawNeedles(pen, width, whole, sharp, color, stacked, night) {
+    const [ink, red, hand] = night ? [color('--lit'), color('--hot'), '#fff'] : ['#33261a', '#b3261e', '#1b120b'];
+    const small = whole < SMALL * sharp;
+    const height = small ? whole : Math.min(stacked ? (whole - 10 * sharp) / 2 : whole, (stacked ? width : (width - 10 * sharp) / 2) / 1.35); // a meter is never higher than wide
+    needles.forEach(({at}, side) => {
+        if (small) {
+            const tall = height * .3;
+            const top = height * (side ? .58 : .12);
+            pen.fillStyle = color('--unlit');
+            pen.fillRect(0, top, width, tall);
+            pen.fillStyle = color('--lit');
+            pen.fillRect(0, top, width * Math.min(at, swing(0)), tall);
+            pen.fillStyle = color('--hot');
+            pen.fillRect(width * swing(0), top, width * Math.max(0, Math.min(1, at) - swing(0)), tall);
+            return;
+        }
+        const gap = 10 * sharp;
+        const wide = Math.min(stacked ? width : (width - gap) / 2, height * (android ? 2.35 : 3));
+        const left = stacked ? (width - wide) / 2 : width / 2 + (side ? gap / 2 : -gap / 2 - wide);
+        pen.save();
+        pen.translate(0, (whole - (stacked ? 2 * height + gap : height)) / 2 + (stacked && side ? height + gap : 0));
+        pen.beginPath();
+        pen.roundRect(left, 0, wide, height, 5 * sharp);
+        pen.clip();
+        const light = pen.createRadialGradient(left + wide / 2, height, height * .1, left + wide / 2, height, wide * .75);
+        (night ? [`color-mix(in srgb, ${ink} 38%, #000)`, `color-mix(in srgb, ${ink} 15%, #000)`, '#040506'] : ['#fff3cf', '#f7d48a', '#c98d3f']).forEach((shade, index) => light.addColorStop([0, .55, 1][index], shade));
+        pen.fillStyle = light;
+        pen.fillRect(left, 0, wide, height);
+        // The needle turns around a point under the glass.
+        const x = left + wide / 2;
+        const y = height * 1.35;
+        const reach = height * 1.05;
+        const half = Math.min(.85, Math.asin(Math.min(1, wide * .37 / reach)));
+        const angle = (part) => -Math.PI / 2 - half + 2 * half * part;
+        const point = (part, far) => [x + Math.cos(angle(part)) * far, y + Math.sin(angle(part)) * far];
+        pen.lineWidth = 1.3 * sharp;
+        pen.strokeStyle = ink;
+        pen.beginPath();
+        pen.arc(x, y, reach, angle(0), angle(swing(0)));
+        pen.stroke();
+        pen.strokeStyle = red;
+        pen.lineWidth = 3.2 * sharp;
+        pen.beginPath();
+        pen.arc(x, y, reach, angle(swing(0)), angle(1));
+        pen.stroke();
+        pen.textAlign = 'center';
+        pen.textBaseline = 'middle';
+        const size = Math.max(7 * sharp, height * .095);
+        pen.font = `600 ${size}px system-ui, sans-serif`;
+        let before = -Infinity; // where the last number ends: on a small meter some give way
+        for (const [level, label] of VU) {
+            pen.strokeStyle = pen.fillStyle = level >= 0 ? red : ink;
+            pen.lineWidth = 1.3 * sharp;
+            pen.beginPath();
+            pen.moveTo(...point(swing(level), reach));
+            pen.lineTo(...point(swing(level), reach + height * (label ? .07 : .045)));
+            pen.stroke();
+            const [middle, high] = point(swing(level), reach + height * .145);
+            const across = pen.measureText(label).width / 2;
+            if (label && (middle - across > before + size * .15 || label === '0' || label === '3' && level > 0)) {
+                pen.fillText(label, middle, high);
+                before = middle + across;
+            }
+        }
+        pen.fillStyle = ink;
+        pen.font = `700 ${height * .17}px system-ui, sans-serif`;
+        pen.fillText('VU', x, height * .64);
+        pen.font = `600 ${height * .1}px system-ui, sans-serif`;
+        pen.fillText(side ? 'RIGHT' : 'LEFT', x, height * .82);
+        pen.strokeStyle = hand;
+        pen.lineWidth = 1.8 * sharp;
+        pen.shadowColor = '#0006';
+        pen.shadowBlur = 3 * sharp;
+        pen.shadowOffsetY = 2 * sharp;
+        pen.beginPath();
+        pen.moveTo(...point(at, height * .3));
+        pen.lineTo(...point(at, reach + height * .05));
+        pen.stroke();
+        pen.restore();
+    });
+}
+
+// What goes out glows on for a moment, and the highest row of each tone stays and then falls: in all analysers but the needles.
+const embers = new Map(); // place -> how bright
+const toneTops = [];
+function fading(place, shines, passed) {
+    const left = shines ? 1 : (embers.get(place) || 0) * Math.exp(-passed / AFTERGLOW);
+    embers.set(place, left);
+    return shines ? 1 : left > .06 ? left * .55 : 0;
+}
+function toneTop(index, time, passed) {
+    const top = toneTops[index] ||= {level: 0, since: 0};
+    if (tones[index] >= top.level) {
+        Object.assign(top, {level: tones[index], since: time});
+    } else if (time - top.since > 600) {
+        top.level = Math.max(tones[index], top.level - passed * .7);
+    }
+    return top.level;
+}
+
+// Thin columns growing up and down from the middle, the bass in the middle and the ends red.
+function drawMirror(pen, width, height, color, time, passed) {
+    const [lit, hot, dim] = ['--lit', '--hot', 'dim'].map(color);
+    const rows = 9;
+    const across = width / (2 * TONES);
+    const down = height / (2 * rows);
+    for (let column = 0; column < 2 * TONES; column++) {
+        const index = column < TONES ? TONES - 1 - column : column - TONES;
+        const on = Math.round(tones[index] * rows);
+        const top = Math.round((column < TONES ? toneTop(index, time, passed) : toneTops[index].level) * rows) - 1;
+        for (let row = 0; row < rows; row++) {
+            const light = fading('mirror' + column + ',' + row, row < on || row === top, passed);
+            for (const [shade, alpha] of [[dim, 1], [row >= rows - 2 ? hot : lit, light]]) {
+                if (alpha && (light < 1 || shade !== dim)) {
+                    pen.globalAlpha = alpha;
+                    pen.fillStyle = shade;
+                    pen.fillRect(across * (column + .12), height / 2 - down * (row + .88), across * .76, down * .7);
+                    pen.fillRect(across * (column + .12), height / 2 + down * (row + .18), across * .76, down * .7);
+                }
+            }
+        }
+    }
+    pen.globalAlpha = 1;
+}
+
+// The mirror of the seventies: a row of diodes for each side, from the middle outwards, with the highest one left lit for a moment.
+const diodeTops = [{level: -40, since: 0}, {level: -40, since: 0}];
+
+function drawDiodes(pen, width, height, color, print, time, passed, upright) {
+    if (upright) { // too narrow for both side by side
+        const row = height / 2;
+        [0, 1].forEach((side) => {
+            pen.save();
+            pen.translate(0, row * side);
+            diodeRow(pen, side, 0, 1, width, row, color, print, time, passed, side ? 'RIGHT' : 'LEFT');
+            pen.restore();
+        });
+        return;
+    }
+    const middle = print * 1.4;
+    [0, 1].forEach((side) => diodeRow(pen, side, width / 2 + (side ? middle : -middle), side ? 1 : -1, width / 2 - middle, height, color, print, time, passed, side ? 'RIGHT' : 'LEFT'));
+}
+
+// From the given place to the left (way -1) or to the right.
+function diodeRow(pen, side, from, way, wide, height, color, print, time, passed, name) {
+    const [lit, hot, dim, ink] = ['--lit', '--hot', 'dim', 'print'].map(color);
+    const step = wide / METER.length;
+    const tall = Math.min(height * .42, step * 1.9);
+    const top = (height - tall) / 2;
+    const level = 3 + 20 * Math.log10(needles[side].at + 1e-3);
+    const highest = diodeTops[side];
+    if (level >= highest.level) {
+        Object.assign(highest, {level, since: time});
+    } else if (time - highest.since > 900) {
+        highest.level = Math.max(level, highest.level - passed * 25);
+    }
+    const last = METER.findLastIndex((mark) => highest.level >= mark);
+    METER.forEach((mark, index) => {
+        const light = fading('diode' + side + ',' + index, level >= mark || index === last, passed);
+        pen.beginPath();
+        pen.roundRect(from + way * step * (index + .5) - step * .36, top, step * .72, tall, step * .16);
+        pen.fillStyle = dim;
+        pen.fill();
+        pen.globalAlpha = light;
+        pen.fillStyle = mark >= 0 ? hot : lit;
+        pen.fill();
+        pen.globalAlpha = 1;
+    });
+    pen.font = `${print * .82}px Case, sans-serif`;
+    pen.textBaseline = 'middle';
+    pen.textAlign = 'center';
+    pen.fillStyle = ink;
+    pen.fillText(name, from + way * wide / 2, top - print * 1.1);
+    for (const [index, label] of METER_MARKS) {
+        if (step > print * 1.3 || ['20', '10', '5', '0', '+3'].includes(label)) {
+            pen.fillText(label, from + way * step * (index + .5), top + tall + print * 1.2);
+        }
+    }
+}
+
+// Rounded bars or dots, the bass at the left.
+function drawPlain(pen, width, height, lit, pale, rows, dots, time, passed) {
+    const across = width / TONES;
+    const down = height / rows;
+    tones.forEach((tone, index) => {
+        const middle = across * (index + .5);
+        if (dots) {
+            const on = Math.round(tone * rows);
+            const top = Math.round(toneTop(index, time, passed) * rows) - 1;
+            const size = Math.min(across, down) * .33;
+            for (let row = 0; row < rows; row++) {
+                pen.beginPath();
+                pen.arc(middle, height - down * (row + .5), size, 0, 2 * Math.PI);
+                pen.fillStyle = pale;
+                pen.fill();
+                pen.globalAlpha = fading('dot' + index + ',' + row, row < on || row === top, passed);
+                pen.fillStyle = lit;
+                pen.fill();
+                pen.globalAlpha = 1;
+            }
+        } else {
+            const thick = across * .55;
+            // A smooth bar has no rows to go out one by one: its shade falls after it.
+            for (const [level, alpha] of [[toneTop(index, time, passed), .35], [tone, 1]]) {
+                const tall = Math.max(thick, level * height);
+                pen.globalAlpha = level > .02 ? alpha : 1;
+                pen.fillStyle = level > .02 ? lit : pale;
+                pen.beginPath();
+                pen.roundRect(middle - thick / 2, height - tall, thick, tall, thick / 2);
+                pen.fill();
+            }
+            pen.globalAlpha = 1;
+        }
+    });
+}
+
+// One choice for the player and for the display.
+const METERS = [['', t('Jak w stylu')], ['bars', t('Segmenty')], ['lines', t('Paski')], ['dots', t('Kropki')], ['mirror', t('Lustro')], ['needles', t('Wskazówki')], ['needles-night', t('Wskazówki nocne')], ['off', t('Tylko na LCD')]];
+const meterOf = (style) => style === 'amp' ? 'needles' : 'bars';
+const meterNow = () => METERS.some(([name]) => name === state.options.meter) && state.options.meter || meterOf(state.options.theme);
+// What stands across the display in place of the segments and the level meter, or ''.
+function wideMeter() {
+    const chosen = meterNow() === 'off' ? meterOf(state.options.theme) : meterNow();
+    return chosen === 'bars' ? '' : chosen;
+}
 
 function drawPanel(time) {
     if (screenName !== 'zegar' || !panelCanvas.isConnected) {
@@ -522,9 +940,9 @@ function drawPanel(time) {
         return;
     }
     const colors = getComputedStyle(panelCanvas);
-    const color = (name) => name === 'dim' ? '#ffffff12' : name === 'print' ? '#c9d3dcb0' : colors.getPropertyValue(name).trim();
-    const amp = state.options.theme === 'amp';
-    const look = [width, height, Boolean(battery), Boolean(loudness), Math.floor(Math.max(0, calendarNow().at) / DAYS / DAYS), amp, color('--lit'), document.fonts.check('10px Case')].join();
+    const color = (name) => name === 'dim' ? '#ffffff12' : name === 'print' ? inPieces() ? '#e2cfc0b0' : '#c9d3dcb0' : colors.getPropertyValue(name).trim();
+    const amp = wideMeter();
+    const look = [width, height, Boolean(battery), Boolean(loudness), Math.floor(Math.max(0, calendarNow().at) / DAYS / DAYS), tapeSeen(), amp, inPieces(), color('--lit'), document.fonts.check('10px Case')].join();
     if (look !== panelLook) {
         panelLook = look;
         for (const canvas of [panelCanvas, panelPlate]) {
@@ -549,13 +967,14 @@ function drawPanel(time) {
     const date = day.toLocaleDateString(LOCALE, {weekday: 'long', day: 'numeric', month: 'long'});
     const chosen = !android && currentItem()?.name; // the page shows the station of a link before it plays
     dotText(pen, item?.name || chosen || 'Tuneport', places.name, color('--lit'), time);
-    dotText(pen, time - loudnessTold < 1500 ? t('Głośność') + ' ' + loudness?.step : item && underTitle(item) || date, places.song, color('--song'), time);
+    const telling = time < telled.until;
+    dotText(pen, telling ? telled.text : time - loudnessTold < 1500 ? t('Głośność') + ' ' + loudness?.step : item && underTitle(item) || date, places.song, color('--song'), telling ? time - telled.from : time);
     // The colon beats the seconds.
     const clockText = day.toLocaleTimeString(LOCALE, {hour: '2-digit', minute: '2-digit'});
     segments(pen, day.getMilliseconds() < 500 || calmNow ? clockText : clockText.replace(':', '_'), places.clock.right, places.clock.y, places.clock.tall, color('--lit'), '');
     drawOutputs(pen, places.outputs, color('--lit'), outputNow(time));
     drawFormat(pen, places.format, print, color, false);
-    drawCalendar(pen, places.calendar, print, color, false);
+    (tapeSeen() ? drawTape : drawCalendar)(pen, places.calendar, print, color, false, passed);
     drawLoudness(pen, places.volume, print, color, false);
     const recording = taped?.time >= 0;
     const counted = recording ? clock(taped.time).slice(-5) : item?.kind === 'track' ? trackTime() : shifted?.[0] ? '-' + clock(shifted[0]) : '';
@@ -567,7 +986,15 @@ function drawPanel(time) {
         const {x, y, wide, tall} = places.both;
         pen.save();
         pen.translate(x, y);
-        drawNeedles(pen, wide, tall, sharp, color, places.upright);
+        if (amp.startsWith('needles')) {
+            drawNeedles(pen, wide, tall, sharp, color, places.upright, amp === 'needles-night');
+        } else if (amp === 'lines' || amp === 'dots') {
+            drawPlain(pen, wide, tall, color('--lit'), color('dim'), 9, amp === 'dots', time, passed);
+        } else if (inPieces()) {
+            drawDiodes(pen, wide, tall, color, print, time, passed, places.upright);
+        } else {
+            drawMirror(pen, wide, tall, color, time, passed);
+        }
         pen.restore();
     } else {
         drawTones(pen, tonePlaces(places.tones, print), color, time, passed);
@@ -579,7 +1006,7 @@ function drawPanel(time) {
     small.globalCompositeOperation = 'copy';
     small.drawImage(panelCanvas, 0, 0, panelGlow.width, panelGlow.height);
     pen.globalCompositeOperation = 'lighter';
-    pen.globalAlpha = amp || state.options.glow === 'ice' ? .15 : .4; // more of it would turn the grey of the ice back to white
+    pen.globalAlpha = amp.startsWith('needles') || state.options.glow === 'ice' ? .15 : .4; // more of it would turn the grey of the ice back to white
     pen.imageSmoothingQuality = 'high';
     pen.drawImage(panelGlow, 0, 0, width, height);
 }
@@ -644,13 +1071,13 @@ function drawKeys() {
         return;
     }
     const item = currentItem();
-    panelKeys.parentNode.dataset.source = item?.kind || '';
+    panelKeys.parentNode.dataset.source = sourceOf(item);
     if (alarmOn) {
         panelKeys.replaceChildren(make('div', {class: 'answers'}, answerKey('player-stop', t('Wyłącz'), false), answerKey('clock', t('Za 10 minut'), true)));
         panelKeys.dataset.look = keysLook();
         return;
     }
-    const second = item?.kind === 'radio' ? [turnKey(true), turnKey(false), tapeButton(), guideKeyButton(item)].filter(Boolean) : [];
+    const second = item?.kind === 'radio' ? [turnKey(true), turnKey(false), tapeButton(), guideKeyButton(item)].filter(Boolean) : item ? [modeButton('shuffle'), modeButton('repeat')] : [];
     panelKeys.replaceChildren(...item ? [make('div', {}, skipButton(-1), playButton(), skipButton(1)), second.length ? make('div', {}, second) : ''].filter(Boolean) : []);
     panelKeys.dataset.look = keysLook();
 }
@@ -683,14 +1110,32 @@ const powerKey = () => make('button', {class: 'power', 'aria-label': t('Zamknij 
 function sourceKeys() {
     const key = (name, label, does, image) => make('button', {class: name, 'aria-label': label, onclick: does}, image ? icon(image) : make('span', {}, make('b', {class: 'led'}), name.toUpperCase()));
     const discs = [key('before', t('Poprzednia płyta'), () => skipDisc(-1), 'player-track-prev'), key('cd', t('Płyta'), () => switchSource('track')), key('after', t('Następna płyta'), () => skipDisc(1), 'player-track-next')];
-    const {phoneKey, map} = state.options;
+    const {phoneKey, map, tapeKey} = state.options;
     const others = [phoneKey && key('phone', t('Telefon'), () => android?.phone?.(), 'phone'), map && key('map', t('Mapa'), () => android?.map?.(map), 'map-2')].filter(Boolean);
     return make('div', {class: 'sources'}, key('tuner', t('Stacje radiowe'), () => switchSource('radio')), make('div', {class: 'changer'}, discs),
+        tapeKey ? make('button', {class: 'deck', 'aria-label': t('Nagrania z radia'), onclick: () => switchSource('tape')}, make('span', {}, make('b', {class: 'led'}), 'TAPE')) : '',
         others.length ? make('div', {class: 'pair'}, others) : '');
 }
 
+// The pane over the display.
+const PANES = [['', t('Bez')], ['light', t('Delikatne')], ['wine', t('Bordowe')], ['gleam', t('Z odblaskiem')]];
+function setPane(node, name) {
+    if (name && PANES.some(([one]) => one === name)) {
+        node.dataset.pane = name;
+    } else {
+        delete node.dataset.pane;
+    }
+    return node;
+}
+
+// The amplifier is made of aluminium, the tower of plastic; both can be black.
+function shellNow() {
+    const {theme, shell, ampShell} = state.options;
+    return theme === 'amp' ? ampShell === 'black' ? 'whole' : 'whole metal' : shell === 'plastic' ? 'whole plastic' : 'whole';
+}
+
 function drawFullScreen(node) {
-    add(node, make('div', {class: 'whole'}, make('div', {class: 'glass'}, panelCanvas), powerKey(), panelKeys, sourceKeys()));
+    add(node, make('div', {class: shellNow()}, setPane(make('div', {class: 'glass'}, panelCanvas), state.options.pane), powerKey(), panelKeys, sourceKeys()));
     document.fonts.load('10px Case').catch(() => {});
     if (!panelRuns) {
         panelRuns = true;

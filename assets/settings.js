@@ -5,8 +5,8 @@ const OWN = ['tower', 'amp']; // looks with colours of their own
 const knownAccent = (name) => Object.hasOwn(ACCENTS, name) ? name : 'green';
 
 function tellOptions() {
-    const {light, level, songCovers, shuffle, repeat, timeShift, glow, stock} = state.options;
-    android?.options(Boolean(light), Boolean(level), Boolean(songCovers), Boolean(shuffle), [0, 1, 2].includes(repeat) ? repeat : 0, soundNow().join(), Boolean(timeShift), String(glow), Boolean(stock));
+    const {light, level, songCovers, shuffle, repeat, timeShift, glow, stock, recording} = state.options;
+    android?.options(Boolean(light), Boolean(level), Boolean(songCovers), Boolean(shuffle), [0, 1, 2].includes(repeat) ? repeat : 0, soundNow().join(), Boolean(timeShift), String(glow), Boolean(stock), recording !== false);
 }
 
 // The widget is drawn in Java, also when the app is closed, so it gets the colours of both the day and the night.
@@ -35,13 +35,13 @@ function applyOptions() {
     const dark = tower || theme === 'dark' || (theme === 'auto' && (android ? android.nightMode() : matchMedia('(prefers-color-scheme: dark)').matches));
     document.documentElement.dataset.theme = dark ? 'dark' : 'light';
     document.documentElement.dataset.accent = knownAccent(accent);
-    document.documentElement.style.setProperty('--text-scale', size);
+    document.documentElement.style.setProperty('--text-scale', screenName === 'zegar' ? Math.min(1, size) : size); // the keys of the LCD fill the screen as they are
     document.documentElement.style.setProperty('--stations', tileSize(state.options.stations));
     document.documentElement.style.setProperty('--records', tileSize(state.options.records));
     const amp = theme === 'amp';
     document.documentElement.classList.toggle('hifi', tower);
     document.documentElement.classList.toggle('amp', amp);
-    document.documentElement.dataset.glow = GLOWS.some(([name]) => name === state.options.glow) ? state.options.glow : 'turquoise';
+    document.documentElement.dataset.glow = GLOWS.some(([name]) => name === state.options[amp ? 'ampGlow' : 'glow']) ? state.options[amp ? 'ampGlow' : 'glow'] : amp ? 'red' : 'turquoise';
     android?.bars(dark, screenName === 'zegar' ? 0 : tower ? 0x17181b : amp ? 0xc9c5bb : dark ? 0 : 0xf2f6f0);
     tellOptions();
     tellLook();
@@ -75,13 +75,12 @@ window.restoreBackup = (text) => {
     openSheet(t('Wczytać kopię?'), make('p', {}, t('Ulubionych stacji w kopii: {}. Kopia zastąpi obecne ulubione, własne stacje i ustawienia.', stations.length)), wideButton('check', t('Wczytaj kopię'), () => closeSheet(() => {
         state.favorites = stations;
         setOwn((Array.isArray(backup.own) ? backup.own : []).filter(isStation).map((one) => ({...one, cats: [MINE]})));
-        state.options = {...DEFAULTS.options, ...backup.options};
+        state.options = readOptions(backup.options);
         state.options.hidden = Array.isArray(state.options.hidden) ? state.options.hidden.filter((one) => typeof one === 'string') : [];
         state.options.alarm = cleanAlarm(state.options.alarm);
         records = null;
-        save();
         applyOptions();
-        tellAlarms();
+        tuneAll(); // the qualities chosen in the backup
         route();
         toast(t('Kopia wczytana'));
     }), 'wide'));
@@ -107,7 +106,7 @@ window.frontAsked = () => screenName === 'ustawienia' && route();
 
 const MAPS = [['', t('Bez map')], ['google', 'Google Maps'], ['mapy', 'Mapy.com']];
 
-function drawSettings(node) {
+function drawSettings(node, part) {
     const {options} = state;
     const set = (name, value) => {
         options[name] = value;
@@ -174,8 +173,8 @@ function drawSettings(node) {
     const letters = (value, label) => sign('size', value, label, make('span', {}, 'A'), 'letter');
     const look = (value, label, about, image) => make('button', {class: options.theme === value ? 'choice on' : 'choice', 'aria-pressed': String(options.theme === value), onclick: () => set('theme', options.theme === value ? 'auto' : value)}, icon(image),
         make('span', {class: 'grow'}, label, under(about)), options.theme === value ? icon('check') : '');
-    const swatches = (title, name, colors, current) => [make('h2', {}, title), make('div', {class: 'swatches'}, colors.map(([value, label]) => make('button', {
-        class: 'swatch', ['data-' + name]: value, title: label, 'aria-label': label, 'aria-pressed': String(value === current), onclick: () => set(name, value)}, make('i'))))];
+    const swatches = (title, name, colors, current, kept = name) => [make('h2', {}, title), make('div', {class: 'swatches'}, colors.map(([value, label]) => make('button', {
+        class: 'swatch', ['data-' + name]: value, title: label, 'aria-label': label, 'aria-pressed': String(value === current), onclick: () => set(kept, value)}, make('i'))))];
     const tick = (name, label, about) => tickTile(label, about, options[name], (on) => set(name, on));
     const list = (name, label, choices, about = '') => row(label, (choices.find(([value]) => value === options[name]) || choices[0])[1] + about, () => choose(label, choices, options[name], (value) => set(name, value)));
     const tiles = (name, label) => row(label, t('{}, także dwoma palcami', percent(options[name])), () => choose(label, SIZES.map((value) => [value, percent(value)]), options[name], (value) => set(name, value)));
@@ -186,40 +185,57 @@ function drawSettings(node) {
     window.alarmChanged = showAlarm;
     const soundLabel = under(soundName());
     const coloured = !OWN.includes(options.theme);
-    add(node, underLine(t('Ustawienia')),
-        make('h2', {}, t('Wygląd')), make('div', {class: 'chips'}, theme('auto', t('Jak w telefonie'), 'device-mobile'), theme('light', t('Jasny'), 'sun'), theme('dark', t('Ciemny'), 'moon')),
-        look('tower', t('Wieża z lat 90.'), t('Klawisze i świecący wyświetlacz'), 'radio'), look('amp', t('Wzmacniacz z lat 70.'), t('Aluminium, drewno i wskaźniki wychyłowe'), 'gauge'),
-        options.theme === 'tower' ? swatches(t('Kolor wyświetlacza'), 'glow', GLOWS, document.documentElement.dataset.glow) : '',
-        coloured ? swatches(t('Kolor akcentu'), 'accent', Object.entries(ACCENTS), knownAccent(options.accent)) : '',
-        make('h2', {}, t('Wielkość tekstu')), make('div', {class: 'chips'}, letters(.9, t('Mała')), letters(1, t('Zwykła')), letters(1.15, t('Duża')), letters(1.3, t('Bardzo duża'))),
-        make('h2', {}, t('Język')), make('div', {class: 'chips'}, [['', t('Jak w telefonie')], ['pl', 'Polski'], ['en', 'English']].map(([value, label]) => chip(label, options.language === value, () => setLanguage(value)))),
+    // The rarely used ones are a step deeper, each group on a screen of its own.
+    const parts = {
+        radio: [t('Radio i program'), 'radio', t('Kraj stacji, cofanie, zapas, dane, audycje'), () => [
         section(t('Stacje'), tiles('stations', t('Wielkość kafelków stacji')),
             row(t('Kraj stacji'), home, () => choose(t('Kraj stacji'), countryChoices(), options.country, refresh), 'world'),
             row(t('Odśwież listę stacji'), listed, () => refresh(), 'refresh')),
-        section(t('Radio'), tick('timeShift', t('Cofanie radia'), t('Pamięta ostatnie 3 minuty stacji. Działa od następnego połączenia')),
+        section(t('Radio'), tick('recording', t('Nagrywanie'), t('Czerwony klawisz w odtwarzaczu, na LCD i w aucie oraz nagrywanie audycji z programu')),
+            tick('timeShift', t('Cofanie radia'), t('Pamięta ostatnie 3 minuty stacji. Działa od następnego połączenia')),
             tick('songCovers', t('Okładka granej piosenki'), t('Wysyła wykonawcę i tytuł do Deezera')),
             tick('stock', t('Większy zapas na trasę'), t('Do 30 sekund dźwięku na dziury w zasięgu. Zanim się uzbiera, przez kilkanaście minut radio gra o 3% wolniej')),
             tick('light', t('Oszczędzaj dane poza Wi-Fi'), t('Lżejszy strumień, jeśli stacja go ma. Działa od następnego połączenia'))),
-        alarms && section(t('Budzik radiem'), row(t('Ustaw budzik'), alarmLabel, () => alarmSheet(showAlarm))),
         section(t('Program radiowy'), tickTile(t('Pokazuj program'), t('Co jest na antenie i co będzie potem, na osobnym ekranie, w odtwarzaczu i na LCD. Raz na dobę pobiera program z epg.ovh, około 0,1 MB'), options.guide, setGuide),
             options.guide && tick('guideAbout', t('Opisy audycji'), t('W programie stacji, jeśli audycja ma opis. Bez tego same nazwy')),
-            options.guide && alarms && tick('remind', t('Przypomnienia o audycjach'), t('Stuknij audycję w programie stacji: powiadomienie albo samo włączenie radia') + (options.remind && state.reminders.length ? t('. Ustawione: {}', state.reminders.length) : ''))),
+            options.guide && alarms && tick('remind', t('Przypomnienia i nagrywanie audycji'), t('Stuknij audycję w programie stacji: powiadomienie, samo włączenie radia albo nagranie') + (options.remind && state.reminders.length ? t('. Ustawione: {}', state.reminders.length) : '')))]],
+        muzyka: [t('Muzyka i dźwięk'), 'music', t('Katalog, okładki, korektor, analizator'), () => [
         section(t('Muzyka'), tiles('records', t('Wielkość okładek płyt')),
             row(t('Katalog z muzyką'), options.folder.slice(0, -1) || t('Cały telefon'), chooseFolder),
             options.hidden.length && row(t('Ukryte katalogi'), String(options.hidden.length), hiddenSheet),
             tick('covers', t('Szukaj brakujących okładek w sieci'), t('Wysyła wykonawcę i tytuł płyty do Deezera i iTunes'))),
         section(t('Dźwięk'), row(t('Korektor dźwięku'), soundLabel, () => soundSheet(() => { soundLabel.textContent = soundName(); })),
             tick('level', t('Wyrównuj głośność'), t('Stacje i płyty grają podobnie głośno')),
-            list('spectrum', t('Analizator widma'), SPECTRA),
-            tick('laser', t('Dźwięk lasera CD'), t('Silniczek odtwarzacza przy ręcznej zmianie utworu'))),
+            list('meter', t('Analizator'), METERS, options.meter === 'off' ? '' : t('. W odtwarzaczu i na LCD')),
+            tick('laser', t('Dźwięk lasera CD'), t('Silniczek odtwarzacza przy ręcznej zmianie utworu')))]],
+        lcd: [t('LCD i auto'), 'device-mobile', t('Samo włączanie, szkiełko, klawisze, mapy'), () => [
         section(t('Samo włączanie'), tick('resume', t('Graj od razu po otwarciu'), t('Ostatnią stację albo płytę')),
             android && row(t('Graj po połączeniu z Bluetooth'), options.car[0] ? options.car[1] : t('Wyłączone. Na przykład z autem'), chooseCar),
             list('wholeAfter', t('Włączaj pełny ekran'), WAITS, options.wholeAfter ? t(' bez dotykania, gdy coś gra') : ''),
             options.wholeAfter && list('whole', t('Co na pełnym ekranie'), WHOLES),
             android?.mayFront && options.car[0] && tickTile(t('Otwieraj w aucie'), t('LCD na wierzchu, gdy połączy się {} i telefon się ładuje', options.car[1]) + (options.front && !android.mayFront() ? t('. Brakuje zgody Androida: włącz jeszcze raz') : ''), options.front && android.mayFront(), (on) => { android.front(on); set('front', on); })),
-        !onTv && section(t('Klawisze przy LCD'), tick('phoneKey', t('Telefon'), t('Otwiera wybieranie numeru'))),
+        make('h2', {}, t('Obudowa LCD')), make('div', {class: 'chips'}, options.theme === 'amp' ? [['', t('Aluminium')], ['black', t('Czarna')]].map(([value, label]) => chip(label, (options.ampShell || '') === value, () => set('ampShell', value)))
+            : [['', t('Czarna')], ['plastic', t('Plastik wieży')]].map(([value, label]) => chip(label, (options.shell || '') === value, () => set('shell', value)))),
+        make('h2', {}, t('Szkiełko LCD')), make('div', {class: 'chips'}, PANES.map(([value, label]) => chip(label, (options.pane || '') === value, () => set('pane', value)))),
+        section(t('Wyświetlacz LCD'), list('meter', t('Analizator'), METERS, options.meter === 'off' ? '' : t('. W odtwarzaczu i na LCD'))),
+        section(t('Klawisze przy LCD'), tick('tapeKey', t('Magnetofon'), t('Klawisz TAPE gra nagrania z radia, a na wyświetlaczu kręci się kaseta')), !onTv && tick('phoneKey', t('Telefon'), t('Otwiera wybieranie numeru'))),
         !onTv && [make('h2', {}, t('Mapy przy LCD')), make('div', {class: 'chips'}, MAPS.map(([value, label]) => chip(label, options.map === value, () => set('map', value))))],
-        android?.canPin?.() && section(t('Ekran główny'), row(t('Dodaj widget'), t('Co gra, klawisze i pierwsze pięć ulubionych stacji'), () => android.pin())),
+        android?.canPin?.() && section(t('Ekran główny'), row(t('Dodaj widget'), t('Co gra, klawisze i pierwsze pięć ulubionych stacji'), () => android.pin()))]],
+    };
+    if (Object.hasOwn(parts, part)) {
+        const [title, , , inside] = parts[part];
+        add(node, underLine(title), inside());
+        return;
+    }
+    add(node, underLine(t('Ustawienia')),
+        make('h2', {}, t('Wygląd')), make('div', {class: 'chips'}, theme('auto', t('Jak w telefonie'), 'device-mobile'), theme('light', t('Jasny'), 'sun'), theme('dark', t('Ciemny'), 'moon')),
+        look('tower', t('Wieża z lat 90.'), t('Klawisze i świecący wyświetlacz'), 'radio'), look('amp', t('Wzmacniacz z lat 70.'), t('Aluminium, drewno i wskaźniki wychyłowe'), 'gauge'),
+        coloured ? '' : swatches(t('Kolor wyświetlacza'), 'glow', GLOWS, document.documentElement.dataset.glow, options.theme === 'amp' ? 'ampGlow' : 'glow'),
+        coloured ? swatches(t('Kolor akcentu'), 'accent', Object.entries(ACCENTS), knownAccent(options.accent)) : '',
+        make('h2', {}, t('Wielkość tekstu')), make('div', {class: 'chips'}, letters(.9, t('Mała')), letters(1, t('Zwykła')), letters(1.15, t('Duża')), letters(1.3, t('Bardzo duża'))),
+        make('h2', {}, t('Język')), make('div', {class: 'chips'}, [['', t('Jak w telefonie')], ['pl', 'Polski'], ['en', 'English']].map(([value, label]) => chip(label, options.language === value, () => setLanguage(value)))),
+        make('h2', {}, t('Więcej ustawień')), Object.entries(parts).map(([name, [title, image, about]]) => make('button', {class: 'choice', onclick: () => go('#/ustawienia/' + name)}, icon(image), make('span', {class: 'grow'}, title, under(about)), icon('chevron-right'))),
+        alarms && make('button', {class: 'choice', onclick: () => alarmSheet(showAlarm)}, icon('alarm'), make('span', {class: 'grow'}, t('Budzik radiem'), alarmLabel), icon('chevron-right')),
         make('h2', {}, t('Kopia zapasowa')), make('p', {class: 'soft small'}, t('Ulubione stacje i ustawienia w jednym pliku w Pobranych.')),
         make('div', {class: 'chips'}, chip(t('Zapisz'), false, () => android?.save(JSON.stringify({app: 'tuneport', favorites: state.favorites, own: state.own, options})), 'download'), chip(t('Wczytaj'), false, () => android?.pick(), 'upload')),
         make('h2', {}, t('O aplikacji')), make('p', {}, 'Tuneport ' + (android?.version() || '')),

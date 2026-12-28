@@ -40,6 +40,7 @@ class Recorder implements TimeShift.Tap {
     private final ContentResolver files;
     private final String station;
     private final String kind;
+    private final String programme; // or null: named after the song
     private final LocalDateTime began;
     private final ExecutorService writer = Executors.newSingleThreadExecutor(); // the network and the player never wait for the disk
     private final List<Song> songs = new ArrayList<>(); // only for the writer
@@ -50,7 +51,8 @@ class Recorder implements TimeShift.Tap {
     private volatile long size; // of the sound
     private volatile boolean failed;
 
-    Recorder(ContentResolver files, String station, String kind, long before) {
+    Recorder(ContentResolver files, String station, String kind, long before, String programme) {
+        this.programme = programme == null ? null : programme.replaceAll("\\s+[-–—]\\s+", ", "); // a dash divides an artist from a title
         this.files = files;
         this.station = station;
         this.kind = kind;
@@ -152,10 +154,9 @@ class Recorder implements TimeShift.Tap {
                 String[] parts = song == null ? null : song.split("\\s+[-–—]\\s+", 2);
                 String day = began.format(DateTimeFormatter.ofPattern("d.MM.yyyy H:mm"));
                 out.position(0);
-                put(parts == null || parts.length < 2 ? tag(station + ", " + day, station, "Nagrania z radia", TAG) : tag(parts[1], parts[0], "Nagrania z radia", TAG));
-                out.close();
-                opened.close();
+                put(parts == null || parts.length < 2 ? tag(programme != null ? programme + ", " + day : station + ", " + day, station, "Nagrania z radia", TAG) : tag(parts[1], parts[0], "Nagrania z radia", TAG));
             }
+            shut();
             if (size > 0) {
                 ContentValues about = new ContentValues();
                 about.put(MediaStore.MediaColumns.DISPLAY_NAME, nameOf(mainSong()) + "." + kind);
@@ -167,12 +168,30 @@ class Recorder implements TimeShift.Tap {
             }
         } catch (IOException | RuntimeException exc) {
             fail(exc);
+        } finally {
+            shut(); // also when the phone is full
         }
         return kept;
     }
 
+    private void shut() {
+        try {
+            if (out != null) {
+                out.close();
+            }
+            if (opened != null) {
+                opened.close();
+            }
+        } catch (IOException exc) {
+            fail(exc);
+        }
+    }
+
     // The song that fills most of the recording gives it its name; a long one is of the station.
     private String mainSong() {
+        if (programme != null) {
+            return programme;
+        }
         for (int place = 0; place < songs.size(); place++) {
             long end = place + 1 < songs.size() ? songs.get(place + 1).at : size;
             if (Math.min(end, size) - songs.get(place).at > size * .6) {

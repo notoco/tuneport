@@ -4,7 +4,7 @@
 const LOUD = 60; // %
 const WEEK = [t('pn'), t('wt'), t('śr'), t('cz'), t('pt'), t('sb'), t('nd')];
 const freshStation = (station) => ({...stationList.all.find((one) => one.id === station.id) || station, kind: 'radio'});
-const mayRemind = () => Boolean(android?.alarms && state.options.guide && state.options.remind);
+const mayRemind = () => Boolean(android?.alarms && !onTv && state.options.guide && state.options.remind);
 const reminderOf = (station, from) => state.reminders.find((one) => one.station.id === station.id && one.from === from);
 
 // Android asks once for the right to show notifications; then the page goes on.
@@ -36,7 +36,7 @@ function tellAlarms() {
         save();
     }
     const [hour, minute] = alarm.time.split(':').map(Number);
-    const list = mayRemind() ? state.reminders.map(({station, from, title, how}) => ({kind: how, at: from, title, item: freshStation(station)})) : [];
+    const list = mayRemind() ? state.reminders.map(({station, from, to, title, how}) => ({kind: how === 'record' && !state.options.recording ? 'tell' : how, at: from, to, title, item: freshStation(station)})) : [];
     if (alarm.on && alarm.station) {
         list.push({kind: 'alarm', level: alarm.level ?? LOUD, note: alarm.note !== false, screen: alarm.screen !== false, item: freshStation(alarm.station), ...alarm.days.length ? {hour, minute, days: alarm.days} : {at: alarm.once}});
     }
@@ -77,10 +77,13 @@ function endAlarm() {
     }
 }
 
-function reminderSheet(station, {from, title}) {
+// Taken by Taping.java as it comes; a station sent in pieces (HLS) cannot be.
+const mayTape = (station) => state.options.recording && freshStation(station).urls.some((url) => !url.includes('.m3u8'));
+
+function reminderSheet(station, {from, to, title}) {
     const set = (how) => () => {
         const keep = () => {
-            state.reminders = [...state.reminders.filter((one) => one !== reminderOf(station, from)), ...how ? [{station, from, title, how}] : []];
+            state.reminders = [...state.reminders.filter((one) => one !== reminderOf(station, from)), ...how ? [{station, from, to, title, how}] : []];
             save();
             tellAlarms();
             guideSheet(station);
@@ -96,6 +99,7 @@ function reminderSheet(station, {from, title}) {
         make('span', {class: 'grow'}, label, under(about)), how === value ? icon('check') : '');
     openSheet(title, make('p', {class: 'soft'}, station.name + ', ' + new Date(from).toLocaleString(LOCALE, {weekday: 'long', hour: '2-digit', minute: '2-digit'})),
         option('tell', 'bell', t('Przypomnij'), t('Powiadomienie 2 minuty wcześniej')), option('play', 'radio', t('Włącz wtedy tę stację'), t('Zagra sama, także zamiast tego, co wtedy gra')),
+        mayTape(station) ? option('record', 'player-record', t('Nagraj'), t('Po cichu, od początku do końca. Zwykle około 60 MB na godzinę, także z danych komórkowych')) : '',
         how ? choice('trash', t('Usuń przypomnienie'), set('')) : '');
 }
 

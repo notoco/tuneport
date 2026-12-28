@@ -49,7 +49,7 @@
 [data-theme=dark]:is([data-accent=graphite]), [data-theme=dark] [data-accent=graphite] { --accent: #d3d8de; --accent-soft: #3a3f45; --on-accent: #15181b; }
 /* The same in both themes: what floats, and what lies on photos. */
 /* The same in both themes: what floats, and what lies on photos. */
-:root { --stations: 1; --records: 1; --shade: #0009; --shadow: #0003; --on-photo: #ffffff; }
+:root { --stations: 1; --records: 1; --shade: #0009; --shadow: #0003; }
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 [hidden] { display: none !important; }
 html { font-size: calc(16px * var(--text-scale)); }
@@ -136,6 +136,7 @@ input[type=checkbox]:checked::after { content: ''; width: .35rem; height: .7rem;
 /* The song's cover fills the box, over the logo. */
 .cover.logo .song-cover { object-fit: cover; }
 .cover.logo { background: var(--accent-soft); color: var(--accent); }
+.cover.logo:has(img) { background: var(--card); } /* seen round a logo that is not a square */
 .tile.on .cover.logo { background: var(--card); }
 .cover svg { width: 40%; height: 40%; stroke-width: 1.3; }
 .cover img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
@@ -176,6 +177,7 @@ input[type=checkbox]:checked::after { content: ''; width: .35rem; height: .7rem;
 #now .cover b { font-size: 1rem; }
 #now { flex-wrap: wrap; }
 #now .icon { width: 42px; }
+@media (max-width: 22rem) { #now .before, #now > .quality.quality { display: none; } } /* the name needs the room; a swipe and the full player do the same */
 #now .spectrum { flex: 0 0 calc(100% - 1.6rem); height: var(--meter); margin: .3rem .8rem .2rem; border-radius: .35rem; }
 /* On a phone held upright there is room for a big one. */
 body { --meter: 5.5rem; }
@@ -312,6 +314,8 @@ body { --meter: 5.5rem; }
 [data-glow=green] { --lit: #7dff6b; --unlit: #10290d; --song: #e2ffb0; }
 [data-glow=red] { --lit: #ff5d4d; --unlit: #2b100d; --hot: #ffd0c4; --cold: #2e1c18; --song: #ffc1b3; }
 [data-glow=blue] { --lit: #72b8ff; --unlit: #0f1f30; --song: #dcecff; }
+.amp[data-glow=amber] { --lit: #ffbf5e; --unlit: #3a2a17; --cold: #3a1a12; --song: #ffe2ad; }
+.amp[data-glow=red], .amp .front[data-glow=red] { --lit: #ff3d2b; --unlit: #2b0d09; --song: #ff6a52; } /* the digits of its time were red all over */
 [data-glow] .swatch[data-glow], .swatch[data-glow] { --accent: var(--lit); --on-accent: #101113; }
 .swatch[data-glow=turquoise] { --lit: #5ff2e0; }
 .spectrum.vu { height: 6rem; }
@@ -320,14 +324,19 @@ body { --meter: 5.5rem; }
 .tape { color: var(--danger); }
 .tape .time { font-variant-numeric: tabular-nums; font-size: 1rem; }
 .icon.tape.on { display: flex; align-items: center; gap: .3rem; width: auto; padding: 0 .4rem; }
-.whole .keys .tape { color: var(--hot); }
+.whole .keys .tape { color: #ff5a3c; }
 .tape .time:empty { display: none; }
 .whole .keys .tape .time { font: 1.5rem/1 Display, monospace; }
-:is(.hifi, .amp) .songline .icon.tape { color: var(--hot); }
+.controls .icon.tape { position: relative; width: 48px; height: 48px; padding: 0; justify-content: center; color: var(--danger); }
+.controls .icon.tape svg { width: 1.5rem; height: 1.5rem; }
+.controls .tape .time { position: absolute; white-space: nowrap; top: calc(100% + .1rem); left: 50%; transform: translateX(-50%); font-size: .75rem; }
 .songline { display: flex; align-items: center; justify-content: center; min-height: 3rem; }
 .songline .song.song.song { min-width: 0; min-height: 0; margin: 0; }
 :is(.hifi, .amp) .songline { min-height: 1.7rem; }
-.songline .icon { margin: -.4rem 0 -.4rem .1rem; }
+.songline .icon { margin: -.4rem 0 -.4rem .5rem; }
+.songline .song + .quality { margin-left: .5rem; }
+/* a title that rolls fades at both ends, so it does not run into what stands beside it */
+.rolls:has(.run) { mask-image: linear-gradient(90deg, transparent, #000 .9rem, #000 calc(100% - .9rem), transparent); }
 .shift button { justify-self: end; min-height: 48px; margin: -.8rem 0 -.6rem; padding: 0 .2rem; color: var(--accent); font-weight: 500; }
 .shift .live.on { color: var(--soft); font-weight: 400; }
 .shift .live.on::before { content: ''; display: inline-block; width: .55em; height: .55em; margin-right: .4em; border-radius: 50%; background: var(--danger); }
@@ -349,42 +358,74 @@ body { --meter: 5.5rem; }
 /* the whole screen, drawn in panel.js: black, so on the phone only the signs are lit */
 .clocked, .hifi .clocked, .amp .clocked { background: #000; }
 .clocked #view { max-width: none; margin: 0; padding: 0; }
-.whole { display: grid; grid-template: 'glass glass sources' 1fr 'power keys sources' auto / auto 1fr 11rem; height: 100vh; overflow: hidden; background: #000; touch-action: none; }
+.whole { --key-tall: 4.5rem; --under: 1rem; display: grid; grid-template: 'glass glass sources' 1fr 'power keys sources' auto / auto 1fr 11rem; height: 100vh; overflow: hidden; background: #000; touch-action: none; }
 .panel { display: block; flex: 1; width: 100vw; height: 0; min-height: 0; }
-.glass { position: relative; grid-area: glass; }
+.glass { position: relative; grid-area: glass; margin-bottom: .6rem; }
 .glass .panel { position: absolute; inset: 0; width: 100%; height: 100%; }
+.quality { flex: none; min-width: 48px; min-height: 48px; margin: -.6rem 0; color: var(--soft); }
+.quality b { padding: .2rem .4rem; border: 1px solid; border-radius: .25rem; font-weight: 500; font-size: .6875rem; letter-spacing: .04em; }
+.hifi .quality { color: var(--song); }
+/* the graphite plastic of a tower, slightly brushed, with the display set into it */
+.whole.plastic { background: repeating-linear-gradient(#ffffff05 0 1px, #0000 1px 3px), linear-gradient(168deg, #34363b, #25272b 38%, #1a1b1e); }
+.plastic .glass { margin: .5rem .3rem .75rem .55rem; border-radius: .6rem; background: #000; box-shadow: inset 0 0 .5rem #000, 0 0 0 1px #050506, 0 0 0 3px #17181b, 0 1px 0 3px #ffffff26, 0 -1px 0 3px #0009; }
+.plastic .glass .panel { border-radius: .6rem; }
+.plastic .glass::after { inset: 0; }
+.whole.plastic :is(.keys button, .sources button) { box-shadow: inset 0 1px 0 #ffffff24, 0 0 0 1px #08090a, 0 2px 3px 1px #0009, 0 1px 0 2px #ffffff12; }
+/* the brushed aluminium of an amplifier, with its keys and the big knob */
+.whole.metal { background: repeating-linear-gradient(90deg, #ffffff1c 0 1px, #0000 1px 3px), linear-gradient(#d9d4c9, #b9b3a6); }
+.metal .glass { margin: .55rem .35rem .8rem .6rem; border-radius: .6rem; background: #000; box-shadow: 0 0 0 3px #17130f, 0 0 0 4px #7d776b, 0 1px 0 5px #ffffffb0; }
+.metal .glass .panel { border-radius: .6rem; }
+.metal .glass::after { inset: 0; }
+#view .whole.metal :is(.keys button, .sources button) { color: #2b241c; background: var(--metal); box-shadow: var(--edge); }
+#view .whole.metal :is(.keys button, .sources button):active { background: linear-gradient(#bdb7aa, #d8d3c8); }
+#view .whole.metal .keys :is(.tape, .loved) { color: #a3200c; }
+.whole.metal .power { color: #2b241c; }
+.metal .power i { background: conic-gradient(from 20deg, #f7f5f0, #a9a498, #efece5, #9c978b, #f3f0ea, #aaa599, #f7f5f0); box-shadow: 0 0 0 1px #8f897c, 0 0 0 3px #e4e0d6, 0 2px 5px 3px #0005; }
+.metal .power:active i { background: #bdb7aa; }
+.metal .led { background: #7a3a2e59; box-shadow: inset 0 1px 1px #0005, 0 1px 0 #fffa; }
+/* a tinted pane over the display; it never moves, so nothing is drawn again */
+[data-pane]::after { content: ''; position: absolute; inset: .4rem .3rem .05rem .4rem; border-radius: .55rem; pointer-events: none; background: var(--gleam, linear-gradient(#ffffff0a, transparent 30%)), radial-gradient(120% 135% at 50% 45%, transparent 45%, #7d1c3568), #7a1c331f; box-shadow: inset 0 0 0 1px #8a2f4666, inset 0 1px 0 1px #ffffff0f, inset 0 0 1.8rem #5a102466; }
+[data-pane=light]::after { background: radial-gradient(130% 150% at 50% 45%, transparent 60%, #6a182c40), #7a1c3312; box-shadow: inset 0 0 0 1px #7d2a3f80, inset 0 1px 0 1px #ffffff14; }
+[data-pane=gleam] { --gleam: linear-gradient(112deg, #fff0 2%, #ffffff05 9%, #ffffff12 19%, #ffffff14 23%, #ffffff0a 32%, #ffffff03 41%, #fff0 48%, #fff0 60%, #ffffff04 67%, #ffffff0a 74%, #ffffff04 81%, #fff0 88%); }
 /* wide keys, easy to hit in a car */
-.keys { position: relative; z-index: 1; grid-area: keys; display: flex; justify-content: center; gap: .6rem; padding: 0 1rem 1rem; }
+.keys { position: relative; z-index: 1; grid-area: keys; display: flex; justify-content: center; gap: .6rem; padding: 0 .3rem var(--under) .6rem; }
 .keys > div { display: flex; flex: 1; justify-content: center; gap: .6rem; }
-@media (orientation: portrait) { .keys { flex-direction: column; } .keys > div { flex: none; } }
-.whole .keys button { display: flex; flex: 1; align-items: center; justify-content: center; gap: .5rem; width: auto; max-width: 15rem; height: 4.5rem; border: 0; border-radius: .3rem; color: #aeb6ba; background: linear-gradient(#212327, #131417); box-shadow: inset 0 1px 0 #ffffff14, 0 0 0 1px #000; }
+/* always room for two rows, so the display is as big for a disc or a tape as for the radio */
+@media (orientation: portrait) { .keys { flex-direction: column; justify-content: flex-start; box-sizing: border-box; height: calc(2 * var(--key-tall) + .6rem + var(--under)); padding: 0 .6rem var(--under); } .keys > div { flex: none; } }
+.whole .keys button { display: flex; flex: 1; align-items: center; justify-content: center; gap: .5rem; width: auto; max-width: 15rem; height: var(--key-tall); border: 0; border-radius: .3rem; color: #aeb6ba; background: linear-gradient(#212327, #131417); box-shadow: inset 0 1px 0 #ffffff14, 0 0 0 1px #000; }
 .whole .keys button:active { background: #0c0d0f; }
 .whole .keys button:disabled { opacity: .35; }
+#view .whole:not(.metal) .keys .loved { color: var(--lit); }
 #view .whole .keys .play { color: var(--lit); background: linear-gradient(#2a2d32, #181a1d); }
 .whole .keys svg { width: 2rem; height: 2rem; }
 /* the round key and the sources, as on the front of the tower */
-.whole .power { grid-area: power; align-self: center; margin: 0 .4rem .6rem 1.2rem; color: #c9d0d3; font-size: .5625rem; letter-spacing: .02em; }
+.whole .power { grid-area: power; align-self: center; margin: 0 .3rem var(--under) .75rem; color: #c9d0d3; font-size: .5625rem; letter-spacing: .02em; }
 .power i { display: grid; place-content: center; justify-items: center; gap: .4rem; width: 4rem; height: 4rem; border-radius: 50%; font-style: normal; background: radial-gradient(circle at 35% 25%, #41454b, #1c1e21 70%); box-shadow: inset 0 1px 1px #ffffff40, 0 0 0 3px #0c0d0e, 0 0 0 4px #ffffff24; }
 .power:active i { background: #101113; }
-.sources { grid-area: sources; display: grid; grid-auto-rows: 1fr; gap: .6rem; padding: .8rem .9rem .6rem .2rem; }
+.sources { grid-area: sources; display: grid; grid-template-rows: repeat(3, 1fr) var(--key-tall); gap: .6rem; padding: .4rem .6rem var(--under) .3rem; } /* three beside the display, the fourth in line with the keys under it */
+@media (orientation: landscape) { .sources .pair { grid-row: 4; } }
 .sources > div { display: grid; grid-auto-flow: column; gap: 2px; }
 .sources .changer { grid-template-columns: 1fr 1.3fr 1fr; }
 .sources .pair { gap: .6rem; }
 .whole .sources button { display: grid; place-items: center; min-height: 3rem; border-radius: .3rem; color: #aeb6ba; background: linear-gradient(#212327, #131417); box-shadow: inset 0 1px 0 #ffffff14, 0 0 0 1px #000; letter-spacing: .1em; }
 .whole .sources button:active { background: #0c0d0f; }
 .led { display: inline-block; width: .5rem; height: .5rem; margin-right: .5rem; border-radius: 50%; vertical-align: .08em; background: #3a1310; box-shadow: inset 0 0 0 1px #0008; }
-.led.on, [data-source=radio] .tuner .led, [data-source=track] .cd .led { background: #ff3b2a; box-shadow: 0 0 .55rem #ff3b2acc, inset 0 0 .12rem #ffd9d0; }
+.led.on, [data-source=radio] .tuner .led, [data-source=track] .cd .led, [data-source=tape] .deck .led { background: #ff3b2a; box-shadow: 0 0 .55rem #ff3b2acc, inset 0 0 .12rem #ffd9d0; }
 .power .led { margin: 0; }
+/* on the amplifiers a light was a narrow window along the key */
+.amp :is(.sources, .sources-row) button { position: relative; }
+.amp .led { position: absolute; top: .5rem; left: .6rem; right: .6rem; width: auto; height: .25rem; margin: 0; border-radius: .125rem; }
+.amp .power .led { position: static; width: 1.6rem; }
 .whole .sources svg { width: 1.7rem; height: 1.7rem; }
 .sources .changer > :first-child { border-radius: .3rem 0 0 .3rem; }
 .sources .changer > :nth-child(2) { border-radius: 0; }
 .sources .changer > :last-child { border-radius: 0 .3rem .3rem 0; }
 @media (orientation: portrait) {
     .whole { grid-template: 'glass glass' 1fr 'power sources' auto 'keys keys' auto / auto 1fr; }
-    .sources { grid-template-columns: 1fr 1.7fr; padding: .4rem 1rem .8rem .6rem; }
-    .sources .pair { grid-column: 1 / -1; }
+    .sources { grid-template: none / 1fr 1.7fr; grid-auto-rows: 3rem; align-content: start; padding: .4rem .6rem .8rem .3rem; }
+    .sources .pair { grid-column: 2; } /* beside TAPE, which is as big as TUNER */
 }
-@media (max-height: 420px) { .keys { padding-bottom: .6rem; } .whole .keys button { height: 3.6rem; } }
+@media (max-height: 420px) { .whole { --key-tall: 3.6rem; --under: .4rem; } .power i { width: 3.6rem; height: 3.6rem; } }
 
 /* ---- The look of a hi-fi tower of the nineties: a graphite case, keys with captions, a glowing display. Has colours of its own. ---- */
 @font-face { font-family: Case; src: url(fonts/michroma-latin-400-normal.ttf); }
@@ -453,6 +494,9 @@ body { --meter: 5.5rem; }
 .hifi .controls .repeat::after { content: 'REPEAT'; }
 .hifi .controls .back::after { content: '- 30 S'; }
 .hifi .controls .ahead::after { content: '+ 30 S'; }
+.hifi .controls .tape { color: var(--hot); }
+.hifi .controls .tape:not(.on)::after { content: 'REC'; }
+.hifi .controls .tape .time { top: calc(100% + .35rem); font: 1.1rem/1 Display, monospace; }
 .hifi .controls .mode.loved { box-shadow: var(--edge), inset 0 -3px 0 -1px var(--accent); }
 @media (max-height: 700px) and (orientation: portrait), (max-height: 420px) {
     .hifi .screen { padding: .35rem .6rem .3rem; }
@@ -467,7 +511,7 @@ body { --meter: 5.5rem; }
 /* ---- The look of an amplifier of the seventies: brushed aluminium, walnut, dark glass with warm light. ---- */
 .amp.amp.amp {
     --ground: #c9c5bb; --card: #dedad1; --ink: #2b241c; --soft: #64594b; --line: #aaa598; --bar: #d6d2c8; --tip: #bdb8ac; --care: #8a4b00; --danger: #a3261b;
-    --accent: #8a3d12; --accent-soft: #eadcc0; --on-accent: #fff6e4; --lit: #ffbf5e; --unlit: #3a2a17; --hot: #ff5a3c; --cold: #3a1a12; --song: #ffe2ad;
+    --accent: #8a3d12; --accent-soft: #eadcc0; --on-accent: #fff6e4;
     --metal: linear-gradient(#f1eee7, #cfcbc1 50%, #bbb6aa); --edge: inset 0 1px 0 #fff, 0 1px 2px #0005, 0 0 0 1px #8f897c;
     --wood: repeating-linear-gradient(91deg, #0000 0 7px, #2a13061f 7px 9px, #0000 9px 17px, #2a130614 17px 18px), linear-gradient(#7a4522, #5b3015 55%, #6b3a1b);
 }
@@ -498,21 +542,24 @@ body { --meter: 5.5rem; }
 .amp #now .icon { color: #d8c4a0; }
 .amp #now .icon.muted { color: var(--hot); }
 .amp #view .screen { padding: .7rem .7rem .55rem; border: 1px solid #33180a; border-radius: .4rem; background: linear-gradient(#21170e, #120c07); box-shadow: inset 0 0 1.2rem #000, 0 1px 0 #fff; }
+.amp .spectrum.tower { background: none; box-shadow: none; }
 .amp .screen .spectrum { margin-bottom: .55rem; }
 .amp .screen :is(h1, .song) { overflow: hidden; white-space: nowrap; }
-.amp .screen h1 { color: var(--lit); text-shadow: 0 0 .7em #ffbf5e73; }
+.amp .screen h1 { color: var(--lit); text-shadow: 0 0 .7em color-mix(in srgb, var(--lit) 45%, transparent); }
 .amp .screen .song { min-height: 1.4rem; margin: .1rem 0 0; font-size: .8125rem; color: var(--song); }
 .amp .screen .song.wrong { color: var(--hot); }
 .amp .songline .icon { color: #d8c4a0; }
+.amp .quality { color: #d8c4a0; }
 .amp .songline .icon.loved { color: var(--lit); }
 .amp .controls .icon { background: var(--metal); box-shadow: var(--edge); }
 .amp .controls { gap: min(.8rem, 2vw); }
+.amp .controls .tape { color: #a3200c; }
 .amp .controls .mode.loved { color: #a33a0c; background: linear-gradient(#fff0cd, #edd19a); }
 /* the big knob, turned from aluminium */
 .amp .play { background: conic-gradient(from 20deg, #f7f5f0, #a9a498, #efece5, #9c978b, #f3f0ea, #aaa599, #f7f5f0); color: #2b241c; box-shadow: 0 0 0 2px #8f897c, 0 0 0 5px #dedad1, 0 .25rem .6rem 3px #0007; }
 .amp #now .play { box-shadow: 0 0 0 1px #000; }
-@media (max-height: 700px) and (orientation: portrait) { .spectrum.vu { height: 4.8rem; } .amp .controls { margin-top: .5rem; } }
-@media (max-height: 420px) { .spectrum.vu { height: 3.7rem; } .amp .controls { margin-top: .4rem; } .amp .controls .play { width: 72px; height: 72px; } .amp #view .screen { padding: .4rem .5rem .3rem; } .amp .screen .spectrum { margin-bottom: .25rem; } }
+@media (max-height: 700px) and (orientation: portrait) { .spectrum.vu { height: 4.8rem; } .amp .controls { margin-top: .75rem; } }
+@media (max-height: 420px) { .spectrum.vu { height: 3.7rem; } .amp .controls { margin-top: .65rem; } .amp .controls .play { width: 72px; height: 72px; } .amp #view .screen { padding: .4rem .5rem .3rem; } .amp .screen .spectrum { margin-bottom: .4rem; } }
 /* On its side the corner buttons stand under the arrow, left of the cover. */
 @media (orientation: landscape) and (min-width: 34rem) {
     .full.full .head { right: auto; flex-direction: column; align-items: flex-start; gap: 0; padding: .25rem .5rem; }
@@ -553,8 +600,9 @@ body { --meter: 5.5rem; }
 .air-now { display: flex; align-items: center; gap: .5rem; width: 100%; min-height: 2.75rem; margin: .5rem 0 0; padding: 0 .7rem; border-radius: .875rem; background: var(--card); text-align: left; font-size: .875rem; }
 .air-now .cut { flex: 1; min-width: 0; }
 .air-now svg { flex: none; width: 1.3rem; height: 1.3rem; color: var(--accent); }
-.hifi .air-now { border-radius: .3rem; background: var(--key); box-shadow: var(--edge); font-size: .75rem; }
-.amp .air-now { border-radius: .4rem; background: var(--metal); box-shadow: var(--edge); color: var(--ink); }
+/* on a display it is a line of the display: a key there took the room of the analyser */
+:is(.hifi, .amp) .screen .air-now { min-height: 2.25rem; margin: .15rem 0 0; padding: 0 .2rem; border-top: 1px solid var(--unlit); border-radius: 0; background: none; color: var(--song); font-size: .75rem; }
+:is(.hifi, .amp) .screen .air-now svg { color: var(--song); }
 .stations .words { min-width: 0; }
 #sheet .top h2:has(.cover) { display: flex; align-items: center; gap: .8rem; }
 #sheet .top .cover { flex: none; width: 2.8rem; }
@@ -590,3 +638,46 @@ input[type=range]:focus { outline: 2px solid var(--accent); outline-offset: 2px;
 .tv .full .head { padding: 1.4rem 1.6rem; }
 .tv .panel { width: 100%; }
 .tv #sheet { inset: 1rem 0 auto; border-radius: 1rem; } /* the keyboard comes from below */
+
+/* ---- The analyser takes the room the full player has left, and the quality stands beside the small one. ---- */
+@media (orientation: portrait) and (min-height: 701px) {
+    #view .player .spectrum { height: clamp(5rem, 100vh - 100vw - 19rem, 11rem); }
+    #view .player .spectrum.vu { height: clamp(6rem, 100vh - 100vw - 19rem, 8rem); }
+}
+/* on its side: the display begins with the cover and the keys end with it */
+@media (orientation: landscape) and (min-width: 34rem) {
+    #view .player { align-items: start; }
+    .player .side { display: flex; flex-direction: column; justify-content: space-between; align-self: stretch; }
+    .hifi .player .side { box-sizing: border-box; padding-bottom: 1.15rem; } /* the captions of the keys */
+    .hifi .player .side .controls { margin-bottom: 0; }
+    .player .screen:has(.spectrum) { display: flex; flex-direction: column; flex: 1 0 auto; }
+    #view .player .screen .spectrum { flex: 1 0 3.2rem; height: 3.2rem; max-height: 45vh; }
+    #view .player .screen .spectrum.vu { max-height: 8.4rem; }
+    .player .screen:has(.vu) { justify-content: space-evenly; }
+}
+#now .quality { width: auto; margin: 0; padding: 0 .15rem; }
+.quality b { display: inline-flex; justify-content: center; gap: .3em; white-space: nowrap; }
+#now .quality b { flex-direction: column; align-items: center; gap: 0; line-height: 1.25; }
+.hifi #now .quality b, .amp #now .quality b { padding: .2rem .25rem; font-size: .5625rem; letter-spacing: 0; }
+#now .meter { flex: 0 0 100%; display: flex; align-items: center; min-width: 0; }
+#now .meter .spectrum { flex: 1 1 0; width: 0; min-width: 0; margin-right: .1rem; }
+.amp #now .quality { color: #d8c4a0; }
+@media (orientation: landscape) and (max-height: 370px) { #now > .quality { display: none; } } /* no room there; the full player has it */
+/* six keys: as wide as the display over them */
+#view .controls:has(.back) { justify-content: space-between; gap: 2px; }
+/* six keys on a narrow phone */
+@media (max-width: 400px) {
+    #view .controls:has(.back) .icon { width: 48px; }
+    #view .controls:has(.back) :is(.mode, .tape) { width: 42px; }
+    #view .controls:has(.back) .play { width: 72px; height: 72px; }
+    .hifi #view .controls:has(.back) .play { height: 56px; }
+}
+@media (max-width: 345px) {
+    #view .controls:has(.back) .icon { width: 42px; }
+    #view .controls:has(.back) :is(.mode, .tape) { width: 38px; }
+    #view .controls:has(.back) .play { width: 62px; height: 62px; }
+}
+/* the cover has the same corners as the display beside it */
+#view .player .cover { border-radius: .6rem; }
+.hifi #view .player .cover { border-radius: .35rem; }
+.amp #view .player .cover { border-radius: .4rem; }

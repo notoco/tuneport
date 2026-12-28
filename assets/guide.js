@@ -130,7 +130,7 @@ function guideSheet(station) {
         const row = [make('span', {class: 'time'}, hourOf(from)), make('span', {class: 'grow'}, title, from <= now ? under(t('Teraz, do {}', hourOf(to))) : '',
             state.options.guideAbout && about && about !== title ? under(about) : '')];
         const mark = mayRemind() && reminderOf(station, from);
-        return make('li', {class: from <= now ? 'on' : ''}, mayRemind() && from > now ? make('button', {onclick: () => reminderSheet(station, {from, title})}, row, mark ? icon(mark.how === 'tell' ? 'bell' : 'radio') : '') : make('div', {}, row));
+        return make('li', {class: from <= now ? 'on' : ''}, mayRemind() && from > now ? make('button', {onclick: () => reminderSheet(station, {from, to, title})}, row, mark ? icon({tell: 'bell', record: 'player-record'}[mark.how] || 'radio') : '') : make('div', {}, row));
     }))]), days.length ? make('p', {class: 'soft small'}, t('Program: epg.ovh')) : make('p', {class: 'soft'}, t('Na dziś nie ma już programu.')));
 }
 

@@ -54,7 +54,8 @@ class Pictures implements BitmapLoader {
         return cut > 0 && MessageDigest.isEqual(signature(context, all.substring(0, cut)).getBytes(StandardCharsets.US_ASCII), all.substring(cut + SIGN.length()).getBytes(StandardCharsets.US_ASCII));
     }
 
-    private static synchronized String signature(Context context, String text) {
+    /** Also of what the service may be told to play, as it is open to every app. */
+    static synchronized String signature(Context context, String text) {
         SharedPreferences kept = context.getSharedPreferences("pictures", Context.MODE_PRIVATE);
         String secret = kept.getString("secret", "");
         if (secret.isEmpty()) {
@@ -171,11 +172,22 @@ class Pictures implements BitmapLoader {
         throw last;
     }
 
+    static boolean isPicture(byte[] data) {
+        try {
+            decoded(data);
+            return true;
+        } catch (IOException exc) {
+            return false;
+        }
+    }
+
     static Bitmap decoded(byte[] data) throws IOException {
         BitmapFactory.Options options = new BitmapFactory.Options();
         options.inJustDecodeBounds = true;
         BitmapFactory.decodeByteArray(data, 0, data.length, options);
-        options.inSampleSize = Math.max(1, Integer.highestOneBit(Math.max(1, Math.min(options.outWidth, options.outHeight) / SIDE)));
+        // A small file may hold a picture that would fill the whole memory, also a long and narrow one.
+        int times = Math.max(Math.min(options.outWidth, options.outHeight) / SIDE, Math.max(options.outWidth, options.outHeight) / (4 * SIDE));
+        options.inSampleSize = Math.max(1, Integer.highestOneBit(Math.max(1, times)));
         options.inJustDecodeBounds = false;
         Bitmap picture = BitmapFactory.decodeByteArray(data, 0, data.length, options);
         if (picture == null) {

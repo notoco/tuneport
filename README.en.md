@@ -24,18 +24,23 @@ Radio and the music on your phone, in the style of a 90s hi-fi tower. For Androi
   </tr>
   <tr>
     <td colspan="2" align="center"><img src="docs/cd.webp" alt="LCD with a record: music from the phone, a folder is a record"><br><sub><b>LCD with a record</b>: music from the phone, a folder is a record</sub></td>
+    <td colspan="2" align="center"><img src="docs/kaseta.webp" alt="LCD with a cassette: recordings of the radio"><br><sub><b>LCD with a cassette</b>: recordings of the radio</sub></td>
+  </tr>
+  <tr>
     <td colspan="2" align="center"><img src="docs/wzmacniacz.webp" alt="LCD of the amplifier: VU meters"><br><sub><b>LCD of the amplifier</b>: VU meters</sub></td>
+    <td colspan="2" align="center"><img src="docs/czarny.webp" alt="LCD in black: for OLED screens, without the glass"><br><sub><b>LCD in black</b>: for OLED screens, without the glass</sub></td>
   </tr>
 </table>
 
 ## What it does
 
-- **Radio:** over 1000 Polish stations, stations of 97 other countries, and your own addresses
+- **Radio:** over 1000 Polish stations, stations of 97 other countries, and your own addresses; a choice of quality where a station has several
 - **Radio guide** for Polish stations: what is on the air and what is next, with reminders
-- **Recording** of the radio, and turning it back by up to 3 minutes
+- **Recording** of the radio, also of whole programmes from the guide, and turning it back by up to 3 minutes
 - **Music** from the folders of the phone, with covers and lyrics
 - **Radio alarm clock**, a widget, an equaliser
-- **In a car:** Android Auto, Bluetooth and a big display
+- **LCD on the full screen:** tuner, records and a cassette, with a choice of analyser, case and glass
+- **In a car:** Android Auto and Bluetooth
 
 Most extras are options, switched on in the settings. The app speaks Polish and English.
 

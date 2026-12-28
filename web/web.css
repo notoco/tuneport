@@ -1,18 +1,28 @@
 /* Only what the page on GitHub has of its own; the rest is the app's app.css. */
 #view { padding-bottom: 3rem; }
-/* the display stays the same in every style of the page */
-:where(.lcd) { --lit: #5ff2e0; --unlit: #0f2826; --hot: #ff5a3c; --cold: #2b1411; --song: #ffb347; }
-.lcd { max-width: 46rem; margin: .5rem auto 1rem; padding: .5rem; border-radius: .5rem; background: #0b0c0d; box-shadow: var(--edge, none); }
+/* the display and its keys stay the same in every style of the page */
+:where(.front) { --lit: #5ff2e0; --unlit: #0f2826; --hot: #ff5a3c; --cold: #2b1411; --song: #ffb347; }
+.front { --set: 0 0 0 1px #050506, 0 0 0 3px #17181b, 0 1px 0 3px #ffffff26, 0 -1px 0 3px #0009; display: grid; gap: .7rem; max-width: 46rem; margin: .5rem auto 1.25rem; padding: .7rem; border-radius: .6rem; background: #0b0c0d; box-shadow: 0 0 0 1px #000, 0 1px 0 1px #ffffff1a, 0 .5rem 1.2rem #0005; }
+.front.plastic { background: repeating-linear-gradient(#ffffff05 0 1px, #0000 1px 3px), linear-gradient(168deg, #34363b, #25272b 38%, #1a1b1e); }
+.lcd { position: relative; }
+.lcd .panel { flex: none; width: 100%; height: auto; aspect-ratio: 5 / 2; border-radius: .5rem; background: #000; }
+.plastic .panel { box-shadow: var(--set); }
+.lcd::after { inset: 0; border-radius: .5rem; }
 .settings { max-width: 46rem; margin: 0 auto 1.5rem; }
-.lcd .panel { flex: none; width: 100%; height: auto; aspect-ratio: 5 / 2; }
-.deck { display: flex; align-items: center; justify-content: center; gap: .75rem; margin: 0 0 1rem; }
-.deck button { display: grid; place-items: center; width: 4.5rem; height: 3.25rem; border-radius: .3rem; background: var(--key, var(--metal, var(--card))); box-shadow: var(--edge, none); }
-.deck button:active { background: var(--pressed, var(--accent-soft)); }
-.deck button:disabled { opacity: .35; }
+.deck { display: grid; grid-template-columns: 1fr 1.4fr 1fr 2.6fr; gap: .6rem; }
+.deck button { display: grid; place-items: center; height: 3.4rem; border-radius: .3rem; color: #c3cacd; background: linear-gradient(#26282c, #141518); box-shadow: inset 0 1px 0 #ffffff1f, 0 0 0 1px #000, 0 2px 3px 1px #0008; }
+.deck button:hover:enabled { color: #fff; background: linear-gradient(#2e3136, #191b1e); }
+.deck button:active { background: #0c0d0f; }
+.deck button:disabled svg { opacity: .35; }
 .deck svg { width: 1.7rem; height: 1.7rem; }
-.volume { display: flex; flex: 0 1 14rem; align-items: center; gap: .6rem; color: var(--soft); }
+.front .deck .play { width: auto; height: 3.4rem; border-radius: .3rem; color: var(--lit); box-shadow: inset 0 1px 0 #ffffff24, 0 0 0 1px #000, 0 2px 3px 1px #0008; background: linear-gradient(#2d3035, #1a1c1f); }
+.deck .play:hover:enabled { color: var(--lit); }
+/* the volume runs in a groove as high as the keys */
+.volume { display: flex; align-items: center; gap: .5rem; min-width: 0; padding-right: 1rem; border-radius: .3rem; background: #0a0b0c; box-shadow: inset 0 1px 4px #000, 0 0 0 1px #000, 0 1px 0 1px #ffffff17; }
+.volume .icon.icon { flex: none; width: 3rem; margin: 0; background: none; box-shadow: none; color: #aeb6ba; }
+.volume .icon.loved { color: var(--hot); }
 .volume input { flex: 1; min-width: 0; height: 2.75rem; accent-color: var(--accent); }
-.volume svg { flex: none; }
+:is(.hifi, .amp) .front input { --accent: var(--lit); --line: #3b3e44; }
 [hidden] { display: none !important; }
 .chips { margin: .75rem 0; }
 .held { opacity: .45; }
@@ -26,16 +36,16 @@ footer a { color: var(--accent); }
 .cover.logo:has(img) b { visibility: hidden; }
 #toast { bottom: 1.5rem; }
 @media (max-width: 599px) {
-    .deck { flex-wrap: wrap; }
-    .volume { flex-basis: 100%; }
+    .deck { grid-template-columns: 1fr 1.4fr 1fr; }
+    .volume { grid-column: 1 / -1; }
 }
-:root:not(.hifi, .amp) .deck button { border-radius: 1.25rem; }
-:root:not(.hifi, .amp) .deck .play { background: var(--accent); color: var(--on-accent); }
-.sources-row { gap: .35rem; }
-.sources-row button { width: auto; min-width: 3.6rem; height: 2.6rem; padding: 0 1rem; letter-spacing: .08em; font-size: .8125rem; }
-.sources-row .led { margin-right: .5rem; }
+.sources-row { grid-template-columns: 2.4fr .8fr 1.6fr .8fr; gap: 2px; }
+.sources-row button { height: 2.6rem; letter-spacing: .1em; font: .8125rem Case, sans-serif; }
 .sources-row :is(.tuner, .cd) { display: flex; align-items: center; justify-content: center; }
-.sources-row .tuner { margin-right: 1rem; }
+.sources-row .tuner { margin-right: calc(.6rem - 2px); }
+.sources-row .tuner ~ button { border-radius: 0; }
+.sources-row .tuner + button { border-radius: .3rem 0 0 .3rem; }
+.sources-row button:last-child { border-radius: 0 .3rem .3rem 0; }
 .sources-row svg { width: 1.3rem; height: 1.3rem; }
 #view > .seek { max-width: 46rem; margin: -.4rem auto 1rem; }
 #view > .seek input { height: 2rem; }
@@ -43,3 +53,40 @@ footer a { color: var(--accent); }
 .field input { flex: 1; min-width: 0; }
 .country { flex: none; width: 13rem; border: 0; color: inherit; font-family: inherit; cursor: pointer; }
 .country option { background: var(--card); color: var(--ink); }
+/* the amplifier has a front of brushed metal, with its own keys; the case chosen for the display is the frame round the glass */
+.amp .front { --set: none; padding: .8rem; background: repeating-linear-gradient(90deg, #ffffff12 0 1px, #0000 1px 3px), linear-gradient(#dcd7cc, #bfb9ac); box-shadow: 0 0 0 1px #8f897c, inset 0 1px 0 #fff, 0 .4rem 1rem #0004; }
+.amp .lcd { padding: .5rem; border-radius: .55rem; background: #0b0c0d; box-shadow: 0 0 0 1px #6f6a5f, 0 1px 0 1px #ffffffb0; }
+.amp .plastic .lcd { background: linear-gradient(168deg, #3b3d42, #25272b 45%, #1a1b1e); }
+.amp .lcd::after { inset: .5rem; }
+.amp .deck { align-items: center; }
+.amp .deck button { color: #2b241c; background: var(--metal); box-shadow: var(--edge); }
+.amp .deck button:hover:enabled { color: #000; background: linear-gradient(#fff, #cdc7ba); }
+.amp .deck button:active { background: linear-gradient(#bdb7aa, #d8d3c8); }
+.amp .front .deck .play { justify-self: center; width: 4.6rem; height: 4.6rem; border-radius: 50%; color: #2b241c; background: conic-gradient(from 20deg, #f7f5f0, #a9a498, #efece5, #9c978b, #f3f0ea, #aaa599, #f7f5f0); box-shadow: 0 0 0 2px #8f897c, 0 0 0 4px #e9e5dc, 0 3px 6px 3px #0005; }
+.amp .volume { height: 3.4rem; background: #cbc5b8; box-shadow: inset 0 1px 3px #0006, 0 1px 0 #ffffffb0; }
+.amp .volume .icon.icon { color: #4a4238; background: none; box-shadow: none; }
+.amp .volume .icon.loved { color: #a3200c; }
+.amp .front input { --accent: #8a3a12; --line: #a49d8f; accent-color: #8a3a12; }
+/* the plain styles have the plain keys of the app: icons on the page, and a round key to play */
+:root:not(.hifi, .amp) .front { --set: none; gap: 1rem; padding: 0; background: none; box-shadow: none; }
+:root:not(.hifi, .amp) .lcd { padding: .5rem; border-radius: 1rem; background: #0b0c0d; }
+:root:not(.hifi, .amp) .plastic .lcd { background: linear-gradient(168deg, #3b3d42, #25272b 45%, #1a1b1e); }
+:root:not(.hifi, .amp) .lcd .panel { border-radius: .7rem; }
+:root:not(.hifi, .amp) .lcd::after { inset: .5rem; border-radius: .7rem; }
+:root:not(.hifi, .amp) .deck:not(.sources-row) { grid-template-columns: 1fr auto auto auto 1fr; align-items: center; gap: 1rem; }
+:root:not(.hifi, .amp) .deck:not(.sources-row) > :first-child { grid-column: 2; }
+:root:not(.hifi, .amp) .deck button { width: 3.5rem; height: 3.5rem; border-radius: 50%; color: var(--ink); background: none; box-shadow: none; }
+:root:not(.hifi, .amp) .deck button:hover:enabled { background: var(--accent-soft); }
+:root:not(.hifi, .amp) .front .deck .play, :root:not(.hifi, .amp) .front .deck .play:hover:enabled { width: 4.5rem; height: 4.5rem; border-radius: 50%; color: var(--on-accent); background: var(--accent); box-shadow: none; }
+:root:not(.hifi, .amp) .deck .play svg { width: 2.2rem; height: 2.2rem; }
+:root:not(.hifi, .amp) .volume { justify-self: end; width: min(100%, 14rem); padding: 0; background: none; box-shadow: none; }
+:root:not(.hifi, .amp) .volume .icon.icon { width: 2.75rem; height: 2.75rem; color: var(--soft); }
+:root:not(.hifi, .amp) .volume .icon.icon.loved { color: var(--danger); }
+:root:not(.hifi, .amp) .front .sources-row { display: flex; justify-content: center; gap: .5rem; }
+:root:not(.hifi, .amp) .front .sources-row button { width: auto; height: 2.75rem; margin: 0; padding: 0 1.1rem; border-radius: 1.4rem; background: var(--card); font: 500 .9375rem system-ui, sans-serif; letter-spacing: .02em; }
+:root:not(.hifi, .amp) .front .sources-row .led { display: none; }
+:root:not(.hifi, .amp) [data-source=radio] .tuner, :root:not(.hifi, .amp) [data-source=track] .cd { color: var(--accent); }
+:root:not(.hifi, .amp) .front [data-source=radio] .tuner, :root:not(.hifi, .amp) .front [data-source=track] .cd { background: var(--accent-soft); }
+@media (max-width: 720px) {
+    :root:not(.hifi, .amp) .volume { grid-column: 1 / -1; justify-self: center; }
+}

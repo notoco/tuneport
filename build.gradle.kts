@@ -7,8 +7,8 @@ android {
         applicationId = "pl.domowe.tuneport"
         minSdk = 29
         targetSdk = 35
-        versionCode = 27
-        versionName = "2.14"
+        versionCode = 28
+        versionName = "2.15"
         manifestPlaceholders["label"] = "Tuneport"
     }
     sourceSets["main"].apply {
@@ -53,4 +53,13 @@ dependencies {
     implementation("androidx.media3:media3-exoplayer:$media3")
     implementation("androidx.media3:media3-exoplayer-hls:$media3")
     implementation("androidx.media3:media3-session:$media3")
+}
+
+// The app stays light: no release bigger than pi megabytes.
+tasks.matching { it.name == "assembleRelease" }.configureEach {
+    val apk = layout.buildDirectory.file("outputs/apk/release/tuneport-release.apk")
+    doLast {
+        val size = apk.get().asFile.length()
+        check(size <= 3_141_592) { "The APK has $size bytes, more than pi megabytes" }
+    }
 }

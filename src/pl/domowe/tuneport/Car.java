@@ -29,6 +29,11 @@ final class Car {
         }
     }
 
+    /** Is the car really there: any app may start the screen with the extra. */
+    static boolean came(Context context) {
+        return here && context.getSharedPreferences("options", Context.MODE_PRIVATE).getBoolean(FRONT, false);
+    }
+
     /** Asked at the connection and, as long as the radio plays, when a charger is plugged in. */
     static void show(Context context) {
         if (!here || !context.getSharedPreferences("options", Context.MODE_PRIVATE).getBoolean(FRONT, false) || !allowed(context) || !charged(context)) {

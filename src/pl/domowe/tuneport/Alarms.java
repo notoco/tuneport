@@ -22,14 +22,13 @@ import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
-import java.util.Locale;
 import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 
 /**
  * Reminders of programmes and the radio alarm clock. The page gives the whole list at each change:
- * [{kind: "tell" | "play" | "alarm", at: ms or hour, minute, days: [1-7], title, screen: does the alarm light it, level: how loud, in %, note: is it told that it is set, item: a station}].
+ * [{kind: "tell" | "play" | "record" (with "to") | "alarm", at: ms or hour, minute, days: [1-7], title, screen: does the alarm light it, level: how loud, in %, note: is it told that it is set, item: a station}].
  * Android wakes the app for the nearest one only; then the next is set.
  */
 @UnstableApi
@@ -42,6 +41,7 @@ public class Alarms extends BroadcastReceiver {
     private static final String OFF = "pl.domowe.tuneport.OFF"; // before it rings
     static final String SCREEN = "alarm"; // an extra of the intent that opens the page
     private static final long EARLIER = 2 * 60_000; // a reminder comes before the programme
+    private static final long BEFORE = 60_000; // clocks of stations differ
     private static final long LATE = 10 * 60_000; // the phone was off: what is older is not told any more
     private static final long PATIENCE = 40_000; // for the radio; then an ordinary alarm rings
     private static final long NAP = 10 * 60_000;
@@ -106,8 +106,11 @@ public class Alarms extends BroadcastReceiver {
     private static long next(JSONObject entry, long after) {
         JSONArray days = entry.optJSONArray("days");
         if (days == null) {
-            long at = entry.optLong("at") - (entry.optString("kind").equals("tell") ? EARLIER : 0);
-            return at > after ? at : -1;
+            long at = entry.optLong("at");
+            String kind = entry.optString("kind");
+            long early = at - (kind.equals("tell") ? EARLIER : kind.equals("record") ? BEFORE : 0);
+            // Set in the last minute, a recording begins with the programme.
+            return early > after ? early : kind.equals("record") && at > after ? at : -1;
         }
         ZoneId zone = ZoneId.systemDefault();
         LocalDate first = Instant.ofEpochMilli(after).atZone(zone).toLocalDate();
@@ -148,7 +151,7 @@ public class Alarms extends BroadcastReceiver {
             }
             if (at > 0 && at < nearest) {
                 nearest = at;
-                loud = !list.optJSONObject(index).optString("kind").equals("tell");
+                loud = !list.optJSONObject(index).optString("kind").matches("tell|record");
             }
         }
         tellSet(context, rings, rings < Long.MAX_VALUE ? station : null);
@@ -257,6 +260,7 @@ public class Alarms extends BroadcastReceiver {
             switch (entry.optString("kind")) {
                 case "alarm": start(context, item, station, entry.optBoolean("screen", true), entry.optInt("level", LEVEL)); break;
                 case "play": play(context, item, false); break;
+                case "record": Taping.start(context, entry); break;
                 default: tell(context, entry.optString("title"), station, item, entry.optLong("at"));
             }
         }
@@ -264,7 +268,9 @@ public class Alarms extends BroadcastReceiver {
 
     private static void play(Context context, String item, boolean alarm) {
         try {
-            context.startForegroundService(new Intent(context, PlayerService.class).setAction(PlayerService.PLAY_THIS).putExtra("items", "[" + item + "]").putExtra(PlayerService.AS_ALARM, alarm));
+            String items = "[" + item + "]";
+            context.startForegroundService(new Intent(context, PlayerService.class).setAction(PlayerService.PLAY_THIS).putExtra("items", items)
+                    .putExtra(PlayerService.SIGN, Pictures.signature(context, items)).putExtra(PlayerService.AS_ALARM, alarm));
         } catch (RuntimeException exc) {
             Log.w("Tuneport", "alarm", exc);
         }
@@ -274,7 +280,7 @@ public class Alarms extends BroadcastReceiver {
         ZonedDateTime when = Instant.ofEpochMilli(at).atZone(ZoneId.systemDefault());
         channel(context, "programme", Words.of(context, "Przypomnienia o audycjach", "Programme reminders"), NotificationManager.IMPORTANCE_HIGH);
         context.getSystemService(NotificationManager.class).notify(TOLD, new Notification.Builder(context, "programme").setSmallIcon(R.drawable.tab_radio).setContentTitle(title)
-                .setContentText(String.format("O %d:%02d, %s", when.getHour(), when.getMinute(), station)).setContentIntent(open(context)).setAutoCancel(true)
+                .setContentText(String.format(Words.of(context, "O %d:%02d, %s", "At %d:%02d, %s"), when.getHour(), when.getMinute(), station)).setContentIntent(open(context)).setAutoCancel(true)
                 .addAction(new Notification.Action.Builder(null, Words.of(context, "Słuchaj", "Listen"), intent(context, LISTEN, item)).build()).build());
     }
 
@@ -332,7 +338,7 @@ public class Alarms extends BroadcastReceiver {
         Notification.Builder note = new Notification.Builder(context, channel).setSmallIcon(R.drawable.tab_radio).setContentTitle(Words.of(context, "Budzik", "Alarm")).setContentText(text).setCategory(Notification.CATEGORY_ALARM).setVisibility(Notification.VISIBILITY_PUBLIC)
                 .setContentIntent(open(context)).setDeleteIntent(intent(context, STOP, null))
                 .addAction(new Notification.Action.Builder(null, Words.of(context, "Wyłącz", "Turn off"), intent(context, STOP, null)).build())
-                .addAction(new Notification.Action.Builder(null, "Za 10 minut", intent(context, LATER, null)).build());
+                .addAction(new Notification.Action.Builder(null, Words.of(context, "Za 10 minut", "In 10 minutes"), intent(context, LATER, null)).build());
         if (store(context).getBoolean("screen", true)) {
             // Lights the screen with the LCD, also over the lock; when the phone is in use, Android shows only the notification.
             note.setFullScreenIntent(PendingIntent.getActivity(context, 1, new Intent(context, MainActivity.class).putExtra(SCREEN, true), PendingIntent.FLAG_IMMUTABLE), true);

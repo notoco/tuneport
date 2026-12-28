@@ -118,7 +118,7 @@ const isUrl = (text) => /^https?:\/\/[^\s"']+$/.test(text);
 // Icons of catalogues, hosting and shops, or empty squares, given as if they were the station's own.
 const FOREIGN = /(\/\/radioi\.pl\/|\/\/([\w-]+\.)*facebook\.com\/|asurahosting\.com\/static\/|panelradiowy\.pl\/+(apple-touch-icon|images\/(playfacebook|appleicon))|faviconV2|impreska-volume|kujawy\.info\/.*favicon)/;
 const fromBrowser = (entry) => ({name: entry.name, url: (entry.url_resolved || entry.url).trim(), logo: isUrl(entry.favicon) && !FOREIGN.test(entry.favicon) ? entry.favicon : '', tags: entry.tags,
-    bitrate: entry.bitrate, clicks: entry.clickcount, trusted: true, place: entry.country});
+    bitrate: entry.bitrate, codec: /^(unknown)?$/i.test(entry.codec || '') ? '' : entry.codec.split(',')[0], clicks: entry.clickcount, trusted: true, place: entry.country});
 
 function readPlaylist(text) {
     const lines = text.split(/\r?\n/);
@@ -130,8 +130,42 @@ function readPlaylist(text) {
 function addressesOf(streams) {
     const urls = streams.sort((one, two) => one.poor - two.poor).slice(0, SPARES).map((stream) => stream.url);
     const [lightest] = streams.filter((stream) => stream.bitrate >= 24 && stream.bitrate <= 80 && !stream.url.includes('.m3u8')).sort((one, two) => one.bitrate - two.bitrate);
-    return {urls, light: lightest && lightest.url !== urls[0] && !urls[0].includes('.m3u8') ? lightest.url : ''};
+    // What the user may choose from: one address of each quality, the best first.
+    const kinds = new Map();
+    for (const {url, bitrate, codec} of [...streams].sort((one, two) => !one.bitrate - !two.bitrate)) {
+        const rate = [32, 48, 56, 64, 96, 128, 160, 192, 224, 256, 320].find((usual) => Math.abs(usual - bitrate) <= 4) || bitrate; // 194 and 192 are one
+        const family = codec.replace('+', '');
+        // One of an unknown quality is worth a place only as another kind of sound.
+        if (rate ? !kinds.has(family + rate) : family && ![...kinds.values()].some(([, other]) => other === family)) {
+            kinds.set(family + rate, [rate, family, url]);
+        }
+    }
+    return {...kinds.size > 1 && {kinds: [...kinds.values()].sort(([one], [two]) => two - one)}, urls, light: lightest && lightest.url !== urls[0] && !urls[0].includes('.m3u8') ? lightest.url : ''};
 }
+
+// Abroad anything is put in a name: kinds of files, slogans, signs that bring it to the top of a list.
+const WASTE = '(?:\\d{2,4} ?k(?:bps|bits?|bit\\/s|b\\/s|b)?|(?:\\d{2,3} ?)?(?:mp3|aac\\+?)|m4a|he-?aac|opus|flac|ogg|hls|hq|hd|hi-?fi|\\d+p|official stream)';
+function tidyForeign(name) {
+    const text = name.replace(/[\p{Extended_Pictographic}\uFE0F]/gu, ' ').replace(/\s+/g, ' ').replace(/^[\s\-–_#.*|:0]*0 ?[RN]\s+[-–]\s+/, '').replace(/^[\s\-–_#*|:.]+/, '')
+        .replace(new RegExp(`\\s*[(\\[](?:${WASTE}[\\s,.]*)+[)\\]]`, 'gi'), '').replace(new RegExp(`(?:[\\s\\-–,|]+${WASTE})+$`, 'i'), '').replace(/[\s\-–_*|:,]+$/, '');
+    return text.length > 1 ? text : tidyName(name);
+}
+const withoutSlogan = (name) => name.split(/\s*(?:\|\|?|-+>|-{2,}|@ )\s*/)[0].replace(/^(.{3,}?)(?:\s+[-–]\s+|\s*:\s+)(?:\S+\s+){4,}\S+$/, '$1').replace(/[\s\-–_*|:,]+$/, '');
+
+// The slogan stays where it tells apart the channels of one broadcaster.
+function foreignNames(entries) {
+    const full = entries.map((entry) => tidyForeign(entry.name));
+    const channels = new Map();
+    full.forEach((name) => {
+        const brand = plain(withoutSlogan(name));
+        channels.set(brand, (channels.get(brand) || new Set()).add(plain(name)));
+    });
+    return full.map((name) => {
+        const short = withoutSlogan(name);
+        return short.length > 1 && channels.get(plain(short)).size === 1 || name.length > 60 ? short : name;
+    });
+}
+const sameWords = (one, two) => [one, two].map((name) => plain(name).split(/[^\p{L}\p{N}]+/u).filter(Boolean).sort().join(' ')).reduce((first, second) => first === second);
 
 function joinStations(entries, knownOnes = KNOWN) {
     const byKey = new Map();
@@ -143,7 +177,11 @@ function joinStations(entries, knownOnes = KNOWN) {
         }
         const key = keyOf(name);
         const known = knownOnes.find(([words]) => words.test(key));
-        const id = known ? plain(known[1]) : key;
+        let id = known ? plain(known[1]) : key;
+        // Jazz FM and Jazz Radio of another country are two stations, unless they have one page.
+        if (entry.site !== undefined && byKey.has(id) && !sameWords(byKey.get(id).name, name) && !(entry.site && byKey.get(id).site === entry.site)) {
+            id = plain(name);
+        }
         const channel = channelOf(entry.url);
         let station = byKey.get(id);
         if (!station) {
@@ -151,7 +189,7 @@ function joinStations(entries, knownOnes = KNOWN) {
             if (channels.has(channel)) {
                 continue;
             }
-            station = {id, name: known ? known[1] : name, logos: new Set(), cats: new Set(known ? known[2].split(' ') : categoriesOf(plain(name + ' ' + entry.tags))), clicks: 0, streams: [], known: Boolean(known)};
+            station = {id, site: entry.site, name: known ? known[1] : name, logos: new Set(), cats: new Set(known ? known[2].split(' ') : categoriesOf(plain(name + ' ' + entry.tags))), clicks: 0, streams: [], known: Boolean(known)};
             byKey.set(id, station);
         } else if (!station.known) {
             categoriesOf(plain(entry.tags)).forEach((cat) => station.cats.add(cat));
@@ -168,13 +206,22 @@ function joinStations(entries, knownOnes = KNOWN) {
             station.logos.add(entry.logo);
         }
         if (!station.streams.some((stream) => stream.url === entry.url)) {
-            station.streams.push({url: entry.url, bitrate: entry.bitrate, poor: entry.bitrate > 0 && entry.bitrate < 96});
+            station.streams.push({url: entry.url, bitrate: entry.bitrate, codec: entry.codec || '', poor: entry.bitrate > 0 && entry.bitrate < 96});
         }
     }
     return [...byKey.values()].sort((one, two) => two.clicks - one.clicks).map((station) => ({
         id: station.id, name: station.name, logo: [...station.logos][0] || '', logos: [...station.logos].slice(1, 4), cats: CATEGORIES.map(([id]) => id).filter((id) => station.cats.has(id)),
         ...addressesOf(station.streams),
     }));
+}
+
+// The quality chosen for a station goes first, or else the best known one, and the other addresses stay as spares. It is kept by its name, as addresses change.
+const kindName = ([bitrate, codec]) => [codec, bitrate && bitrate + ' kb/s'].filter(Boolean).join(', ');
+function tuned(station, {quality}) {
+    const {base = {urls: station.urls, light: station.light || ''}, ...rest} = station;
+    const asked = station.kinds?.find((kind) => kindName(kind) === quality?.[station.id]);
+    const [, , url] = asked || station.kinds?.[0][0] && station.kinds[0] || [];
+    return url ? {...rest, base, urls: [url, ...base.urls.filter((one) => one !== url)], light: asked ? '' : base.light} : {...rest, ...base};
 }
 
 // Radio Browser is a must; without GitHub there are just fewer small stations.
@@ -204,7 +251,8 @@ const countryChoices = () => ['PL', ...COUNTRIES.filter((code) => code !== 'PL')
 // The popular stations of another country. Their ids have its code, as many a name is met in more than one. A page plays only https.
 async function countryStations(code, load, secure = true) {
     const found = await radioBrowser(`search?countrycode=${code}&hidebroken=true${secure ? '&is_https=true' : ''}&order=clickcount&reverse=true&limit=1000`, load);
-    return joinStations(found.map(fromBrowser), []).map((station) => ({...station, id: code.toLowerCase() + ' ' + station.id, country: code, cats: station.cats.filter((cat) => cat !== 'disco')})); // disco polo is only ours
+    const names = foreignNames(found);
+    return joinStations(found.map((entry, index) => ({...fromBrowser(entry), name: names[index], site: entry.homepage.replace(/^https?:\/\/(www\.)?|[/?#].*$/g, '')})), []).map((station) => ({...station, id: code.toLowerCase() + ' ' + station.id, country: code, cats: station.cats.filter((cat) => cat !== 'disco')})); // disco polo is only ours
 }
 
 // Any country, for the search.
