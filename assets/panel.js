@@ -294,6 +294,17 @@ function drawCalendar(pen, {x, y, wide, tall}, print, color, plate) {
     pen.globalAlpha = 1;
 }
 
+// The number of the song or station in the square at a place of the display, or -1.
+function numberAt({offsetX, offsetY}) {
+    const {x, y, wide, tall} = panelPlaces?.calendar || {};
+    const sharp = panelCanvas.width / panelCanvas.clientWidth;
+    const inner = (panelPlaces?.print || 0) * .5;
+    const [column, line] = [(offsetX * sharp - x - inner) / (wide - 2 * inner), (offsetY * sharp - y - inner) / (tall - 2 * inner)].map((part) => Math.floor(part * DAYS));
+    const {count, at} = calendarNow();
+    const number = DAYS * DAYS * Math.floor(Math.max(0, at) / (DAYS * DAYS)) + line * DAYS + column;
+    return column >= 0 && column < DAYS && line >= 0 && line < DAYS && number < count ? number : -1;
+}
+
 // How loud the phone plays: a bar that is always there, and for a moment after a change also words in the line of the song.
 const LOUD_PIECES = 20;
 let loudness = null; // {step, steps}
@@ -532,7 +543,8 @@ function drawPanel(time) {
     const item = player.playing ? currentItem() : null;
     const day = new Date();
     const date = day.toLocaleDateString(LOCALE, {weekday: 'long', day: 'numeric', month: 'long'});
-    dotText(pen, item?.name || 'Tuneport', places.name, color('--lit'), time);
+    const chosen = !android && currentItem()?.name; // the page shows the station of a link before it plays
+    dotText(pen, item?.name || chosen || 'Tuneport', places.name, color('--lit'), time);
     dotText(pen, time - loudnessTold < 1500 ? t('Głośność') + ' ' + loudness?.step : item && underTitle(item) || date, places.song, color('--song'), time);
     // The colon beats the seconds.
     const clockText = day.toLocaleTimeString(LOCALE, {hour: '2-digit', minute: '2-digit'});

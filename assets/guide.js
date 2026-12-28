@@ -46,8 +46,8 @@ async function readGuide() {
     }
 }
 
-async function askGuide() {
-    const reply = await fetch('/guide');
+async function askGuide(address = '/guide') { // the page on GitHub has a file instead
+    const reply = await fetch(address, {cache: 'no-cache'});
     if (!reply.ok) {
         throw new Error(await reply.text());
     }

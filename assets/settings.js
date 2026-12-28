@@ -198,7 +198,7 @@ function drawSettings(node) {
             tick('light', t('Oszczędzaj dane poza Wi-Fi'), t('Lżejszy strumień, jeśli stacja go ma. Działa od następnego połączenia')),
             row(t('Odśwież listę stacji'), listed, refresh, 'refresh')),
         alarms && section(t('Budzik radiem'), row(t('Ustaw budzik'), alarmLabel, () => alarmSheet(showAlarm))),
-        section(t('Program radiowy'), tickTile(t('Pokazuj program'), t('Co jest na antenie i co będzie potem, na osobnym ekranie, w odtwarzaczu i na LCD. Raz na dobę pobiera program z epg.ovh, około 0,4 MB'), options.guide, setGuide),
+        section(t('Program radiowy'), tickTile(t('Pokazuj program'), t('Co jest na antenie i co będzie potem, na osobnym ekranie, w odtwarzaczu i na LCD. Raz na dobę pobiera program z epg.ovh, około 0,1 MB'), options.guide, setGuide),
             options.guide && tick('guideAbout', t('Opisy audycji'), t('W programie stacji, jeśli audycja ma opis. Bez tego same nazwy')),
             options.guide && alarms && tick('remind', t('Przypomnienia o audycjach'), t('Stuknij audycję w programie stacji: powiadomienie albo samo włączenie radia') + (options.remind && state.reminders.length ? t('. Ustawione: {}', state.reminders.length) : ''))),
         section(t('Muzyka'), tiles('records', t('Wielkość okładek płyt')),

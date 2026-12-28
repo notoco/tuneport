@@ -6,9 +6,24 @@ Object.assign(ENGLISH, {
     'Aplikacja na Androida': 'The Android app',
     'Dodaj stację sercem poniżej.': 'Add a station with a heart below.',
     'Kod źródłowy': 'Source code',
+    'Wersja strony: {}': 'Version of the page: {}',
     'Listy stacji: {} i {}. Nazwy i loga należą do stacji.': 'Station lists: {} and {}. Names and logos belong to the stations.',
     'Głośność': 'Volume',
     'Wszystkie': 'All',
+    'Nie ma takiej stacji': 'No such station',
+    'Zainstaluj na komputerze': 'Install on the computer',
+    'Własne okno i ikona, bez pasków przeglądarki.': 'A window and an icon of its own, without the bars of the browser.',
+    'Klawisze': 'Keys',
+    'Spacja: graj i pauza. Strzałki w bok: stacja albo utwór, w górę i w dół: głośność. M: wycisz. 1–9: numer z kwadratu.': 'Space: play and pause. Arrows left and right: station or song, up and down: volume. M: mute. 1–9: a number of the square.',
+    'W tym katalogu nie ma muzyki': 'There is no music in this folder',
+    'Nie udało się otworzyć katalogu': 'The folder could not be opened',
+    'Nie mogę odtworzyć: {}': 'Cannot play: {}',
+    'Otwórz katalog {}': 'Open the folder {}',
+    'Inny katalog': 'Another folder',
+    'Wybierz katalog z muzyką': 'Choose a folder with music',
+    'Zapomnij katalog': 'Forget the folder',
+    'Możesz też przeciągnąć katalog na stronę. Pliki zostają na tym komputerze.': 'You can also drag a folder onto the page. The files stay on this computer.',
+    'Miejsce w utworze': 'Place in the song',
     'Jak w systemie': 'Same as the system',
     'Styl strony': 'Page style',
     'Wieża': 'Tower',
@@ -17,6 +32,7 @@ Object.assign(ENGLISH, {
 
 const [view, toastBox] = ['view', 'toast'].map((id) => document.getElementById(id));
 const KEPT = 'tuneport-web'; // all pages of one GitHub account share their storage
+const VERSIONS = {app: '', page: ''}; // filled in by test/web.sh
 const POPULAR = 24;
 const PORTION = 60;
 
@@ -33,8 +49,9 @@ function kept() {
 
 const android = undefined;
 const screenName = 'zegar';
-const state = {favorites: [], volume: 1, style: 'tower', glow: 'turquoise', accent: 'green', options: {theme: 'tower', glow: 'turquoise', wholeAfter: 0}, ...kept()}; // the display is the tower's in every style
-const player = {playing: false, waiting: false, muted: false};
+const state = {favorites: [], volume: 1, style: 'tower', glow: 'turquoise', accent: 'green', options: {theme: 'tower', guide: true, glow: 'turquoise', wholeAfter: 0}, ...kept()}; // the display is the tower's in every style
+const player = {playing: false, waiting: false, muted: false, duration: 0};
+const sources = {radio: null, track: null}; // what each played before the other one took over: {item, among, position}
 const shifted = null;
 const taped = null;
 const TONES = 28; // as in Spectrum.java
@@ -45,11 +62,13 @@ let among = [];
 
 const currentItem = () => current;
 const soundNow = () => [];
-const position = () => 0;
+const position = () => current?.kind === 'track' ? seen.currentTime * 1000 : 0;
 const volumeNow = () => ({step: player.muted ? 0 : Math.round(state.volume * 20), steps: 20});
-const calendarNow = () => ({count: state.favorites.length, at: state.favorites.findIndex(({id}) => id === current?.id)});
+// The square has the numbers of the favorites, or of the songs of the record.
+const numbered = () => current?.kind === 'track' ? among : state.favorites;
+const calendarNow = () => ({count: numbered().length, at: numbered().findIndex(({id}) => id === current?.id)});
 const clock = (time) => Math.floor(time / 60000) + ':' + String(Math.floor(time / 1000) % 60).padStart(2, '0');
-const underTitle = (item) => player.waiting ? t('Łączę…') : item.place || '';
+const underTitle = (item) => player.waiting ? t('Łączę…') : item.kind === 'radio' && onAir(item)?.title || item.place || '';
 const save = () => localStorage.setItem(KEPT, JSON.stringify({favorites: state.favorites, volume: state.volume, style: state.style, glow: state.glow, accent: state.accent}));
 
 // ---- building the page ----
@@ -176,20 +195,113 @@ function silence() {
     }
 }
 
-// The radio is live, so a pause lets go of the connection and playing makes a new one.
+// The radio is live, so a pause lets go of the connection and playing makes a new one. A song waits where it was.
 function stop() {
-    silence();
+    if (current?.kind === 'track') {
+        seen.pause();
+    } else {
+        silence();
+    }
     Object.assign(player, {playing: false, waiting: false});
     show();
 }
 
 function play(station, list = among) {
+    leaveSource('radio');
     current = {...station, kind: 'radio'};
     among = list;
+    history.replaceState(null, '', linkTo(station)); // the address of the page may be sent to a friend
     listen();
     Object.assign(player, {playing: true, waiting: true});
     show();
     tryNext(addressesFor(station));
+}
+
+function leaveSource(next) {
+    if (current && current.kind !== next) {
+        sources[current.kind] = {item: current, among, position: position()};
+    }
+}
+
+let trackFile = '';
+async function playTrack(track, list = among, from = 0) {
+    leaveSource('track');
+    current = track;
+    among = list;
+    player.duration = 0;
+    history.replaceState(null, '', location.pathname + location.search);
+    listen();
+    Object.assign(player, {playing: true, waiting: false});
+    silence();
+    const mine = turn;
+    show();
+    URL.revokeObjectURL(trackFile);
+    try {
+        trackFile = URL.createObjectURL(await track.file());
+    } catch (error) {
+        console.error(error);
+        trackFile = '';
+    }
+    if (mine !== turn) {
+        return;
+    }
+    const failed = () => {
+        if (mine === turn) {
+            toast(t('Nie mogę odtworzyć: {}', track.name));
+            stop();
+        }
+    };
+    if (!trackFile) {
+        failed();
+        return;
+    }
+    audio = seen;
+    seen.volume = state.volume;
+    seen.onerror = failed;
+    seen.onwaiting = seen.onplaying = null;
+    seen.onended = () => mine === turn && (among.at(-1) === track ? stop() : skip(1));
+    seen.ondurationchange = () => { player.duration = mine === turn && Number.isFinite(seen.duration) ? seen.duration * 1000 : 0; };
+    seen.src = trackFile;
+    seen.currentTime = from / 1000;
+    if (player.playing) { // it may have been stopped while the file was opened
+        seen.play().catch((error) => error.name === 'NotAllowedError' && mine === turn ? stop() : null);
+    }
+}
+
+async function playRecord(record) {
+    await readTracks(record);
+    await playTrack(record.tracks[0], record.tracks);
+}
+
+function start(item, list, from) {
+    if (item.kind === 'track') {
+        playTrack(item, list, from);
+    } else {
+        play(item, list);
+    }
+}
+
+// The TUNER and CD keys go back to what each of them played last, as in the app.
+function switchSource(kind) {
+    if (current?.kind === kind) {
+        if (!player.playing) {
+            toggle();
+        }
+        return;
+    }
+    const left = sources[kind];
+    if (left) {
+        start(left.item, left.among, left.position);
+    } else if (kind === 'track') {
+        playRecord(records[0]);
+    } else if (state.favorites.length || stations.length) {
+        play(state.favorites[0] || stations[0], state.favorites.length ? state.favorites : stations);
+    }
+}
+
+function skipDisc(step) {
+    const at = records.findIndex(({id}) => id === (current?.record || sources.track?.item.record));
+    playRecord(records[at < 0 ? 0 : (at + step + records.length) % records.length]);
 }
 
 function tryNext(left) {
@@ -226,10 +338,35 @@ function tryNext(left) {
     audio.play().catch((error) => error.name === 'NotAllowedError' && mine === turn ? stop() : null);
 }
 
+// …/tuneport/#radio-357 opens the page with a station ready to play.
+const linkName = (id) => id.replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '');
+const linkTo = (station) => '#' + linkName(station.id);
+
+function followLink() {
+    let name = location.hash.slice(1);
+    try {
+        name = decodeURIComponent(name);
+    } catch (error) {
+        console.error(error); // a broken link is looked up as it is
+    }
+    const station = name && stations.find(({id}) => linkName(id) === name.toLowerCase());
+    if (station && station.id !== current?.id) {
+        if (player.playing || current?.kind === 'track') {
+            play(station, stations);
+        } else {
+            current = {...station, kind: 'radio'};
+            among = stations;
+            show();
+        }
+    } else if (name && !station) {
+        toast(t('Nie ma takiej stacji'));
+    }
+}
+
 function skip(step) {
     const place = among.findIndex((one) => one.id === current?.id);
     if (among.length) {
-        play(among[(place + step + among.length) % among.length]);
+        start(among[(place + step + among.length) % among.length], among);
     }
 }
 
@@ -242,6 +379,11 @@ function hush(on) {
 function toggle() {
     if (player.playing) {
         stop();
+    } else if (current?.kind === 'track' && seen.src) {
+        listen();
+        player.playing = true;
+        seen.play().catch(console.error);
+        show();
     } else if (current || state.favorites.length) {
         play(current || state.favorites[0], among.length ? among : state.favorites);
     }
@@ -291,6 +433,35 @@ const [back, main, ahead] = [['player-skip-back', 'Poprzedni', () => skip(-1)], 
     .map(([sign, name, does]) => make('button', {'aria-label': t(name), title: t(name), onclick: does}, icon(sign)));
 main.classList.add('play');
 const mute = make('button', {class: 'icon', onclick: () => hush(!player.muted)});
+
+// Beside the player only when there are records.
+const towerKeys = make('div', {class: 'deck sources-row', hidden: true},
+    make('button', {class: 'tuner', onclick: () => switchSource('radio')}, make('b', {class: 'led'}), 'TUNER'),
+    make('button', {title: t('Poprzednia płyta'), 'aria-label': t('Poprzednia płyta'), onclick: () => skipDisc(-1)}, icon('player-track-prev')),
+    make('button', {class: 'cd', onclick: () => switchSource('track')}, make('b', {class: 'led'}), 'CD'),
+    make('button', {title: t('Następna płyta'), 'aria-label': t('Następna płyta'), onclick: () => skipDisc(1)}, icon('player-track-next')));
+
+const [passedTime, wholeTime] = [make('span'), make('span')];
+const place = make('input', {type: 'range', min: 0, max: 1, step: 'any', value: 0, 'aria-label': t('Miejsce w utworze'), oninput: ({target}) => { seen.currentTime = Number(target.value); }});
+const seek = make('div', {class: 'seek', hidden: true}, place, passedTime, wholeTime);
+
+function showTime() {
+    if (current?.kind === 'track') {
+        place.max = player.duration / 1000 || 1;
+        place.value = seen.currentTime;
+        passedTime.textContent = clock(position());
+        wholeTime.textContent = player.duration ? clock(player.duration) : '';
+    }
+}
+setInterval(showTime, 500);
+
+// GitHub makes the file once a day; a page left open takes the new one too.
+async function readAir() {
+    if (Date.now() - guide.asked > 6 * 3600000 && !document.hidden) {
+        guide.asked = Date.now();
+        await askGuide('guide.json');
+    }
+}
 
 function drawFavorites() {
     loved.replaceChildren(...state.favorites.map((station) => tile(station, state.favorites)));
@@ -358,7 +529,7 @@ function drawStations() {
 
 function show() {
     for (const node of document.querySelectorAll('.tile')) {
-        node.classList.toggle('on', node.dataset.id === current?.id);
+        node.classList.toggle('on', Boolean(current) && [current.id, current.record].includes(node.dataset.id));
     }
     const name = player.playing ? t('Pauza') : t('Graj');
     main.replaceChildren(icon(player.playing ? 'player-pause' : 'player-play'));
@@ -370,9 +541,13 @@ function show() {
     mute.setAttribute('aria-label', mute.title);
     mute.classList.toggle('loved', player.muted);
     back.disabled = ahead.disabled = among.length < 2;
+    towerKeys.hidden = !records.length;
+    towerKeys.dataset.source = current?.kind || '';
+    seek.hidden = current?.kind !== 'track';
+    showTime();
     document.title = player.playing ? current.name + ' · Tuneport' : 'Tuneport';
     if ('mediaSession' in navigator) {
-        navigator.mediaSession.metadata = current && new MediaMetadata({title: current.name, artist: 'Tuneport'});
+        navigator.mediaSession.metadata = current && new MediaMetadata({title: current.name, artist: current.kind === 'track' ? current.place : 'Tuneport'});
         navigator.mediaSession.playbackState = player.playing ? 'playing' : current ? 'paused' : 'none';
     }
 }
@@ -410,8 +585,62 @@ function drawSettings() {
     settings.replaceChildren(...[swatches(t('Kolor wyświetlacza'), 'glow', GLOWS),
         make('h2', {}, t('Styl strony')), make('div', {class: 'chips'}, STYLES.map(([value, label, sign]) =>
             make('button', {class: value === state.style ? 'chip on' : 'chip', 'aria-pressed': String(value === state.style), onclick: () => set('style', value)}, icon(sign), label))),
-        ['tower', 'amp'].includes(state.style) ? [] : swatches(t('Kolor akcentu'), 'accent', Object.entries(ACCENTS))].flat());
+        ['tower', 'amp'].includes(state.style) ? [] : swatches(t('Kolor akcentu'), 'accent', Object.entries(ACCENTS)),
+        make('h2', {}, t('Klawisze')), make('p', {class: 'soft small'}, t('Spacja: graj i pauza. Strzałki w bok: stacja albo utwór, w górę i w dół: głośność. M: wycisz. 1–9: numer z kwadratu.')),
+        installing ? [make('div', {class: 'chips'}, make('button', {class: 'chip', onclick: () => installing.prompt()}, icon('download'), t('Zainstaluj na komputerze'))), make('p', {class: 'soft small'}, t('Własne okno i ikona, bez pasków przeglądarki.'))] : []].flat());
 }
+
+// Offered by Chrome and Edge when the page can become an app and is not one yet.
+let installing = null;
+addEventListener('beforeinstallprompt', (event) => {
+    event.preventDefault();
+    installing = event;
+    drawSettings();
+});
+addEventListener('appinstalled', () => {
+    installing = null;
+    drawSettings();
+});
+
+const slider = make('input', {type: 'range', min: 0, max: 1, step: .01, 'aria-label': t('Głośność'), oninput: ({target}) => setVolume(Number(target.value)), onchange: save});
+
+function setVolume(volume) {
+    state.volume = audio.volume = Math.max(0, Math.min(1, volume));
+    slider.value = state.volume;
+    hush(false);
+}
+
+const KEYS = {
+    ' ': toggle, m: () => hush(!player.muted), ArrowLeft: () => skip(-1), ArrowRight: () => skip(1),
+    ArrowUp: () => { setVolume(state.volume + .05); save(); }, ArrowDown: () => { setVolume(state.volume - .05); save(); },
+};
+
+function onKey(event) {
+    const {key, target} = event;
+    const typed = target.matches?.('input[type=search]');
+    const own = target.matches?.('button, a') ? key === ' ' : target === slider && key.startsWith('Arrow'); // what the browser does with them itself
+    if (typed || own || event.ctrlKey || event.altKey || event.metaKey || event.repeat && !/^Arrow(Up|Down)$/.test(key)) {
+        return;
+    }
+    const one = /^[1-9]$/.test(key) && numbered()[key - 1];
+    const does = one ? () => start(one, numbered()) : KEYS[key.length === 1 ? key.toLowerCase() : key];
+    if (does) {
+        event.preventDefault();
+        does();
+    }
+}
+
+panelCanvas.addEventListener('click', (event) => {
+    const one = numbered()[numberAt(event)];
+    if (one) {
+        start(one, numbered());
+    }
+});
+panelCanvas.addEventListener('mousemove', (event) => {
+    const one = numbered()[numberAt(event)];
+    panelCanvas.style.cursor = one ? 'pointer' : '';
+    panelCanvas.title = one ? one.name : '';
+});
 
 function build() {
     const link = (href, text) => make('a', {href, rel: 'noopener'}, text);
@@ -422,22 +651,31 @@ function build() {
         make('header', {class: 'head'}, make('h1', {}, 'Tuneport'), gear),
         lcd,
         make('div', {class: 'deck'}, back, main, ahead, make('div', {class: 'volume'}, mute,
-            make('input', {type: 'range', min: 0, max: 1, step: .01, value: state.volume, 'aria-label': t('Głośność'), oninput: ({target}) => { state.volume = audio.volume = Number(target.value); hush(false); }, onchange: save}))),
-        settings,
+            slider)),
+        towerKeys, seek, settings,
         make('h2', {}, t('Ulubione')), lovedNone, loved,
+        make('h2', {}, t('Płyty')), discKeys, make('p', {class: 'soft small'}, t('Możesz też przeciągnąć katalog na stronę. Pliki zostają na tym komputerze.')), discs,
         make('div', {class: 'field'}, icon('search'), make('input', {type: 'search', placeholder: t('Szukaj stacji'), 'aria-label': t('Szukaj stacji'), oninput: ({target}) => { sought = target.value; shown = PORTION; drawStations(); }})),
         chips, others, nothing, end,
         make('footer', {class: 'small'},
-            make('p', {}, link('https://github.com/notoco/tuneport/releases/latest/download/tuneport.apk', t('Aplikacja na Androida')), ' · ', link('https://github.com/notoco/tuneport', t('Kod źródłowy'))),
-            make('p', {}, before, link('https://www.radio-browser.info', 'Radio Browser'), between, link('https://github.com/junguler/m3u-radio-music-playlists', 'junguler/m3u-radio-music-playlists'), after)));
+            make('p', {}, link('https://github.com/notoco/tuneport/releases/latest/download/tuneport.apk', t('Aplikacja na Androida') + ' ' + VERSIONS.app), ' · ', link('https://github.com/notoco/tuneport', t('Kod źródłowy')),
+                VERSIONS.page && [' · ', link('https://github.com/notoco/tuneport/commits/main/web', t('Wersja strony: {}', new Date(VERSIONS.page).toLocaleDateString(LOCALE, {day: 'numeric', month: 'long', year: 'numeric'})))]),
+            make('p', {}, before, link('https://www.radio-browser.info', 'Radio Browser'), between, link('https://github.com/junguler/m3u-radio-music-playlists', 'junguler/m3u-radio-music-playlists'), after, ' ', t('Program radiowy'), ': ', link('https://epg.ovh', 'epg.ovh'), '.')));
 }
 
 async function begin() {
+    drawRecords();
+    watchDrops();
+    rememberFolder().catch(console.error);
     systemDark.addEventListener('change', applyStyle);
     applyStyle();
     drawSettings();
+    slider.value = state.volume;
     build();
     drawFavorites();
+    document.addEventListener('keydown', onKey);
+    // A key pressed with the mouse does not keep the space bar for itself.
+    document.addEventListener('click', ({detail, target}) => detail && target.closest?.('button')?.blur());
     document.fonts.load('10px Case').catch(() => {});
     requestAnimationFrame(drawPanel);
     if ('mediaSession' in navigator) {
@@ -450,6 +688,10 @@ async function begin() {
     state.favorites = state.favorites.map((one) => stations.find(({id}) => id === one.id) || one);
     drawFavorites();
     drawStations();
+    followLink();
+    readAir().catch(console.error); // without it the display shows the date
+    setInterval(() => readAir().catch(console.error), 60000);
+    addEventListener('hashchange', followLink);
     const near = new IntersectionObserver(([one]) => one.isIntersecting && more?.(), {rootMargin: '900px'});
     near.observe(end);
     // The end may stay near after a portion, and then the observer says nothing.

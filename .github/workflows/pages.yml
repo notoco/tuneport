@@ -3,7 +3,9 @@ name: Pages
 on:
   push:
     branches: [main]
-    paths: [web/**, assets/**, test/web.sh, .github/workflows/pages.yml]
+    paths: [web/**, assets/**, test/web.sh, test/make-guide.py, build.gradle.kts, .github/workflows/pages.yml]
+  schedule:
+    - cron: '40 1 * * *' # the programme of the day, see test/make-guide.py
   workflow_dispatch:
 permissions:
   contents: read
@@ -20,6 +22,12 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: sh test/web.sh build/web
+      # Without a new programme the page keeps the one it has; without any it shows the date.
+      - run: |
+          python3 test/make-guide.py build/web && exit 0
+          for file in guide.json guide-app.json; do
+            curl -sfL -o build/web/$file https://notoco.github.io/tuneport/$file || rm -f build/web/$file
+          done
       - uses: actions/upload-pages-artifact@v3
         with:
           path: build/web

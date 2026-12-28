@@ -1,6 +1,7 @@
 package pl.domowe.tuneport;
 
 import android.content.Context;
+import android.util.Log;
 import android.util.Xml;
 import java.io.ByteArrayInputStream;
 import java.io.File;
@@ -11,6 +12,7 @@ import java.nio.file.Files;
 import java.nio.file.StandardCopyOption;
 import java.time.LocalDate;
 import java.time.ZoneId;
+import java.util.Iterator;
 import java.util.zip.GZIPInputStream;
 import org.json.JSONArray;
 import org.json.JSONException;
@@ -19,10 +21,12 @@ import org.xmlpull.v1.XmlPullParser;
 import org.xmlpull.v1.XmlPullParserException;
 
 /**
- * What is on the air (XMLTV from epg.ovh). Of the whole week only today and tomorrow are kept:
+ * What is on the air, from epg.ovh: a small file GitHub makes of it once a day (test/make-guide.py), or without it the whole week in XMLTV.
+ * Only today and tomorrow are kept:
  * {"at": ms, "stations": {name: [[start, end, title, about], ...]}}, times in minutes since 1970.
  */
 class Guide {
+    private static final String READY = "https://notoco.github.io/tuneport/guide-app.json";
     private static final String ADDRESS = "https://epg.ovh/pl/radio.gz";
     private static final long DAY = 24 * 3600 * 1000;
     private static final int PACKED = 4_000_000;
@@ -40,8 +44,7 @@ class Guide {
         }
         try {
             long from = LocalDate.now().atStartOfDay(ZoneId.systemDefault()).toEpochSecond() / 60;
-            byte[] packed = MainActivity.bytes(ADDRESS, PACKED);
-            byte[] made = make(new GZIPInputStream(new ByteArrayInputStream(packed)), from, from + 2 * 24 * 60).toString().getBytes("UTF-8");
+            byte[] made = load(from, from + 2 * 24 * 60).toString().getBytes("UTF-8");
             File part = new File(context.getCacheDir(), "guide.part");
             Files.write(part.toPath(), made);
             Files.move(part.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING);
@@ -52,6 +55,43 @@ class Guide {
             }
             throw new IOException(exc);
         }
+    }
+
+    private static JSONObject load(long from, long to) throws IOException, XmlPullParserException, JSONException {
+        try {
+            return ready(new JSONObject(new String(MainActivity.bytes(READY, PACKED), "UTF-8")), from, to);
+        } catch (IOException | JSONException | RuntimeException exc) {
+            Log.w("Tuneport", "guide", exc);
+        }
+        return make(new GZIPInputStream(new ByteArrayInputStream(MainActivity.bytes(ADDRESS, PACKED))), from, to);
+    }
+
+    // An old file would end before tomorrow does, so then the source is asked.
+    private static JSONObject ready(JSONObject file, long from, long to) throws IOException, JSONException {
+        long now = System.currentTimeMillis();
+        if (Math.abs(now - file.getLong("at")) > 30 * 3600 * 1000L) {
+            throw new IOException("stary");
+        }
+        JSONObject all = file.getJSONObject("stations");
+        JSONObject stations = new JSONObject();
+        for (Iterator<String> names = all.keys(); names.hasNext(); ) {
+            String name = names.next();
+            JSONArray shows = all.getJSONArray(name);
+            JSONArray kept = new JSONArray();
+            for (int index = 0; index < shows.length(); index++) {
+                JSONArray show = shows.getJSONArray(index);
+                if (show.getLong(1) > from && show.getLong(0) < to) {
+                    kept.put(new JSONArray().put(show.getLong(0)).put(show.getLong(1)).put(show.getString(2)).put(show.getString(3)));
+                }
+            }
+            if (kept.length() > 0) {
+                stations.put(name, kept);
+            }
+        }
+        if (stations.length() == 0) {
+            throw new IOException("pusty");
+        }
+        return new JSONObject().put("at", now).put("stations", stations);
     }
 
     private static JSONObject make(InputStream xml, long from, long to) throws IOException, XmlPullParserException, JSONException {

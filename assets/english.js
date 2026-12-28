@@ -26,7 +26,7 @@ const ENGLISH = {
     'Cały świat': 'Whole world',
     'Ciemny': 'Dark',
     'Co gra, klawisze i pierwsze pięć ulubionych stacji': 'What is playing, the keys and the first five favourite stations',
-    'Co jest na antenie i co będzie potem, na osobnym ekranie, w odtwarzaczu i na LCD. Raz na dobę pobiera program z epg.ovh, około 0,4 MB': 'What is on the air and what is next, on its own screen, in the player and on the LCD. Downloads the guide from epg.ovh once a day, about 0.4 MB',
+    'Co jest na antenie i co będzie potem, na osobnym ekranie, w odtwarzaczu i na LCD. Raz na dobę pobiera program z epg.ovh, około 0,1 MB': 'What is on the air and what is next, on its own screen, in the player and on the LCD. Downloads the guide from epg.ovh once a day, about 0.1 MB',
     'Co leciało': 'Played songs',
     'Co na pełnym ekranie': 'What goes full screen',
     'Co nowego': 'What’s new',
