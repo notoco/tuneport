@@ -34,6 +34,7 @@ const forDots = (text) => [...text.toUpperCase().replace(/[–—]/g, '-').repla
 const SEGMENTS = {0: 'abcdef', 1: 'bc', 2: 'abged', 3: 'abgcd', 4: 'fgbc', 5: 'afgcd', 6: 'afgedc', 7: 'abc', 8: 'abcdefg', 9: 'abcdfg', '-': 'g', ' ': ''};
 const TONE_BARS = [['63', 63], ['125', 125], ['250', 250], ['500', 500], ['1k', 1000], ['2k', 2000], ['4k', 4000], ['8k', 8000], ['16k', 15000]];
 const TONE_ROWS = 14;
+const AFTERGLOW = .16; // s
 const METER = [-30, -25, -20, -17, -15, -12, -10, -8, -7, -5, -3, -1, 0, 1, 2, 3]; // dB of each piece
 const METER_MARKS = [[0, '−∞'], [2, '20'], [4, '15'], [6, '10'], [8, '7'], [9, '5'], [10, '3'], [11, '1'], [12, '0'], [13, '+1'], [15, '+3']];
 
@@ -44,8 +45,8 @@ panelKeys.className = 'keys';
 panelKeys.addEventListener('click', (event) => event.stopPropagation());
 const panelPlate = document.createElement('canvas'); // what does not move: print and unlit pieces
 const panelGlow = document.createElement('canvas');
-const panelBars = Array.from({length: TONE_BARS.length + 1}, () => ({level: 0, since: 0}));
-const panelLevels = [0, 1].map(() => ({now: -30, top: -30, since: 0}));
+const panelBars = Array.from({length: TONE_BARS.length + 1}, () => ({level: 0, since: 0, after: new Array(TONE_ROWS).fill(0)}));
+const panelLevels = [0, 1].map(() => ({now: -30, top: -30, since: 0, after: METER.map(() => 0)}));
 let panelRuns = false;
 let panelAt = 0;
 let panelLook = '';
@@ -124,7 +125,12 @@ function plateDots(pen, {x, y, pitch, signs}, unlit) {
 }
 
 // Where all stands: on its side in rows with the clock at the right, upright one under another.
-function placesOf(width, height) {
+const square = (x, y, wide, tall) => {
+    const side = Math.min(wide, tall);
+    return {x: x + wide - side, y: y + (tall - side) / 2, wide: side, tall: side};
+};
+
+function placesOf(width, height, amp) {
     const upright = height > width;
     const edge = Math.min(width, height) * (upright ? .05 : .07);
     const wide = width - 2 * edge;
@@ -135,14 +141,15 @@ function placesOf(width, height) {
         const clockTall = Math.min(wide * .235, tall * .17);
         const name = matrix(edge, 0, wide, 11);
         const song = matrix(edge, 0, wide, 18);
-        const parts = [print * 7.5, clockTall, name.pitch * DOT_ROWS, song.pitch * DOT_ROWS, tall * .27, tall * .12];
+        const parts = [print * 7.5, clockTall, name.pitch * DOT_ROWS, song.pitch * DOT_ROWS, print * 2.6, print * 1.4, tall * .27, tall * .11];
         const gap = (tall - parts.reduce((sum, part) => sum + part, 0)) / (parts.length - 1);
         const tops = [edge];
         parts.forEach((part) => tops.push(tops.at(-1) + part + gap));
         name.y = tops[2];
         song.y = tops[3];
         return {upright, edge, wide, tall, print, name, song, lamps: {x: edge, y: tops[0], wide, rows: 2}, clock: {right: edge + wide, y: tops[1], tall: clockTall}, count: {right: edge + wide * .235, y: tops[1] + clockTall - wide * .072, tall: wide * .072}, outputs: {x: edge, y: tops[1], size: wide * .062, step: wide * .08},
-            tones: {x: edge, y: tops[4], wide, tall: parts[4]}, meter: {x: edge, y: tops[5], wide, tall: parts[5]}, both: {x: edge, y: tops[4], wide, tall: edge + tall - tops[4]}};
+            format: {x: edge, y: tops[4], wide}, volume: {x: edge, y: tops[5], wide}, tones: {x: edge, y: tops[6], wide: wide * .59, tall: parts[6]}, calendar: square(edge + wide * .63, tops[6], wide * .37, parts[6]),
+            meter: {x: edge, y: tops[7], wide, tall: parts[7]}, both: {x: edge, y: tops[6], wide: wide * .59, tall: edge + tall - tops[6]}};
     }
     const side = wide * .27;
     const lampsTall = print * 3.2;
@@ -151,15 +158,17 @@ function placesOf(width, height) {
     const under = song.y + song.pitch * DOT_ROWS + tall * .06;
     const rest = edge + tall - under;
     const clockTall = Math.min(side / 3.2, tall * .23);
+    const lamps = android?.format ? print * 3.7 : 0; // a browser does not tell the format
     return {upright, edge, wide, tall, print, name, song, lamps: {x: edge, y: edge, wide: wide - side - edge * .6, rows: 1}, clock: {right: edge + wide, y: edge, tall: clockTall}, count: {right: edge + wide, y: edge + clockTall + tall * .05, tall: clockTall * .46}, outputs: {x: edge + wide - side, y: edge + clockTall + tall * .05, size: clockTall * .46, step: side * .19},
-        tones: {x: edge, y: under, wide: wide * .56, tall: rest}, meter: {x: edge + wide * .61, y: under + rest * .1, wide: wide * .39, tall: rest * .72}, both: {x: edge, y: under, wide, tall: rest}};
+        tones: {x: edge, y: under, wide: wide * .45, tall: rest}, format: {x: edge + wide * .48, y: under, wide: wide * .3}, meter: {x: edge + wide * .48, y: under + lamps, wide: wide * .3, tall: rest - lamps - print * 2.9},
+        volume: {x: amp ? edge : edge + wide * .48, y: amp ? under + print * .5 : under + rest - print * 1.5, wide: wide * (amp ? .44 : .3)}, calendar: square(edge + wide * .8, under, wide * .2, rest), both: {x: edge, y: under + print * 3.4, wide: wide * .78, tall: rest - print * 3.4}};
 }
 
 const lampsNow = () => {
     const radio = currentItem()?.kind === 'radio';
     const {level, shuffle, repeat} = state.options;
     return [['TUNER', Boolean(player.playing && radio), 'box'], ['MUSIC', Boolean(player.playing && !radio), 'box'], ['PLAY', player.playing], ['EQ', soundNow().some(Boolean)], ['LEVEL', level],
-        ['SHUF', !radio && shuffle], ['REP', !radio && Boolean(repeat)], ['SHIFT', Boolean(shifted?.[0])], ['MUTING', player.muted, 'hot'], ['REC', taped?.time >= 0, 'hot']];
+        ['SHUF', !radio && shuffle], ['REP', !radio && Boolean(repeat)], ['SHIFT', Boolean(shifted?.[0])], ['MUTING', player.muted, 'hot'], ['REC', taped?.time >= 0, 'hot'], ...battery ? [['', true, 'battery', battery]] : []];
 };
 
 function drawLamps(pen, {x, y, wide, rows}, print, color, lamps, plate) {
@@ -169,13 +178,17 @@ function drawLamps(pen, {x, y, wide, rows}, print, color, lamps, plate) {
     pen.textAlign = 'center';
     pen.textBaseline = 'middle';
     pen.lineWidth = Math.max(1, print * .09);
-    lamps.forEach(([label, lit, kind], index) => {
+    lamps.forEach(([label, lit, kind, value], index) => {
         if (!plate && !lit) {
             return;
         }
         const left = x + index % perRow * step;
         const top = y + Math.floor(index / perRow) * print * 3.9;
         const room = step - print * .7;
+        if (kind === 'battery') {
+            drawBattery(pen, left, top + print * .45, Math.min(room, print * 3.4), print * 1.6, value, color, plate);
+            return;
+        }
         const paint = plate ? color('dim') : kind === 'hot' ? color('--hot') : kind === 'box' ? color('--lit') : color('--song');
         pen.fillStyle = pen.strokeStyle = paint;
         pen.beginPath();
@@ -190,6 +203,138 @@ function drawLamps(pen, {x, y, wide, rows}, print, color, lamps, plate) {
     });
 }
 
+// The charge of the phone, five pieces; while it charges, the next one blinks.
+let battery = null; // {charge: 0-1, charging}
+const CELLS = 5;
+
+function drawBattery(pen, x, y, wide, tall, {charge, charging}, color, plate) {
+    const line = Math.max(1, tall * .06);
+    const body = wide - tall * .16;
+    const cell = (body - line * 4) / CELLS;
+    const on = Math.max(charge > .03 ? 1 : 0, Math.round(charge * CELLS));
+    const low = charge <= .15 && !charging;
+    pen.lineWidth = line;
+    pen.fillStyle = pen.strokeStyle = plate ? color('dim') : low ? color('--hot') : color('--song');
+    pen.beginPath();
+    pen.roundRect(x, y, body, tall, tall * .14);
+    pen.stroke();
+    pen.fillRect(x + body + line * .5, y + tall * .3, tall * .12, tall * .4);
+    for (let place = 0; place < CELLS; place++) {
+        if (plate || place < on || charging && place === on && Date.now() % 1200 < 600) {
+            pen.fillRect(x + line * 2 + cell * place + cell * .1, y + line * 2, cell * .8, tall - line * 4);
+        }
+    }
+}
+
+// What the sound is made of, as the tuner of the tower told STEREO: {codec, channels, rate, bits}, or null when it is not known.
+let format = null;
+const formatLamps = () => [[format?.channels === 1 ? 'MONO' : 'STEREO', Boolean(format?.channels)], [format?.codec || '', Boolean(format?.codec)], [format?.bits ? format.bits + ' k' : '', Boolean(format?.bits)], [format?.rate ? format.rate / 1000 + ' kHz' : '', Boolean(format?.rate)]];
+
+function drawFormat(pen, {x, y, wide}, print, color, plate) {
+    if (!android?.format) {
+        return;
+    }
+    const step = (wide + print * .7) / 4;
+    pen.font = `${print}px Case, sans-serif`;
+    pen.textAlign = 'center';
+    pen.textBaseline = 'middle';
+    pen.lineWidth = Math.max(1, print * .09);
+    formatLamps().forEach(([label, lit], index) => {
+        if (!plate && !(lit && player.playing)) {
+            return;
+        }
+        pen.fillStyle = pen.strokeStyle = plate ? color('dim') : index ? color('--song') : color('--hot');
+        const room = step - print * .7;
+        if (index) { // STEREO has no frame, as on the tower
+            pen.beginPath();
+            pen.roundRect(x + index * step, y, room, print * 2.5, print * .35);
+            pen.stroke();
+        }
+        pen.fillText(plate ? index ? '' : 'STEREO' : label, x + index * step + room / 2, y + print * 1.32, room - print * .5);
+    });
+}
+
+// The "music calendar" of the Sony MHC-550: a number for each track of the record, or for each favorite station; the one that plays shines.
+// {count, at} comes from the page; longer lists turn over by whole calendars.
+const DAYS = 5;
+
+function drawCalendar(pen, {x, y, wide, tall}, print, color, plate) {
+    const {count, at} = calendarNow();
+    const page = DAYS * DAYS * Math.floor(Math.max(0, at) / (DAYS * DAYS));
+    const inner = print * .5;
+    const [across, down] = [(wide - 2 * inner) / DAYS, (tall - 2 * inner) / DAYS];
+    pen.lineWidth = Math.max(1, print * .09);
+    if (plate) {
+        pen.strokeStyle = color('print');
+        pen.beginPath();
+        pen.roundRect(x, y, wide, tall, print * .5);
+        pen.stroke();
+    }
+    pen.textAlign = 'center';
+    pen.textBaseline = 'middle';
+    for (let place = 0; place < DAYS * DAYS; place++) {
+        const number = page + place;
+        if (!plate && number >= count) {
+            break;
+        }
+        const now = number === at;
+        const left = x + inner + across * (place % DAYS);
+        const top = y + inner + down * Math.floor(place / DAYS);
+        pen.font = `${Math.min(across * (number > 98 ? .34 : .43), down * .6)}px Case, sans-serif`;
+        pen.fillStyle = color('--song');
+        pen.strokeStyle = plate ? '#ffffff24' : color('--lit');
+        pen.globalAlpha = plate || now ? 1 : .4;
+        pen.beginPath();
+        pen.roundRect(left + across * .06, top + down * .06, across * .88, down * .88, print * .2);
+        pen[now && !plate ? 'fill' : 'stroke']();
+        pen.fillStyle = plate ? color('dim') : now ? '#000' : color('--lit');
+        pen.globalAlpha = plate || now ? 1 : .75;
+        pen.fillText(String(number + 1), left + across / 2, top + down * .53);
+    }
+    pen.globalAlpha = 1;
+}
+
+// How loud the phone plays: a bar that is always there, and for a moment after a change also words in the line of the song.
+const LOUD_PIECES = 20;
+let loudness = null; // {step, steps}
+let loudnessAt = -Infinity;
+let loudnessTold = -Infinity;
+
+function readLoudness(time) {
+    if (time - loudnessAt < 150) {
+        return;
+    }
+    loudnessAt = time;
+    const now = volumeNow();
+    if (loudness && now && now.step !== loudness.step) {
+        loudnessTold = time;
+    }
+    loudness = now;
+}
+
+function drawLoudness(pen, {x, y, wide}, print, color, plate) {
+    if (!loudness) {
+        return;
+    }
+    const left = x + print * 5.6;
+    const step = (wide - print * 7.6) / LOUD_PIECES;
+    pen.font = `${print * .82}px Case, sans-serif`;
+    pen.textBaseline = 'middle';
+    pen.textAlign = 'left';
+    pen.fillStyle = plate ? color('print') : color('--song');
+    if (plate) {
+        pen.fillText('VOLUME', x, y + print * .7);
+    } else {
+        pen.textAlign = 'right';
+        pen.fillText(String(loudness.step), x + wide, y + print * .7);
+    }
+    const on = Math.round(loudness.step / loudness.steps * LOUD_PIECES);
+    pen.fillStyle = plate ? color('dim') : color('--lit');
+    for (let piece = 0; piece < (plate ? LOUD_PIECES : on); piece++) {
+        pen.fillRect(left + step * piece, y, step * .7, print * 1.4);
+    }
+}
+
 // Where the sound goes: a loudspeaker, headphones or bluetooth, the one in use lit.
 const OUTPUTS = [['speaker', 'device-speaker'], ['headphones', 'headphones'], ['bluetooth', 'bluetooth']];
 let output = '';
@@ -199,6 +344,7 @@ function outputNow(time) {
     if (time - outputAt > 1500) {
         outputAt = time;
         output = android?.output?.() || '';
+        [battery, format] = [android?.battery?.(), android?.format?.()].map((told) => JSON.parse(told || 'null'));
     }
     return output;
 }
@@ -246,6 +392,9 @@ function drawPlate(places, color, amp) {
     segments(pen, '88:88', places.clock.right, places.clock.y, places.clock.tall, '', dim);
     segments(pen, '88:88', places.count.right, places.count.y, places.count.tall, '', dim);
     drawOutputs(pen, places.outputs, dim);
+    drawFormat(pen, places.format, print, color, true);
+    drawCalendar(pen, places.calendar, print, color, true);
+    drawLoudness(pen, places.volume, print, color, true);
     const ink = color('print');
     pen.strokeStyle = pen.fillStyle = ink;
     pen.lineWidth = Math.max(1, print * .09);
@@ -264,8 +413,10 @@ function drawPlate(places, color, amp) {
         }
         pen.fillStyle = ink;
         pen.textAlign = 'center';
+        pen.font = `${Math.min(print * .82, tones.step * .27)}px Case, sans-serif`;
         pen.fillText(label, left + wide / 2, tones.bottom + print * 1.35);
     });
+    pen.font = `${print * .82}px Case, sans-serif`;
     pen.textAlign = 'right';
     for (const [row, label] of [[1, '+10'], [7, '0'], [13, '−10']]) {
         pen.fillText(label, tones.left - print * .7, tones.top + tones.row * (row - .5));
@@ -325,6 +476,16 @@ panelCanvas.addEventListener('click', (event) => {
     }
 });
 
+// A tap on the bars opens the equalizer.
+panelCanvas.addEventListener('click', (event) => {
+    const area = panelPlaces && (state.options.theme === 'amp' ? panelPlaces.both : panelPlaces.tones);
+    const sharp = panelCanvas.width / panelCanvas.clientWidth;
+    const [across, down] = [event.offsetX * sharp, event.offsetY * sharp];
+    if (area && across > area.x && across < area.x + area.wide && down > area.y && down < area.y + area.tall) {
+        window.openEqualizer?.();
+    }
+});
+
 function drawPanel(time) {
     if (screenName !== 'zegar' || !panelCanvas.isConnected) {
         panelRuns = false;
@@ -338,6 +499,7 @@ function drawPanel(time) {
     const passed = Math.min(.1, (time - panelAt) / 1000);
     panelAt = time;
     const told = hear(passed);
+    readLoudness(time);
     const sharp = Math.min(2, window.devicePixelRatio || 1); // sharper costs battery and is not seen
     const width = Math.round(panelCanvas.clientWidth * sharp);
     const height = Math.round(panelCanvas.clientHeight * sharp);
@@ -347,7 +509,7 @@ function drawPanel(time) {
     const colors = getComputedStyle(document.documentElement);
     const color = (name) => name === 'dim' ? '#ffffff12' : name === 'print' ? '#c9d3dcb0' : colors.getPropertyValue(name).trim();
     const amp = state.options.theme === 'amp';
-    const look = [width, height, amp, color('--lit'), document.fonts.check('10px Case')].join();
+    const look = [width, height, Boolean(battery), Boolean(loudness), Math.floor(Math.max(0, calendarNow().at) / DAYS / DAYS), amp, color('--lit'), document.fonts.check('10px Case')].join();
     if (look !== panelLook) {
         panelLook = look;
         for (const canvas of [panelCanvas, panelPlate]) {
@@ -356,7 +518,7 @@ function drawPanel(time) {
         }
         panelGlow.width = Math.ceil(width / 8);
         panelGlow.height = Math.ceil(height / 8);
-        panelPlaces = placesOf(width, height);
+        panelPlaces = placesOf(width, height, amp);
         drawPlate(panelPlaces, color, amp);
     }
     const places = panelPlaces;
@@ -371,11 +533,14 @@ function drawPanel(time) {
     const day = new Date();
     const date = day.toLocaleDateString(LOCALE, {weekday: 'long', day: 'numeric', month: 'long'});
     dotText(pen, item?.name || 'Tuneport', places.name, color('--lit'), time);
-    dotText(pen, item && underTitle(item) || date, places.song, color('--song'), time);
+    dotText(pen, time - loudnessTold < 1500 ? t('Głośność') + ' ' + loudness?.step : item && underTitle(item) || date, places.song, color('--song'), time);
     // The colon beats the seconds.
     const clockText = day.toLocaleTimeString(LOCALE, {hour: '2-digit', minute: '2-digit'});
     segments(pen, day.getMilliseconds() < 500 || calmNow ? clockText : clockText.replace(':', '_'), places.clock.right, places.clock.y, places.clock.tall, color('--lit'), '');
     drawOutputs(pen, places.outputs, color('--lit'), outputNow(time));
+    drawFormat(pen, places.format, print, color, false);
+    drawCalendar(pen, places.calendar, print, color, false);
+    drawLoudness(pen, places.volume, print, color, false);
     const recording = taped?.time >= 0;
     const counted = recording ? clock(taped.time).slice(-5) : item?.kind === 'track' ? trackTime() : shifted?.[0] ? '-' + clock(shifted[0]) : '';
     if (counted) {
@@ -420,11 +585,16 @@ function drawTones(pen, tones_, color, time, passed) {
         const wide = all ? tones_.bar * 1.3 : tones_.bar;
         const left = tones_.left + index * tones_.step + (all ? tones_.step * .15 : 0);
         for (let row = 0; row < TONE_ROWS; row++) {
-            if (row < on || row === top) {
+            const shines = row < on || row === top;
+            // What goes out glows on for a moment, as the phosphor of the old displays did.
+            bar.after[row] = shines ? 1 : bar.after[row] * Math.exp(-passed / AFTERGLOW);
+            if (bar.after[row] > .06) {
+                pen.globalAlpha = shines ? 1 : bar.after[row] * .55;
                 pen.fillStyle = row === top && row >= TONE_ROWS - 2 ? hot : lit;
                 toneRow(pen, tones_, left, wide, row, all);
             }
         }
+        pen.globalAlpha = 1;
     });
 }
 
@@ -440,12 +610,16 @@ function drawMeter(pen, meter, color, told, time, passed) {
         }
         const last = METER.findLastIndex((mark) => one.top >= mark);
         METER.forEach((mark, index) => {
-            if (one.now >= mark || index === last) {
+            const shines = one.now >= mark || index === last;
+            one.after[index] = shines ? 1 : one.after[index] * Math.exp(-passed / AFTERGLOW);
+            if (one.after[index] > .06) {
+                pen.globalAlpha = shines ? 1 : one.after[index] * .55;
                 pen.fillStyle = mark >= 0 ? color('--hot') : color('--lit');
                 pen.fillRect(meter.left + meter.step * index, side ? meter.two : meter.one, meter.step * .84, meter.thick);
             }
         });
     });
+    pen.globalAlpha = 1;
 }
 
 // Two groups: side by side on a phone lying on its side, one over the other on an upright one.
@@ -454,6 +628,7 @@ function drawKeys() {
         return;
     }
     const item = currentItem();
+    panelKeys.parentNode.dataset.source = item?.kind || '';
     if (alarmOn) {
         panelKeys.replaceChildren(make('div', {class: 'answers'}, answerKey('player-stop', t('Wyłącz'), false), answerKey('clock', t('Za 10 minut'), true)));
         panelKeys.dataset.look = keysLook();
@@ -485,14 +660,30 @@ function turnKey(back) {
     return node;
 }
 
+// Round and at the bottom left, as POWER on the tower. It only closes the display; the music plays on.
+const powerKey = () => make('button', {class: 'power', 'aria-label': t('Zamknij wyświetlacz'), onclick: () => alarmOn || goBack()}, make('i', {}, make('b', {class: 'led on'}), 'ON/OFF'));
+
+// The tuner, the changer of records, and what else is needed in a car.
+function sourceKeys() {
+    const key = (name, label, does, image) => make('button', {class: name, 'aria-label': label, onclick: does}, image ? icon(image) : make('span', {}, make('b', {class: 'led'}), name.toUpperCase()));
+    const discs = [key('before', t('Poprzednia płyta'), () => skipDisc(-1), 'player-track-prev'), key('cd', t('Płyta'), () => switchSource('track')), key('after', t('Następna płyta'), () => skipDisc(1), 'player-track-next')];
+    const {phoneKey, map} = state.options;
+    const others = [phoneKey && key('phone', t('Telefon'), () => android?.phone?.(), 'phone'), map && key('map', t('Mapa'), () => android?.map?.(map), 'map-2')].filter(Boolean);
+    return make('div', {class: 'sources'}, key('tuner', t('Stacje radiowe'), () => switchSource('radio')), make('div', {class: 'changer'}, discs),
+        others.length ? make('div', {class: 'pair'}, others) : '');
+}
+
 function drawFullScreen(node) {
-    add(node, make('div', {class: 'whole', onclick: () => alarmOn || goBack()}, panelCanvas, panelKeys));
+    add(node, make('div', {class: 'whole'}, make('div', {class: 'glass'}, panelCanvas), powerKey(), panelKeys, sourceKeys()));
     document.fonts.load('10px Case').catch(() => {});
     if (!panelRuns) {
         panelRuns = true;
         requestAnimationFrame(drawPanel);
     }
 }
+
+// Opened by the connection with the car: the display at once.
+window.carCame = () => go('#/zegar');
 
 // It moves a little each minute, so the screen does not wear out in one place.
 

@@ -28,6 +28,7 @@ import android.media.AudioAttributes;
 import android.media.AudioDeviceInfo;
 import android.media.AudioManager;
 import android.net.Uri;
+import android.os.BatteryManager;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Environment;
@@ -96,6 +97,7 @@ public class MainActivity extends Activity {
     static final int PICTURE_LIMIT = 4_000_000;
 
     private volatile boolean waking; // opened by the alarm clock
+    private volatile boolean inCar; // opened by the connection with the car
     private boolean whole; // the page fills the screen as a display
     private WebView web;
     private FrameLayout root;
@@ -103,6 +105,7 @@ public class MainActivity extends Activity {
     private MediaController player;
     private volatile String told = "{\"id\":null}"; // the last state given to the page
     private boolean askedInSettings;
+    private volatile boolean askedFront;
 
     @Override
     protected void onCreate(Bundle state) {
@@ -138,6 +141,13 @@ public class MainActivity extends Activity {
                 web.evaluateJavascript("window.updateTold?.('" + news + "')", null);
             }
         });
+        Car.left = () -> runOnUiThread(() -> {
+            if (inCar && !waking) {
+                inCar = false;
+                setShowWhenLocked(false);
+                setTurnScreenOn(false);
+            }
+        });
         web.loadUrl(HOME);
         web.requestFocus(); // the lit frame shows only in a chosen window
 
@@ -167,13 +177,16 @@ public class MainActivity extends Activity {
         super.onNewIntent(intent);
         if (wakeFor(intent)) {
             web.evaluateJavascript("window.alarmRings?.()", null);
+        } else if (inCar) {
+            web.evaluateJavascript("window.carCame?.()", null);
         }
     }
 
     // The alarm clock lights the screen and shows the LCD over the lock, until it is answered.
     private boolean wakeFor(Intent intent) {
         waking = intent != null && intent.getBooleanExtra(Alarms.SCREEN, false) && Alarms.on(this);
-        if (waking) {
+        inCar = intent != null && intent.getBooleanExtra(Car.FRONT, false);
+        if (waking || inCar) {
             setShowWhenLocked(true);
             setTurnScreenOn(true);
         }
@@ -215,6 +228,10 @@ public class MainActivity extends Activity {
         if (player != null) {
             tell();
         }
+        if (askedFront) {
+            askedFront = false;
+            web.evaluateJavascript("window.frontAsked?.()", null);
+        }
         if (askedInSettings) {
             askedInSettings = false;
             web.evaluateJavascript("window.musicChanged?.()", null);
@@ -239,6 +256,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onDestroy() {
         Updates.listener = null;
+        Car.left = null;
         // Taken off the list of open apps. The service is told too, but on one phone it once played on.
         if (!isChangingConfigurations() && !listed()) {
             PlayerService.halt();
@@ -390,6 +408,69 @@ public class MainActivity extends Activity {
                 }
             }
             return found;
+        }
+
+        // The charge of the phone: {charge, charging}.
+        @JavascriptInterface
+        public String battery() throws JSONException {
+            Intent battery = Car.battery(MainActivity.this);
+            if (battery == null || !battery.getBooleanExtra(BatteryManager.EXTRA_PRESENT, true)) {
+                return "null"; // a TV
+            }
+            return new JSONObject().put("charge", battery.getIntExtra(BatteryManager.EXTRA_LEVEL, 0) / (double) battery.getIntExtra(BatteryManager.EXTRA_SCALE, 100))
+                    .put("charging", battery.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) != 0).toString();
+        }
+
+        @JavascriptInterface
+        public String volume() throws JSONException {
+            AudioManager audio = getSystemService(AudioManager.class);
+            return new JSONObject().put("step", audio.getStreamVolume(AudioManager.STREAM_MUSIC)).put("steps", audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC)).toString();
+        }
+
+        @JavascriptInterface
+        public String format() throws JSONException {
+            return PlayerService.format();
+        }
+
+        @JavascriptInterface
+        public void phone() {
+            try {
+                startActivity(new Intent(Intent.ACTION_DIAL));
+            } catch (RuntimeException exc) {
+                toast(Words.of(MainActivity.this, "Nie znalazłem telefonu", "No phone app found"));
+            }
+        }
+
+        // The app with maps chosen in the settings: "google" or "mapy".
+        @JavascriptInterface
+        public void map(String which) {
+            Intent open = getPackageManager().getLaunchIntentForPackage(which.equals("mapy") ? "cz.seznam.mapy" : "com.google.android.apps.maps");
+            if (open == null) {
+                toast(Words.of(MainActivity.this, "Nie ma tych map w telefonie", "These maps are not on the phone"));
+                return;
+            }
+            startActivity(open);
+        }
+
+        /** Whether the app may come to the front by itself. */
+        @JavascriptInterface
+        public boolean mayFront() {
+            return Car.allowed(MainActivity.this);
+        }
+
+        // Switched on without the consent, it opens the place in the settings of Android where it is given.
+        @JavascriptInterface
+        public void front(boolean on) {
+            getSharedPreferences("options", MODE_PRIVATE).edit().putBoolean(Car.FRONT, on).apply();
+            if (on && !mayFront()) {
+                askedFront = true;
+                startActivity(new Intent(android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.fromParts("package", getPackageName(), null)));
+            }
+        }
+
+        @JavascriptInterface
+        public boolean inCar() {
+            return inCar;
         }
 
         @JavascriptInterface

@@ -39,6 +39,9 @@ class Spectrum extends BaseAudioProcessor {
     private long left = -1; // to be heard yet, when paused
     private String shown = "";
 
+    volatile int channels; // of the decoded sound
+    volatile int rate;
+
     private final double[] last = new double[WINDOW];
     private int place;
     private int counted;
@@ -73,6 +76,8 @@ class Spectrum extends BaseAudioProcessor {
 
     @Override
     protected AudioProcessor.AudioFormat onConfigure(AudioProcessor.AudioFormat format) {
+        channels = format.channelCount;
+        rate = format.sampleRate;
         return format.encoding == C.ENCODING_PCM_16BIT ? format : AudioProcessor.AudioFormat.NOT_SET;
     }
 

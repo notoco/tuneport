@@ -108,6 +108,11 @@ const SOURCES = [
     [t('Kod źródłowy, wydania i aktualizacje'), 'GitHub', PROJECT],
 ];
 
+// Back from the settings of Android, where the consent may have been given.
+window.frontAsked = () => screenName === 'ustawienia' && route();
+
+const MAPS = [['', t('Bez map')], ['google', 'Google Maps'], ['mapy', 'Mapy.com']];
+
 function drawSettings(node) {
     const {options} = state;
     const set = (name, value) => {
@@ -213,7 +218,10 @@ function drawSettings(node) {
         section(t('Samo włączanie'), tick('resume', t('Graj od razu po otwarciu'), t('Ostatnią stację albo płytę')),
             android && row(t('Graj po połączeniu z Bluetooth'), options.car[0] ? options.car[1] : t('Wyłączone. Na przykład z autem'), chooseCar),
             list('wholeAfter', t('Włączaj pełny ekran'), WAITS, options.wholeAfter ? t(' bez dotykania, gdy coś gra') : ''),
-            options.wholeAfter && list('whole', t('Co na pełnym ekranie'), WHOLES)),
+            options.wholeAfter && list('whole', t('Co na pełnym ekranie'), WHOLES),
+            android?.mayFront && options.car[0] && tickTile(t('Otwieraj w aucie'), t('LCD na wierzchu, gdy połączy się {} i telefon się ładuje', options.car[1]) + (options.front && !android.mayFront() ? t('. Brakuje zgody Androida: włącz jeszcze raz') : ''), options.front && android.mayFront(), (on) => { android.front(on); set('front', on); })),
+        !onTv && section(t('Klawisze przy LCD'), tick('phoneKey', t('Telefon'), t('Otwiera wybieranie numeru'))),
+        !onTv && [make('h2', {}, t('Mapy przy LCD')), make('div', {class: 'chips'}, MAPS.map(([value, label]) => chip(label, options.map === value, () => set('map', value))))],
         android?.canPin?.() && section(t('Ekran główny'), row(t('Dodaj widget'), t('Co gra, klawisze i pierwsze pięć ulubionych stacji'), () => android.pin())),
         make('h2', {}, t('Kopia zapasowa')), make('p', {class: 'soft small'}, t('Ulubione stacje i ustawienia w jednym pliku w Pobranych.')),
         make('div', {class: 'chips'}, chip(t('Zapisz'), false, () => android?.save(JSON.stringify({app: 'tuneport', favorites: state.favorites, own: state.own, options})), 'download'), chip(t('Wczytaj'), false, () => android?.pick(), 'upload')),

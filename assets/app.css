@@ -349,10 +349,12 @@ body { --meter: 5.5rem; }
 /* the whole screen, drawn in panel.js: black, so on the phone only the signs are lit */
 .clocked, .hifi .clocked, .amp .clocked { background: #000; }
 .clocked #view { max-width: none; margin: 0; padding: 0; }
-.whole { display: flex; flex-direction: column; height: 100vh; overflow: hidden; background: #000; cursor: pointer; touch-action: none; }
+.whole { display: grid; grid-template: 'glass glass sources' 1fr 'power keys sources' auto / auto 1fr 11rem; height: 100vh; overflow: hidden; background: #000; touch-action: none; }
 .panel { display: block; flex: 1; width: 100vw; height: 0; min-height: 0; }
+.glass { position: relative; grid-area: glass; }
+.glass .panel { position: absolute; inset: 0; width: 100%; height: 100%; }
 /* wide keys, easy to hit in a car */
-.keys { position: relative; z-index: 1; display: flex; justify-content: center; gap: .6rem; padding: 0 1rem 1rem; }
+.keys { position: relative; z-index: 1; grid-area: keys; display: flex; justify-content: center; gap: .6rem; padding: 0 1rem 1rem; }
 .keys > div { display: flex; flex: 1; justify-content: center; gap: .6rem; }
 @media (orientation: portrait) { .keys { flex-direction: column; } .keys > div { flex: none; } }
 .whole .keys button { display: flex; flex: 1; align-items: center; justify-content: center; gap: .5rem; width: auto; max-width: 15rem; height: 4.5rem; border: 0; border-radius: .3rem; color: #aeb6ba; background: linear-gradient(#212327, #131417); box-shadow: inset 0 1px 0 #ffffff14, 0 0 0 1px #000; }
@@ -360,6 +362,28 @@ body { --meter: 5.5rem; }
 .whole .keys button:disabled { opacity: .35; }
 #view .whole .keys .play { color: var(--lit); background: linear-gradient(#2a2d32, #181a1d); }
 .whole .keys svg { width: 2rem; height: 2rem; }
+/* the round key and the sources, as on the front of the tower */
+.whole .power { grid-area: power; align-self: center; margin: 0 .4rem .6rem 1.2rem; color: #c9d0d3; font-size: .5625rem; letter-spacing: .02em; }
+.power i { display: grid; place-content: center; justify-items: center; gap: .4rem; width: 4rem; height: 4rem; border-radius: 50%; font-style: normal; background: radial-gradient(circle at 35% 25%, #41454b, #1c1e21 70%); box-shadow: inset 0 1px 1px #ffffff40, 0 0 0 3px #0c0d0e, 0 0 0 4px #ffffff24; }
+.power:active i { background: #101113; }
+.sources { grid-area: sources; display: grid; grid-auto-rows: 1fr; gap: .6rem; padding: .8rem .9rem .6rem .2rem; }
+.sources > div { display: grid; grid-auto-flow: column; gap: 2px; }
+.sources .changer { grid-template-columns: 1fr 1.3fr 1fr; }
+.sources .pair { gap: .6rem; }
+.whole .sources button { display: grid; place-items: center; min-height: 3rem; border-radius: .3rem; color: #aeb6ba; background: linear-gradient(#212327, #131417); box-shadow: inset 0 1px 0 #ffffff14, 0 0 0 1px #000; letter-spacing: .1em; }
+.whole .sources button:active { background: #0c0d0f; }
+.led { display: inline-block; width: .5rem; height: .5rem; margin-right: .5rem; border-radius: 50%; vertical-align: .08em; background: #3a1310; box-shadow: inset 0 0 0 1px #0008; }
+.led.on, [data-source=radio] .tuner .led, [data-source=track] .cd .led { background: #ff3b2a; box-shadow: 0 0 .55rem #ff3b2acc, inset 0 0 .12rem #ffd9d0; }
+.power .led { margin: 0; }
+.whole .sources svg { width: 1.7rem; height: 1.7rem; }
+.sources .changer > :first-child { border-radius: .3rem 0 0 .3rem; }
+.sources .changer > :nth-child(2) { border-radius: 0; }
+.sources .changer > :last-child { border-radius: 0 .3rem .3rem 0; }
+@media (orientation: portrait) {
+    .whole { grid-template: 'glass glass' 1fr 'power sources' auto 'keys keys' auto / auto 1fr; }
+    .sources { grid-template-columns: 1fr 1.7fr; padding: .4rem 1rem .8rem .6rem; }
+    .sources .pair { grid-column: 1 / -1; }
+}
 @media (max-height: 420px) { .keys { padding-bottom: .6rem; } .whole .keys button { height: 3.6rem; } }
 
 /* ---- The look of a hi-fi tower of the nineties: a graphite case, keys with captions, a glowing display. Has colours of its own. ---- */

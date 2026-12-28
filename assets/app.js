@@ -71,9 +71,10 @@ const DEFAULTS = {
     edition: 0, // of the list of stations shipped with the app
     version: '', // of the app at its last opening
     update: null, // {at, list}: what GitHub told about versions
+    sources: {}, // what the tuner and the CD played before the other one took over
     listed: 0, // when the list of stations was downloaded
     covers: {}, // folder -> {at, found, query}: covers looked for in the net
-    options: {theme: 'tower', accent: 'green', size: 1, stations: 1, records: 1, folder: '', hidden: [], covers: true, language: '', light: false, level: false, songCovers: true, shuffle: false, repeat: 0, sound: [0, 0, 0, 0, 0, 0, 0], spectrum: 'tower', glow: 'turquoise', timeLeft: false, timeShift: false, stock: false, resume: false, laser: false, guide: false, guideAbout: true, remind: false, alarm: {on: false, time: '07:00', days: [], once: 0, station: null, screen: true, level: 60, note: true}, updates: true, car: ['', ''], wholeAfter: 30, whole: 'zegar'},
+    options: {theme: 'tower', accent: 'green', size: 1, stations: 1, records: 1, folder: '', hidden: [], covers: true, language: '', light: false, level: false, songCovers: true, shuffle: false, repeat: 0, sound: [0, 0, 0, 0, 0, 0, 0], spectrum: 'tower', glow: 'turquoise', timeLeft: false, timeShift: false, stock: false, resume: false, laser: false, guide: false, guideAbout: true, remind: false, alarm: {on: false, time: '07:00', days: [], once: 0, station: null, screen: true, level: 60, note: true}, updates: true, car: ['', ''], wholeAfter: 30, whole: 'zegar', phoneKey: false, map: '', front: false},
 };
 
 function readState(text) {
@@ -187,10 +188,39 @@ if (desk) {
 
 const currentItem = () => state.last?.items[state.last.index] || null;
 
+// The tuner and the CD each remember where they were left, for the keys beside the display.
+function leaveSource(next) {
+    const item = currentItem();
+    if (item && item.kind !== next) {
+        state.sources[item.kind] = {...state.last, position: item.kind === 'track' ? position() : 0};
+    }
+}
+
+function switchSource(kind) {
+    if (currentItem()?.kind === kind) {
+        if (!player.playing) {
+            toggle();
+        }
+        return;
+    }
+    const left = state.sources[kind];
+    if (left?.items?.[left.index]) {
+        // After the app was closed only Java knows the place in the song.
+        const item = left.items[left.index];
+        const place = kind === 'track' && !left.position ? placeIn(item.folder) : null;
+        start(left.items, left.index, place?.id === item.id ? place.position : left.position);
+    } else if (kind === 'track') {
+        skipDisc(1); // nothing was played yet: the first record
+    } else if (state.favorites.length || stationList.all.length) {
+        playStation(state.favorites[0] || stationList.all[0], stationList.all);
+    }
+}
+
 function start(items, index, position = 0, reach = 100) {
     // Long lists are cut: next and previous need only the neighbours.
     const from = Math.max(0, index - reach);
     const before = currentItem();
+    leaveSource(items[index].kind);
     state.last = {items: items.slice(from, index + reach), index: index - from};
     save();
     if (items[index].kind === 'track') {
@@ -289,6 +319,7 @@ window.playerState = (told) => {
     if (index < 0 && told.id && android) {
         const chosen = JSON.parse(android.last()); // in the car
         if (chosen.items.some((item) => item.id === told.id)) {
+            leaveSource(chosen.items.find((item) => item.id === told.id).kind);
             state.last = chosen;
             index = chosen.items.findIndex((item) => item.id === told.id);
             save();
@@ -1406,6 +1437,32 @@ function dropTape(item) {
     }), 'wide'));
 }
 
+// The numbers on the display: the tracks of the record, or the favorite stations.
+function calendarNow() {
+    const item = currentItem();
+    const list = item?.kind === 'track' ? records?.get(item.folder)?.items || state.last.items : state.favorites;
+    return {count: list.length, at: list.findIndex((one) => one.id === item?.id)};
+}
+
+// The loudness of the phone, {step, steps}.
+const volumeNow = () => JSON.parse(android?.volume?.() || 'null');
+
+// The changer: the record before or after the one that plays, from its first track.
+function skipDisc(step) {
+    if (!records && (!android || android.musicAllowed())) {
+        readMusic();
+    }
+    const all = [...records?.values() ?? []];
+    if (!all.length) {
+        go('#/muzyka');
+        return;
+    }
+    const at = all.findIndex((record) => record.folder === currentItem()?.folder);
+    start(all[at < 0 ? 0 : (at + step + all.length) % all.length].items, 0);
+}
+
+window.openEqualizer = () => soundSheet();
+
 // ---- two fingers make tiles bigger or smaller, stations and records apart ----
 
 const SIZES = [0.6, 0.8, 1, 1.25, 1.6, 2, 2.6];
@@ -1845,6 +1902,9 @@ if (sessionStorage.getItem('scroll')) { // after a change of the language
     sessionStorage.removeItem('scroll');
 }
 route();
+if (android?.inCar?.()) {
+    window.carCame();
+}
 android?.speak?.(english ? 'en' : 'pl');
 if (android) {
     window.playerState(JSON.parse(android.state()));

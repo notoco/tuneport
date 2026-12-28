@@ -22,10 +22,17 @@ public class CarStart extends BroadcastReceiver {
     public void onReceive(Context context, Intent intent) {
         BluetoothDevice device = intent.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE);
         String chosen = context.getSharedPreferences("options", Context.MODE_PRIVATE).getString(PlayerService.CAR, "");
-        if (!BluetoothA2dp.ACTION_CONNECTION_STATE_CHANGED.equals(intent.getAction()) || device == null || chosen.isEmpty() || !chosen.equals(device.getAddress())
-                || intent.getIntExtra(BluetoothProfile.EXTRA_STATE, -1) != BluetoothProfile.STATE_CONNECTED) {
+        if (!BluetoothA2dp.ACTION_CONNECTION_STATE_CHANGED.equals(intent.getAction()) || device == null || chosen.isEmpty() || !chosen.equals(device.getAddress())) {
             return;
         }
+        int stage = intent.getIntExtra(BluetoothProfile.EXTRA_STATE, -1);
+        if (stage == BluetoothProfile.STATE_DISCONNECTED) {
+            Car.gone();
+        }
+        if (stage != BluetoothProfile.STATE_CONNECTED) {
+            return;
+        }
+        Car.connected(context);
         SharedPreferences last = context.getSharedPreferences("last", Context.MODE_PRIVATE);
         if (last.getString("items", "[]").length() < 3) {
             return; // nothing was played yet

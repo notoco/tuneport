@@ -22,10 +22,12 @@ import android.os.SystemClock;
 import android.util.Log;
 import androidx.media3.common.AudioAttributes;
 import androidx.media3.common.C;
+import androidx.media3.common.Format;
 import androidx.media3.common.ForwardingPlayer;
 import androidx.media3.common.MediaItem;
 import androidx.media3.common.MediaMetadata;
 import androidx.media3.common.Metadata;
+import androidx.media3.common.MimeTypes;
 import androidx.media3.common.PlaybackException;
 import androidx.media3.common.PlaybackParameters;
 import androidx.media3.common.Player;
@@ -35,8 +37,10 @@ import androidx.media3.datasource.DataSpec;
 import androidx.media3.datasource.DefaultDataSource;
 import androidx.media3.datasource.DefaultHttpDataSource;
 import androidx.media3.datasource.ResolvingDataSource;
+import androidx.media3.exoplayer.DecoderReuseEvaluation;
 import androidx.media3.exoplayer.DefaultRenderersFactory;
 import androidx.media3.exoplayer.ExoPlayer;
+import androidx.media3.exoplayer.analytics.AnalyticsListener;
 import androidx.media3.exoplayer.audio.AudioSink;
 import androidx.media3.exoplayer.audio.DefaultAudioSink;
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory;
@@ -64,6 +68,7 @@ import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.ConcurrentHashMap;
@@ -180,6 +185,35 @@ public class PlayerService extends MediaLibraryService {
     private int current;
     private int reopened;
 
+    private static volatile Format format; // of what comes from the net or the file
+    private final BroadcastReceiver charger = new BroadcastReceiver() {
+        @Override
+        public void onReceive(Context context, Intent intent) {
+            Car.show(context);
+        }
+    };
+
+    /** For the display: {codec, channels, rate, bits}, "null" when nothing is known. */
+    static String format() throws JSONException {
+        Format now = format;
+        if (now == null || now.sampleMimeType == null) {
+            return "null";
+        }
+        String codec = switch (now.sampleMimeType) {
+            case MimeTypes.AUDIO_MPEG -> "MP3";
+            case MimeTypes.AUDIO_AAC -> "AAC";
+            case MimeTypes.AUDIO_FLAC -> "FLAC";
+            case MimeTypes.AUDIO_OPUS -> "OPUS";
+            case MimeTypes.AUDIO_VORBIS -> "OGG";
+            case MimeTypes.AUDIO_ALAC -> "ALAC";
+            case MimeTypes.AUDIO_RAW -> "WAV";
+            default -> now.sampleMimeType.replaceFirst("^audio/(x-)?", "").toUpperCase(Locale.ROOT);
+        };
+        // The newer kinds of AAC tell of half the rate and one channel; what is decoded is the truth.
+        return new JSONObject().put("codec", codec).put("channels", spectrum.channels > 0 ? spectrum.channels : Math.max(0, now.channelCount))
+                .put("rate", spectrum.rate > 0 ? spectrum.rate : Math.max(0, now.sampleRate)).put("bits", Math.max(0, Math.round(now.bitrate / 1000f))).toString();
+    }
+
     @Override
     public void onCreate() {
         super.onCreate();
@@ -204,6 +238,12 @@ public class PlayerService extends MediaLibraryService {
                 .build();
         muted = false;
         player.addListener(new Watcher());
+        player.addAnalyticsListener(new AnalyticsListener() {
+            @Override
+            public void onAudioInputFormatChanged(EventTime time, Format heard, DecoderReuseEvaluation reuse) {
+                format = heard;
+            }
+        });
         options.registerOnSharedPreferenceChangeListener(optionsChanged);
         useOptions(LEVEL);
         useOptions(TIME_SHIFT);
@@ -214,6 +254,7 @@ public class PlayerService extends MediaLibraryService {
         pictures = new Pictures(this);
         library = new Library(this);
         registerReceiver(carWatch, new IntentFilter("androidx.car.app.connection.action.CAR_CONNECTION_UPDATED"), Context.RECEIVER_EXPORTED);
+        registerReceiver(charger, new IntentFilter(Intent.ACTION_POWER_CONNECTED));
         askCar();
         session = new MediaLibrarySession.Builder(this, new LivePlayer(player), new Callback()).setBitmapLoader(new CacheBitmapLoader(pictures)).setSessionActivity(open).build();
     }
@@ -772,6 +813,8 @@ public class PlayerService extends MediaLibraryService {
         recordable = false;
         options.unregisterOnSharedPreferenceChangeListener(optionsChanged);
         unregisterReceiver(carWatch);
+        unregisterReceiver(charger);
+        format = null;
         getSystemService(ConnectivityManager.class).unregisterNetworkCallback(networks);
         worker.shutdownNow();
         reader.shutdownNow();

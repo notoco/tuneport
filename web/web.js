@@ -42,6 +42,8 @@ let among = [];
 const currentItem = () => current;
 const soundNow = () => [];
 const position = () => 0;
+const volumeNow = () => ({step: player.muted ? 0 : Math.round(state.volume * 20), steps: 20});
+const calendarNow = () => ({count: state.favorites.length, at: state.favorites.findIndex(({id}) => id === current?.id)});
 const clock = (time) => Math.floor(time / 60000) + ':' + String(Math.floor(time / 1000) % 60).padStart(2, '0');
 const underTitle = (item) => player.waiting ? t('Łączę…') : item.place || '';
 const save = () => localStorage.setItem(KEPT, JSON.stringify({favorites: state.favorites, volume: state.volume}));
