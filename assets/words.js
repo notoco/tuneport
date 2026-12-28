@@ -5,7 +5,7 @@
 const english = (() => {
     let chosen = '';
     try {
-        chosen = JSON.parse(localStorage.getItem('state'))?.options?.language;
+        chosen = JSON.parse(localStorage.getItem('state'))?.options?.language ?? JSON.parse(localStorage.getItem('tuneport-web'))?.language; // the app, the page on GitHub
     } catch (error) {
         console.error(error);
     }

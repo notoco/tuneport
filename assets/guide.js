@@ -58,7 +58,7 @@ async function askGuide(address = '/guide') { // the page on GitHub has a file i
         list.map(([from, to, title, about]) => ({from: from * 60000, to: to * 60000, title: guideText(title), about: guideText(about)}))]));
 }
 
-const programmeOf = (station) => state.options.guide && guide.by.get(guideKey(station.name)) || [];
+const programmeOf = (station) => state.options.guide && !station.country && guide.by.get(guideKey(station.name)) || [];
 const onAir = (station, now = Date.now()) => programmeOf(station).find(({from, to}) => from <= now && now < to);
 const hourOf = (time) => new Date(time).toLocaleTimeString(LOCALE, {hour: '2-digit', minute: '2-digit'});
 

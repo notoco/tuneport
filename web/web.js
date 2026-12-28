@@ -10,6 +10,10 @@ Object.assign(ENGLISH, {
     'Listy stacji: {} i {}. Nazwy i loga należą do stacji.': 'Station lists: {} and {}. Names and logos belong to the stations.',
     'Głośność': 'Volume',
     'Wszystkie': 'All',
+    'Jak w przeglądarce': 'Same as the browser',
+    'Kraj': 'Country',
+    'Pobieram stacje…': 'Loading stations…',
+    'Nie udało się pobrać stacji z tego kraju': 'The stations of this country could not be loaded',
     'Nie ma takiej stacji': 'No such station',
     'Zainstaluj na komputerze': 'Install on the computer',
     'Własne okno i ikona, bez pasków przeglądarki.': 'A window and an icon of its own, without the bars of the browser.',
@@ -49,7 +53,7 @@ function kept() {
 
 const android = undefined;
 const screenName = 'zegar';
-const state = {favorites: [], volume: 1, style: 'tower', glow: 'turquoise', accent: 'green', options: {theme: 'tower', guide: true, glow: 'turquoise', wholeAfter: 0}, ...kept()}; // the display is the tower's in every style
+const state = {favorites: [], volume: 1, language: '', country: '', style: 'tower', glow: 'turquoise', accent: 'green', options: {theme: 'tower', guide: true, glow: 'turquoise', wholeAfter: 0}, ...kept()}; // the display is the tower's in every style
 const player = {playing: false, waiting: false, muted: false, duration: 0};
 const sources = {radio: null, track: null}; // what each played before the other one took over: {item, among, position}
 const shifted = null;
@@ -69,7 +73,7 @@ const numbered = () => current?.kind === 'track' ? among : state.favorites;
 const calendarNow = () => ({count: numbered().length, at: numbered().findIndex(({id}) => id === current?.id)});
 const clock = (time) => Math.floor(time / 60000) + ':' + String(Math.floor(time / 1000) % 60).padStart(2, '0');
 const underTitle = (item) => player.waiting ? t('Łączę…') : item.kind === 'radio' && onAir(item)?.title || item.place || '';
-const save = () => localStorage.setItem(KEPT, JSON.stringify({favorites: state.favorites, volume: state.volume, style: state.style, glow: state.glow, accent: state.accent}));
+const save = () => localStorage.setItem(KEPT, JSON.stringify({favorites: state.favorites, volume: state.volume, style: state.style, glow: state.glow, accent: state.accent, language: state.language, country: state.country}));
 
 // ---- building the page ----
 
@@ -342,14 +346,19 @@ function tryNext(left) {
 const linkName = (id) => id.replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '');
 const linkTo = (station) => '#' + linkName(station.id);
 
-function followLink() {
+async function followLink() {
     let name = location.hash.slice(1);
     try {
         name = decodeURIComponent(name);
     } catch (error) {
         console.error(error); // a broken link is looked up as it is
     }
-    const station = name && stations.find(({id}) => linkName(id) === name.toLowerCase());
+    const find = () => [...stations, ...polish].find(({id}) => linkName(id) === name.toLowerCase());
+    const code = name.slice(0, 2).toUpperCase();
+    if (name && !find() && name[2] === '-' && COUNTRIES.includes(code) && code !== country) {
+        await openCountry(code);
+    }
+    const station = name && find();
     if (station && station.id !== current?.id) {
         if (player.playing || current?.kind === 'track') {
             play(station, stations);
@@ -393,6 +402,7 @@ function toggle() {
 
 const isFavorite = (id) => state.favorites.some((one) => one.id === id);
 let stations = [];
+let polish = []; // from the page itself; those of other countries come straight from Radio Browser when asked for
 let shown = PORTION;
 let sought = '';
 let category = 'popular';
@@ -510,6 +520,53 @@ for (const name of ['pointerup', 'pointercancel']) {
     });
 }
 
+// ---- other countries ----
+
+const COUNTRIES = 'US DE FR BR GB CN RU GR IT MX ES AU CA CO NL AR PL IN RO TR CL CH AE PH ID BE PT PE VE RS AT BG HU UA UY CZ EC HR DK SE IE NZ ZA KW UG NO IL BA TW GH DO LV FI NP SK BO JP PY SI TH KE HN EE LB LT AL MD NG DZ AF MY EG SV GT KR LK CY PK PA ZM MA HK SG NI TZ AO JM MW BY SN SA TN CR HT CI MK ME KZ'.split(' '); // with 50 stations or more
+const countryNames = new Intl.DisplayNames([LOCALE], {type: 'region'});
+const direct = async (address) => {
+    const reply = await fetch(address, {signal: AbortSignal.timeout(12000)});
+    if (!reply.ok) {
+        throw new Error('HTTP ' + reply.status);
+    }
+    return reply.text();
+};
+// Many in Poland have a browser in English, so the clock is asked too.
+const homeCountry = () => {
+    const [, region] = navigator.language.match(/-([A-Z]{2})$/) || [];
+    return !english || Intl.DateTimeFormat().resolvedOptions().timeZone === 'Europe/Warsaw' || !COUNTRIES.includes(region) ? 'PL' : region;
+};
+let country = 'PL';
+const countryList = make('select', {class: 'chip country', title: t('Kraj'), 'aria-label': t('Kraj'), onchange: ({target}) => {
+    state.country = target.value;
+    save();
+    target.blur(); // so the arrows go back to the radio
+    openCountry(target.value);
+}}, ['PL', ...COUNTRIES.filter((code) => code !== 'PL').sort((one, other) => countryNames.of(one).localeCompare(countryNames.of(other), LOCALE))].map((code) => make('option', {value: code}, countryNames.of(code))));
+
+async function openCountry(code) {
+    countryList.value = country = code;
+    category = 'popular';
+    shown = PORTION;
+    stations = code === 'PL' ? polish : [];
+    nothing.textContent = code === 'PL' ? t('Nic nie pasuje.') : t('Pobieram stacje…');
+    drawStations();
+    if (code === 'PL') {
+        return;
+    }
+    let found = [];
+    try {
+        found = (await countryStations(code, direct)).filter((station) => addressesFor(station).length);
+    } catch (error) {
+        console.error(error);
+    }
+    if (country === code) { // another may have been chosen since
+        stations = found;
+        nothing.textContent = found.length ? t('Nic nie pasuje.') : t('Nie udało się pobrać stacji z tego kraju');
+        drawStations();
+    }
+}
+
 function drawStations() {
     const words = plain(sought).split(/\s+/).filter(Boolean);
     const list = words.length ? stations.filter(({name, place}) => words.every((word) => plain(name + ' ' + (place || '')).includes(word)))
@@ -523,7 +580,7 @@ function drawStations() {
         more = shown < list.length ? more : null;
         show();
     } : null;
-    nothing.hidden = list.length > 0 || !stations.length;
+    nothing.hidden = list.length > 0;
     show();
 }
 
@@ -586,6 +643,8 @@ function drawSettings() {
         make('h2', {}, t('Styl strony')), make('div', {class: 'chips'}, STYLES.map(([value, label, sign]) =>
             make('button', {class: value === state.style ? 'chip on' : 'chip', 'aria-pressed': String(value === state.style), onclick: () => set('style', value)}, icon(sign), label))),
         ['tower', 'amp'].includes(state.style) ? [] : swatches(t('Kolor akcentu'), 'accent', Object.entries(ACCENTS)),
+        make('h2', {}, t('Język')), make('div', {class: 'chips'}, [['', t('Jak w przeglądarce')], ['pl', 'Polski'], ['en', 'English']].map(([value, label]) =>
+            make('button', {class: value === state.language ? 'chip on' : 'chip', 'aria-pressed': String(value === state.language), onclick: () => { state.language = value; save(); location.reload(); }}, label))),
         make('h2', {}, t('Klawisze')), make('p', {class: 'soft small'}, t('Spacja: graj i pauza. Strzałki w bok: stacja albo utwór, w górę i w dół: głośność. M: wycisz. 1–9: numer z kwadratu.')),
         installing ? [make('div', {class: 'chips'}, make('button', {class: 'chip', onclick: () => installing.prompt()}, icon('download'), t('Zainstaluj na komputerze'))), make('p', {class: 'soft small'}, t('Własne okno i ikona, bez pasków przeglądarki.'))] : []].flat());
 }
@@ -617,7 +676,7 @@ const KEYS = {
 
 function onKey(event) {
     const {key, target} = event;
-    const typed = target.matches?.('input[type=search]');
+    const typed = target.matches?.('input[type=search], select');
     const own = target.matches?.('button, a') ? key === ' ' : target === slider && key.startsWith('Arrow'); // what the browser does with them itself
     if (typed || own || event.ctrlKey || event.altKey || event.metaKey || event.repeat && !/^Arrow(Up|Down)$/.test(key)) {
         return;
@@ -655,7 +714,7 @@ function build() {
         towerKeys, seek, settings,
         make('h2', {}, t('Ulubione')), lovedNone, loved,
         make('h2', {}, t('Płyty')), discKeys, make('p', {class: 'soft small'}, t('Możesz też przeciągnąć katalog na stronę. Pliki zostają na tym komputerze.')), discs,
-        make('div', {class: 'field'}, icon('search'), make('input', {type: 'search', placeholder: t('Szukaj stacji'), 'aria-label': t('Szukaj stacji'), oninput: ({target}) => { sought = target.value; shown = PORTION; drawStations(); }})),
+        make('div', {class: 'field'}, icon('search'), make('input', {type: 'search', placeholder: t('Szukaj stacji'), 'aria-label': t('Szukaj stacji'), oninput: ({target}) => { sought = target.value; shown = PORTION; drawStations(); }}), countryList),
         chips, others, nothing, end,
         make('footer', {class: 'small'},
             make('p', {}, link('https://github.com/notoco/tuneport/releases/latest/download/tuneport.apk', t('Aplikacja na Androida') + ' ' + VERSIONS.app), ' · ', link('https://github.com/notoco/tuneport', t('Kod źródłowy')),
@@ -683,15 +742,20 @@ async function begin() {
             navigator.mediaSession.setActionHandler(name, does);
         }
     }
-    stations = await (await fetch('stations.json')).json();
+    stations = polish = await (await fetch('stations.json')).json();
     // A favorite keeps what was known of it when it was added; the list may know better by now.
     state.favorites = state.favorites.map((one) => stations.find(({id}) => id === one.id) || one);
     drawFavorites();
-    drawStations();
-    followLink();
+    const home = state.country || homeCountry();
+    if (home === 'PL') {
+        drawStations();
+    } else {
+        openCountry(home).catch(console.error);
+    }
+    followLink().catch(console.error);
     readAir().catch(console.error); // without it the display shows the date
     setInterval(() => readAir().catch(console.error), 60000);
-    addEventListener('hashchange', followLink);
+    addEventListener('hashchange', () => followLink().catch(console.error));
     const near = new IntersectionObserver(([one]) => one.isIntersecting && more?.(), {rootMargin: '900px'});
     near.observe(end);
     // The end may stay near after a portion, and then the observer says nothing.

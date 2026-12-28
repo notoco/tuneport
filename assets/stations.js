@@ -16,11 +16,11 @@ async function fetchText(address) {
     return reply.text();
 }
 
-async function radioBrowser(path) {
+async function radioBrowser(path, load = fetchText) {
     let last;
     for (const server of SERVERS) {
         try {
-            return JSON.parse(await fetchText(server + '/json/stations/' + path));
+            return JSON.parse(await load(server + '/json/stations/' + path));
         } catch (error) {
             last = error;
         }
@@ -133,7 +133,7 @@ function addressesOf(streams) {
     return {urls, light: lightest && lightest.url !== urls[0] && !urls[0].includes('.m3u8') ? lightest.url : ''};
 }
 
-function joinStations(entries) {
+function joinStations(entries, knownOnes = KNOWN) {
     const byKey = new Map();
     const channels = new Set();
     for (const entry of entries) {
@@ -142,7 +142,7 @@ function joinStations(entries) {
             continue;
         }
         const key = keyOf(name);
-        const known = KNOWN.find(([words]) => words.test(key));
+        const known = knownOnes.find(([words]) => words.test(key));
         const id = known ? plain(known[1]) : key;
         const channel = channelOf(entry.url);
         let station = byKey.get(id);
@@ -195,6 +195,12 @@ async function downloadStations() {
         ...GITHUB_LISTS.map((address) => fetchText(address).then(readPlaylist).catch(() => [])),
     ]);
     return addLogos(joinStations([...browser.map(fromBrowser), ...lists.flat()]));
+}
+
+// The popular stations of another country. Their ids have its code, as many a name is met in more than one.
+async function countryStations(code, load) {
+    const found = await radioBrowser(`search?countrycode=${code}&hidebroken=true&is_https=true&order=clickcount&reverse=true&limit=1000`, load);
+    return joinStations(found.map(fromBrowser), []).map((station) => ({...station, id: code.toLowerCase() + ' ' + station.id, country: code, cats: station.cats.filter((cat) => cat !== 'disco')})); // disco polo is only ours
 }
 
 // Any country, for the search.

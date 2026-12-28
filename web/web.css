@@ -39,3 +39,7 @@ footer a { color: var(--accent); }
 .sources-row svg { width: 1.3rem; height: 1.3rem; }
 #view > .seek { max-width: 46rem; margin: -.4rem auto 1rem; }
 #view > .seek input { height: 2rem; }
+.field:has(.country) { display: flex; gap: .5rem; }
+.field input { flex: 1; min-width: 0; }
+.country { flex: none; width: 13rem; border: 0; color: inherit; font-family: inherit; cursor: pointer; }
+.country option { background: var(--card); color: var(--ink); }

@@ -28,6 +28,10 @@ function glyph(sign) {
     return columns;
 }
 
+// The display has only Latin letters, so names in Cyrillic and Greek are spelled with them.
+const SPELLED = {А: 'A', Б: 'B', В: 'V', Г: 'G', Д: 'D', Е: 'E', Ё: 'E', Ж: 'ZH', З: 'Z', И: 'I', Й: 'J', К: 'K', Л: 'L', М: 'M', Н: 'N', О: 'O', П: 'P', Р: 'R', С: 'S', Т: 'T', У: 'U', Ф: 'F', Х: 'H', Ц: 'C', Ч: 'CH', Ш: 'SH', Щ: 'SCH', Ъ: '', Ы: 'Y', Ь: '', Э: 'E', Ю: 'YU', Я: 'YA', І: 'I', Ї: 'I', Є: 'E', Ґ: 'G', Ј: 'J', Љ: 'LJ', Њ: 'NJ', Ћ: 'C', Ђ: 'DJ', Џ: 'DZ', Α: 'A', Β: 'V', Γ: 'G', Δ: 'D', Ε: 'E', Ζ: 'Z', Η: 'I', Θ: 'TH', Ι: 'I', Κ: 'K', Λ: 'L', Μ: 'M', Ν: 'N', Ξ: 'X', Ο: 'O', Π: 'P', Ρ: 'R', Σ: 'S', Τ: 'T', Υ: 'Y', Φ: 'F', Χ: 'CH', Ψ: 'PS', Ω: 'O'};
+const spelled = (text) => text.toUpperCase().replace(/[\p{Script=Cyrillic}\p{Script=Greek}]/gu, (sign) => SPELLED[sign] ?? SPELLED[sign.normalize('NFD')[0]] ?? '');
+
 const forDots = (text) => [...text.toUpperCase().replace(/[–—]/g, '-').replace(/[’‘`]/g, "'").replace(/[„”“]/g, '"').replace(/…/g, '...')]
     .map((sign) => GLYPHS[sign] || MARKED[sign] ? sign : sign.normalize('NFD')[0]).join('');
 
@@ -94,7 +98,7 @@ function segments(pen, text, right, top, height, lit, unlit) {
 
 // Text longer than its window goes on by whole letters, as it did.
 function dotText(pen, text, {x, y, pitch, signs}, color, time) {
-    let shown = forDots(text);
+    let shown = forDots(spelled(text));
     if (shown.length > signs) {
         const round = shown + '    ';
         const from = Math.max(0, Math.floor(time / 300) % (round.length + 5) - 5);
