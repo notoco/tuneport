@@ -15,6 +15,7 @@ W przeglądarce, tylko ulubione stacje i LCD: [notoco.github.io/tuneport](https:
 - `src/.../TimeShift.java` – cofanie radia (opcja): ostatnie 3 minuty stacji w pamięci, zwalniane przy zmianie stacji i wyłączeniu.
   Także dziury w zasięgu: gdy dźwięk ucichnie, obok starego połączenia powstaje drugie, zszywane z pamięcią w miejscu, gdzie oba mają te same bajty
 - `src/.../CarStart.java` – granie po połączeniu z wybranym urządzeniem Bluetooth (opcja)
+- `src/.../Car.java` – LCD na wierzchu, gdy połączy się auto i telefon się ładuje (opcja; Android wymaga do tego zgody na wyświetlanie nad innymi aplikacjami)
 - `src/.../Updates.java`, `assets/updates.js` – nowe wersje z wydań na GitHubie: sprawdzanie raz na dobę (opcja), lista zmian i instalacja jednym stuknięciem
 - `assets/remote.js` – Android TV: ramka przesuwana strzałkami pilota; ta sama aplikacja działa na telefonie i telewizorze
 - `assets/words.js`, `english.js`, `src/.../Words.java` – język polski i angielski; `python3 test/words.py` sprawdza, czego brakuje w słowniku
