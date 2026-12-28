@@ -6,6 +6,12 @@ Apka na Androida (10+) i Android TV: polskie radia z kafelków i muzyka z katalo
 
 W przeglądarce na komputerze, także ze stacjami z innych krajów: [notoco.github.io/tuneport](https://notoco.github.io/tuneport/)
 
+![LCD z radiem](docs/lcd.webp)
+
+<img src="docs/radio.webp" alt="Lista stacji" width="31%"> <img src="docs/cd.webp" alt="LCD z płytą" width="66%">
+
+![Motyw wzmacniacza z lat 70.](docs/wzmacniacz.webp)
+
 `./build.sh` buduje `build/tuneport.apk`, `./build.sh install` od razu instaluje przez adb.
 `./build.sh test` instaluje osobną apkę testową (`pl.domowe.tuneport.test`).
 `python3 test/serve.py` uruchamia stronę apki w przeglądarce na komputerze (radio gra, muzyki z telefonu nie ma).
@@ -30,4 +36,4 @@ potem ⋮ → Ustawienia programisty → „Nieznane źródła”.
 ## Licencja
 
 Kod: MIT (`LICENSE`). Czcionki: SIL OFL, ikony: Tabler Icons, MIT, odtwarzacz: AndroidX Media3, Apache 2.0.
-Nazwy i loga stacji należą do ich właścicieli; w repozytorium są tylko ich adresy.
+Nazwy i loga stacji należą do ich właścicieli; w repozytorium są tylko ich adresy i to, co widać na zrzutach ekranu.

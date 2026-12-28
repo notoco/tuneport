@@ -1,0 +1,25 @@
+# Once a week: the stations of the page, checked and written to web/stations.json. The daily run of pages.yml publishes them.
+name: Stations
+on:
+  schedule:
+    - cron: '10 0 * * 1'
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  stations:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install --quiet pillow
+      - run: |
+          python3 test/serve.py & sleep 2
+          sh test/make-list.sh
+          python3 test/make-web.py
+      - run: |
+          git diff --quiet web/stations.json && exit 0
+          git config user.name github-actions
+          git config user.email 41898282+github-actions[bot]@users.noreply.github.com
+          git commit -m "Page: stations of the week" web/stations.json
+          git push

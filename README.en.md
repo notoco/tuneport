@@ -6,6 +6,12 @@ An app for Android (10+) and Android TV: Polish radio stations as tiles, and mus
 
 In the browser on a computer, also with stations of other countries: [notoco.github.io/tuneport](https://notoco.github.io/tuneport/)
 
+![The LCD with the radio](docs/lcd.webp)
+
+<img src="docs/radio.webp" alt="The list of stations" width="31%"> <img src="docs/cd.webp" alt="The LCD with a record" width="66%">
+
+![The look of a 70s amplifier](docs/wzmacniacz.webp)
+
 `./build.sh` builds `build/tuneport.apk`, `./build.sh install` also installs it over adb.
 `./build.sh test` installs a separate test app (`pl.domowe.tuneport.test`).
 `python3 test/serve.py` opens the page of the app in a browser on a computer (the radio plays, there is no music from the phone).
@@ -30,4 +36,4 @@ then ⋮ → Developer settings → “Unknown sources”.
 ## Licence
 
 Code: MIT (`LICENSE`). Fonts: SIL OFL, icons: Tabler Icons, MIT, player: AndroidX Media3, Apache 2.0.
-Names and logos of stations belong to their owners; the repository holds only their addresses.
+Names and logos of stations belong to their owners; the repository holds only their addresses and what the screenshots show.

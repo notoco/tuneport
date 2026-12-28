@@ -14,10 +14,10 @@ import xml.etree.ElementTree
 ASSETS = pathlib.Path(__file__).resolve().parent.parent / "assets"
 HOSTS = ("raw.githubusercontent.com", "api.github.com", "api.deezer.com", "itunes.apple.com", "lrclib.net")
 # What make-logos.py needs from the page: the key of each name in the other databases, counted in one place.
-KEYS = b"""<!doctype html><meta charset=utf-8><pre id=out></pre><script src=stations.js></script>
+KEYS = b"""<!doctype html><meta charset=utf-8><pre id=out></pre><script src=english.js></script><script src=words.js></script><script src=stations.js></script>
 <script>fetch('/names').then((r) => r.json()).then((all) => { out.textContent = JSON.stringify(all.map((name) => {
     const key = keyOf(tidyName(name)), known = KNOWN.find(([words]) => words.test(key)); return known ? plain(known[1]) : key; })); })</script>"""
-BUILD = b"""<!doctype html><meta charset=utf-8><pre id=out></pre><script src=stations.js></script>
+BUILD = b"""<!doctype html><meta charset=utf-8><pre id=out></pre><script src=english.js></script><script src=words.js></script><script src=stations.js></script>
 <script>downloadStations().then((all) => { out.textContent = JSON.stringify(all); document.title = 'done'; })</script>"""
 
 

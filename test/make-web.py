@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Makes web/stations.json: the stations of assets/stations.json that answer over https, as a page from GitHub may play no others."""
+"""Makes web/stations.json: the stations of assets/stations.json that answer over https, as a page from GitHub may play no others.
+A station the page already has stays as long as the databases know it: some do not answer abroad, where GitHub runs this."""
 import concurrent.futures
 import io
 import json
@@ -73,5 +74,11 @@ def marked(station):
 stations = json.loads((ROOT / 'assets/stations.json').read_text())
 with concurrent.futures.ThreadPoolExecutor(60) as pool:
     found = list(pool.map(marked, [one for one in pool.map(playable, stations) if one]))
+before = json.loads((ROOT / 'web/stations.json').read_text())
+place = {station['id']: index for index, station in enumerate(stations)}
+playing = {station['id'] for station in found}
+kept = [station for station in before if station['id'] in place and station['id'] not in playing]
+found = sorted(found + kept, key=lambda station: place[station['id']])
+assert len(found) > .85 * len(before), f'{len(found)} instead of {len(before)}: something is wrong with the databases'
 (ROOT / 'web/stations.json').write_text(json.dumps(found, ensure_ascii=False, separators=(',', ':')) + '\n')
-print(len(found), 'z', len(stations))
+print(len(found), 'z', len(stations), '- zostały mimo ciszy:', len(kept))
