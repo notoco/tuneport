@@ -8,11 +8,23 @@ Radio i muzyka z telefonu w stylu wieży z lat 90. Na Androida 10 i nowsze oraz 
 
 <table>
   <tr>
-    <td colspan="2"><img src="docs/lcd.webp" alt="Wyświetlacz z grającą stacją"><br><sub><b>LCD</b>: stacja, piosenka, analizator widma i numery ulubionych</sub></td>
+    <td colspan="4" align="center"><img src="docs/lcd.webp" alt="LCD na pełnym ekranie: stacja, piosenka, analizator widma i numery ulubionych"><br><sub><b>LCD na pełnym ekranie</b>: stacja, piosenka, analizator widma i numery ulubionych</sub></td>
   </tr>
   <tr>
-    <td width="32%"><img src="docs/radio.webp" alt="Kafelki stacji"><br><sub><b>Radio</b>: stacje w kafelkach i kategoriach</sub></td>
-    <td><img src="docs/cd.webp" alt="Wyświetlacz z grającą płytą"><br><sub><b>CD</b>: muzyka z telefonu, katalog to płyta</sub><br><br><img src="docs/wzmacniacz.webp" alt="Wskaźniki wychyłowe"><br><sub><b>Wzmacniacz z lat 70.</b>: drugi motyw, ze wskaźnikami VU</sub></td>
+    <td align="center" width="25%"><img src="docs/odtwarzacz-wieza.webp" alt="Odtwarzacz: wieża z lat 90."><br><sub><b>Odtwarzacz</b>: wieża z lat 90.</sub></td>
+    <td align="center" width="25%"><img src="docs/odtwarzacz-wzmacniacz.webp" alt="Odtwarzacz: wzmacniacz z lat 70."><br><sub><b>Odtwarzacz</b>: wzmacniacz z lat 70.</sub></td>
+    <td align="center" width="25%"><img src="docs/odtwarzacz-jasny.webp" alt="Odtwarzacz: jasny"><br><sub><b>Odtwarzacz</b>: jasny</sub></td>
+    <td align="center" width="25%"><img src="docs/odtwarzacz-ciemny.webp" alt="Odtwarzacz: ciemny"><br><sub><b>Odtwarzacz</b>: ciemny</sub></td>
+  </tr>
+  <tr>
+    <td align="center" width="25%"><img src="docs/radio.webp" alt="Radio: wieża"><br><sub><b>Radio</b>: wieża</sub></td>
+    <td align="center" width="25%"><img src="docs/radio-wzmacniacz.webp" alt="Radio: wzmacniacz"><br><sub><b>Radio</b>: wzmacniacz</sub></td>
+    <td align="center" width="25%"><img src="docs/radio-jasny.webp" alt="Radio: jasny"><br><sub><b>Radio</b>: jasny</sub></td>
+    <td align="center" width="25%"><img src="docs/lcd-pion.webp" alt="LCD: telefon w pionie"><br><sub><b>LCD</b>: telefon w pionie</sub></td>
+  </tr>
+  <tr>
+    <td colspan="2" align="center"><img src="docs/cd.webp" alt="LCD z płytą: muzyka z telefonu, katalog to płyta"><br><sub><b>LCD z płytą</b>: muzyka z telefonu, katalog to płyta</sub></td>
+    <td colspan="2" align="center"><img src="docs/wzmacniacz.webp" alt="LCD wzmacniacza: wskaźniki VU"><br><sub><b>LCD wzmacniacza</b>: wskaźniki VU</sub></td>
   </tr>
 </table>
 

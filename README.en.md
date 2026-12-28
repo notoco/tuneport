@@ -8,11 +8,23 @@ Radio and the music on your phone, in the style of a 90s hi-fi tower. For Androi
 
 <table>
   <tr>
-    <td colspan="2"><img src="docs/lcd.webp" alt="The display with a station playing"><br><sub><b>LCD</b>: the station, the song, a spectrum analyser and the numbers of favourites</sub></td>
+    <td colspan="4" align="center"><img src="docs/lcd.webp" alt="LCD on the full screen: the station, the song, a spectrum analyser and the numbers of favourites"><br><sub><b>LCD on the full screen</b>: the station, the song, a spectrum analyser and the numbers of favourites</sub></td>
   </tr>
   <tr>
-    <td width="32%"><img src="docs/radio.webp" alt="Tiles of stations"><br><sub><b>Radio</b>: stations as tiles, by category</sub></td>
-    <td><img src="docs/cd.webp" alt="The display with a record playing"><br><sub><b>CD</b>: music from the phone, a folder is a record</sub><br><br><img src="docs/wzmacniacz.webp" alt="VU needles"><br><sub><b>A 70s amplifier</b>: the other look, with VU meters</sub></td>
+    <td align="center" width="25%"><img src="docs/odtwarzacz-wieza.webp" alt="Player: 90s tower"><br><sub><b>Player</b>: 90s tower</sub></td>
+    <td align="center" width="25%"><img src="docs/odtwarzacz-wzmacniacz.webp" alt="Player: 70s amplifier"><br><sub><b>Player</b>: 70s amplifier</sub></td>
+    <td align="center" width="25%"><img src="docs/odtwarzacz-jasny.webp" alt="Player: light"><br><sub><b>Player</b>: light</sub></td>
+    <td align="center" width="25%"><img src="docs/odtwarzacz-ciemny.webp" alt="Player: dark"><br><sub><b>Player</b>: dark</sub></td>
+  </tr>
+  <tr>
+    <td align="center" width="25%"><img src="docs/radio.webp" alt="Radio: tower"><br><sub><b>Radio</b>: tower</sub></td>
+    <td align="center" width="25%"><img src="docs/radio-wzmacniacz.webp" alt="Radio: amplifier"><br><sub><b>Radio</b>: amplifier</sub></td>
+    <td align="center" width="25%"><img src="docs/radio-jasny.webp" alt="Radio: light"><br><sub><b>Radio</b>: light</sub></td>
+    <td align="center" width="25%"><img src="docs/lcd-pion.webp" alt="LCD: upright phone"><br><sub><b>LCD</b>: upright phone</sub></td>
+  </tr>
+  <tr>
+    <td colspan="2" align="center"><img src="docs/cd.webp" alt="LCD with a record: music from the phone, a folder is a record"><br><sub><b>LCD with a record</b>: music from the phone, a folder is a record</sub></td>
+    <td colspan="2" align="center"><img src="docs/wzmacniacz.webp" alt="LCD of the amplifier: VU meters"><br><sub><b>LCD of the amplifier</b>: VU meters</sub></td>
   </tr>
 </table>
 
