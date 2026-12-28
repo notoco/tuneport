@@ -9,6 +9,10 @@ Object.assign(ENGLISH, {
     'Listy stacji: {} i {}. Nazwy i loga należą do stacji.': 'Station lists: {} and {}. Names and logos belong to the stations.',
     'Głośność': 'Volume',
     'Wszystkie': 'All',
+    'Jak w systemie': 'Same as the system',
+    'Styl strony': 'Page style',
+    'Wieża': 'Tower',
+    'Wzmacniacz': 'Amplifier',
 });
 
 const [view, toastBox] = ['view', 'toast'].map((id) => document.getElementById(id));
@@ -29,7 +33,7 @@ function kept() {
 
 const android = undefined;
 const screenName = 'zegar';
-const state = {favorites: [], volume: 1, options: {theme: 'tower', glow: 'turquoise', wholeAfter: 0}, ...kept()};
+const state = {favorites: [], volume: 1, style: 'tower', glow: 'turquoise', accent: 'green', options: {theme: 'tower', glow: 'turquoise', wholeAfter: 0}, ...kept()}; // the display is the tower's in every style
 const player = {playing: false, waiting: false, muted: false};
 const shifted = null;
 const taped = null;
@@ -46,7 +50,7 @@ const volumeNow = () => ({step: player.muted ? 0 : Math.round(state.volume * 20)
 const calendarNow = () => ({count: state.favorites.length, at: state.favorites.findIndex(({id}) => id === current?.id)});
 const clock = (time) => Math.floor(time / 60000) + ':' + String(Math.floor(time / 1000) % 60).padStart(2, '0');
 const underTitle = (item) => player.waiting ? t('Łączę…') : item.place || '';
-const save = () => localStorage.setItem(KEPT, JSON.stringify({favorites: state.favorites, volume: state.volume}));
+const save = () => localStorage.setItem(KEPT, JSON.stringify({favorites: state.favorites, volume: state.volume, style: state.style, glow: state.glow, accent: state.accent}));
 
 // ---- building the page ----
 
@@ -373,16 +377,53 @@ function show() {
     }
 }
 
+// ---- the settings ----
+
+const STYLES = [['tower', t('Wieża'), 'radio'], ['amp', t('Wzmacniacz'), 'gauge'], ['auto', t('Jak w systemie'), 'device-desktop'], ['light', t('Jasny'), 'sun'], ['dark', t('Ciemny'), 'moon']];
+const lcd = make('div', {class: 'lcd'}, panelCanvas);
+const settings = make('section', {class: 'settings', hidden: true});
+const gear = make('button', {class: 'icon', title: t('Ustawienia'), 'aria-label': t('Ustawienia'), 'aria-expanded': 'false', onclick: () => {
+    settings.hidden = !settings.hidden;
+    gear.setAttribute('aria-expanded', String(!settings.hidden));
+    gear.classList.toggle('loved', !settings.hidden);
+    if (!settings.hidden) {
+        scrollTo({top: 0}); // they are under the display, which shows the colour at once
+    }
+}}, icon('settings'));
+const systemDark = matchMedia('(prefers-color-scheme: dark)');
+
+function applyStyle() {
+    const page = document.documentElement;
+    const {style} = state;
+    page.dataset.theme = style === 'tower' || style === 'dark' || style === 'auto' && systemDark.matches ? 'dark' : 'light';
+    page.classList.toggle('hifi', style === 'tower');
+    page.classList.toggle('amp', style === 'amp');
+    page.dataset.accent = state.accent;
+    page.dataset.glow = lcd.dataset.glow = state.options.glow = state.glow;
+    document.querySelector('meta[name=theme-color]').content = getComputedStyle(page).getPropertyValue('--ground').trim();
+}
+
+function drawSettings() {
+    const set = (name, value) => { state[name] = value; save(); applyStyle(); drawSettings(); };
+    const swatches = (title, name, colors) => [make('h2', {}, title), make('div', {class: 'swatches'}, colors.map(([value, label]) => make('button', {
+        class: 'swatch', ['data-' + name]: value, title: label, 'aria-label': label, 'aria-pressed': String(value === state[name]), onclick: () => set(name, value)}, make('i'))))];
+    settings.replaceChildren(...[swatches(t('Kolor wyświetlacza'), 'glow', GLOWS),
+        make('h2', {}, t('Styl strony')), make('div', {class: 'chips'}, STYLES.map(([value, label, sign]) =>
+            make('button', {class: value === state.style ? 'chip on' : 'chip', 'aria-pressed': String(value === state.style), onclick: () => set('style', value)}, icon(sign), label))),
+        ['tower', 'amp'].includes(state.style) ? [] : swatches(t('Kolor akcentu'), 'accent', Object.entries(ACCENTS))].flat());
+}
+
 function build() {
     const link = (href, text) => make('a', {href, rel: 'noopener'}, text);
     const [before, between, after] = t('Listy stacji: {} i {}. Nazwy i loga należą do stacji.', '\n', '\n').split('\n');
     panelCanvas.setAttribute('role', 'img');
     panelCanvas.setAttribute('aria-label', 'LCD');
     view.append(
-        make('header', {class: 'head'}, make('h1', {}, 'Tuneport')),
-        make('div', {class: 'lcd'}, panelCanvas),
+        make('header', {class: 'head'}, make('h1', {}, 'Tuneport'), gear),
+        lcd,
         make('div', {class: 'deck'}, back, main, ahead, make('div', {class: 'volume'}, mute,
             make('input', {type: 'range', min: 0, max: 1, step: .01, value: state.volume, 'aria-label': t('Głośność'), oninput: ({target}) => { state.volume = audio.volume = Number(target.value); hush(false); }, onchange: save}))),
+        settings,
         make('h2', {}, t('Ulubione')), lovedNone, loved,
         make('div', {class: 'field'}, icon('search'), make('input', {type: 'search', placeholder: t('Szukaj stacji'), 'aria-label': t('Szukaj stacji'), oninput: ({target}) => { sought = target.value; shown = PORTION; drawStations(); }})),
         chips, others, nothing, end,
@@ -392,6 +433,9 @@ function build() {
 }
 
 async function begin() {
+    systemDark.addEventListener('change', applyStyle);
+    applyStyle();
+    drawSettings();
     build();
     drawFavorites();
     document.fonts.load('10px Case').catch(() => {});

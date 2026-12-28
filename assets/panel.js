@@ -506,7 +506,7 @@ function drawPanel(time) {
     if (!width || !height) {
         return;
     }
-    const colors = getComputedStyle(document.documentElement);
+    const colors = getComputedStyle(panelCanvas);
     const color = (name) => name === 'dim' ? '#ffffff12' : name === 'print' ? '#c9d3dcb0' : colors.getPropertyValue(name).trim();
     const amp = state.options.theme === 'amp';
     const look = [width, height, Boolean(battery), Boolean(loudness), Math.floor(Math.max(0, calendarNow().at) / DAYS / DAYS), amp, color('--lit'), document.fonts.check('10px Case')].join();
