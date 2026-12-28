@@ -149,14 +149,16 @@ function drawSettings(node) {
     };
     const listed = under(state.listed ? t('Pobrana {}', new Date(state.listed).toLocaleDateString(LOCALE, {day: 'numeric', month: 'long'})) : t('Dołączona do apki'));
     let busy = false;
-    const refresh = async () => {
+    const home = under(countryNames.of(options.country));
+    const refresh = async (country = options.country) => {
         if (busy) {
             return;
         }
         busy = true;
         listed.textContent = t('Pobieram…');
         try {
-            await refreshStations();
+            await refreshStations(country);
+            home.textContent = countryNames.of(options.country);
             listed.textContent = t('Pobrana teraz, stacji: {}', stationList.all.length);
         } catch (error) {
             console.error(error);
@@ -191,12 +193,13 @@ function drawSettings(node) {
         coloured ? swatches(t('Kolor akcentu'), 'accent', Object.entries(ACCENTS), knownAccent(options.accent)) : '',
         make('h2', {}, t('Wielkość tekstu')), make('div', {class: 'chips'}, letters(.9, t('Mała')), letters(1, t('Zwykła')), letters(1.15, t('Duża')), letters(1.3, t('Bardzo duża'))),
         make('h2', {}, t('Język')), make('div', {class: 'chips'}, [['', t('Jak w telefonie')], ['pl', 'Polski'], ['en', 'English']].map(([value, label]) => chip(label, options.language === value, () => setLanguage(value)))),
-        section(t('Radio'), tiles('stations', t('Wielkość kafelków stacji')),
-            tick('timeShift', t('Cofanie radia'), t('Pamięta ostatnie 3 minuty stacji. Działa od następnego połączenia')),
+        section(t('Stacje'), tiles('stations', t('Wielkość kafelków stacji')),
+            row(t('Kraj stacji'), home, () => choose(t('Kraj stacji'), countryChoices(), options.country, refresh), 'world'),
+            row(t('Odśwież listę stacji'), listed, () => refresh(), 'refresh')),
+        section(t('Radio'), tick('timeShift', t('Cofanie radia'), t('Pamięta ostatnie 3 minuty stacji. Działa od następnego połączenia')),
             tick('songCovers', t('Okładka granej piosenki'), t('Wysyła wykonawcę i tytuł do Deezera')),
             tick('stock', t('Większy zapas na trasę'), t('Do 30 sekund dźwięku na dziury w zasięgu. Zanim się uzbiera, przez kilkanaście minut radio gra o 3% wolniej')),
-            tick('light', t('Oszczędzaj dane poza Wi-Fi'), t('Lżejszy strumień, jeśli stacja go ma. Działa od następnego połączenia')),
-            row(t('Odśwież listę stacji'), listed, refresh, 'refresh')),
+            tick('light', t('Oszczędzaj dane poza Wi-Fi'), t('Lżejszy strumień, jeśli stacja go ma. Działa od następnego połączenia'))),
         alarms && section(t('Budzik radiem'), row(t('Ustaw budzik'), alarmLabel, () => alarmSheet(showAlarm))),
         section(t('Program radiowy'), tickTile(t('Pokazuj program'), t('Co jest na antenie i co będzie potem, na osobnym ekranie, w odtwarzaczu i na LCD. Raz na dobę pobiera program z epg.ovh, około 0,1 MB'), options.guide, setGuide),
             options.guide && tick('guideAbout', t('Opisy audycji'), t('W programie stacji, jeśli audycja ma opis. Bez tego same nazwy')),

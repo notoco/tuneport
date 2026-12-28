@@ -197,9 +197,13 @@ async function downloadStations() {
     return addLogos(joinStations([...browser.map(fromBrowser), ...lists.flat()]));
 }
 
-// The popular stations of another country. Their ids have its code, as many a name is met in more than one.
-async function countryStations(code, load) {
-    const found = await radioBrowser(`search?countrycode=${code}&hidebroken=true&is_https=true&order=clickcount&reverse=true&limit=1000`, load);
+const COUNTRIES = 'US DE FR BR GB CN RU GR IT MX ES AU CA CO NL AR PL IN RO TR CL CH AE PH ID BE PT PE VE RS AT BG HU UA UY CZ EC HR DK SE IE NZ ZA KW UG NO IL BA TW GH DO LV FI NP SK BO JP PY SI TH KE HN EE LB LT AL MD NG DZ AF MY EG SV GT KR LK CY PK PA ZM MA HK SG NI TZ AO JM MW BY SN SA TN CR HT CI MK ME KZ'.split(' '); // with 50 stations or more
+const countryNames = new Intl.DisplayNames([LOCALE], {type: 'region'});
+const countryChoices = () => ['PL', ...COUNTRIES.filter((code) => code !== 'PL').sort((one, other) => countryNames.of(one).localeCompare(countryNames.of(other), LOCALE))].map((code) => [code, countryNames.of(code)]);
+
+// The popular stations of another country. Their ids have its code, as many a name is met in more than one. A page plays only https.
+async function countryStations(code, load, secure = true) {
+    const found = await radioBrowser(`search?countrycode=${code}&hidebroken=true${secure ? '&is_https=true' : ''}&order=clickcount&reverse=true&limit=1000`, load);
     return joinStations(found.map(fromBrowser), []).map((station) => ({...station, id: code.toLowerCase() + ' ' + station.id, country: code, cats: station.cats.filter((cat) => cat !== 'disco')})); // disco polo is only ours
 }
 

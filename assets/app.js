@@ -2,6 +2,7 @@
 
 const [view, tabs, now, sheet, shade, toastBox] = ['view', 'tabs', 'now', 'sheet', 'shade', 'toast'].map((id) => document.getElementById(id));
 const android = window.App;
+const onTv = Boolean(android?.tv?.()); // here, as the first screen may need it before remote.js is read
 
 // ---- building the page ----
 
@@ -74,7 +75,7 @@ const DEFAULTS = {
     sources: {}, // what the tuner and the CD played before the other one took over
     listed: 0, // when the list of stations was downloaded
     covers: {}, // folder -> {at, found, query}: covers looked for in the net
-    options: {theme: 'tower', accent: 'green', size: 1, stations: 1, records: 1, folder: '', hidden: [], covers: true, language: '', light: false, level: false, songCovers: true, shuffle: false, repeat: 0, sound: [0, 0, 0, 0, 0, 0, 0], spectrum: 'tower', glow: 'turquoise', timeLeft: false, timeShift: false, stock: false, resume: false, laser: false, guide: false, guideAbout: true, remind: false, alarm: {on: false, time: '07:00', days: [], once: 0, station: null, screen: true, level: 60, note: true}, updates: true, car: ['', ''], wholeAfter: 30, whole: 'zegar', phoneKey: false, map: '', front: false},
+    options: {country: 'PL', theme: 'tower', accent: 'green', size: 1, stations: 1, records: 1, folder: '', hidden: [], covers: true, language: '', light: false, level: false, songCovers: true, shuffle: false, repeat: 0, sound: [0, 0, 0, 0, 0, 0, 0], spectrum: 'tower', glow: 'turquoise', timeLeft: false, timeShift: false, stock: false, resume: false, laser: false, guide: false, guideAbout: true, remind: false, alarm: {on: false, time: '07:00', days: [], once: 0, station: null, screen: true, level: 60, note: true}, updates: true, car: ['', ''], wholeAfter: 30, whole: 'zegar', phoneKey: false, map: '', front: false},
 };
 
 function readState(text) {
@@ -956,12 +957,15 @@ async function loadStations() {
     } catch (error) {
         console.error(error);
     }
-    // A new edition of the app may bring a better list than the one downloaded before.
-    if (!stationList.all.length || state.edition !== EDITION) {
+    // A new edition of the app may bring a better list than the one downloaded before. It has only Polish stations.
+    const {country} = state.options;
+    const strange = (stationList.all[0]?.country || 'PL') !== country; // the choice came from a backup
+    if (!stationList.all.length || strange || country === 'PL' && state.edition !== EDITION) {
         stationList.all = await (await fetch('stations.json')).json();
         localStorage.removeItem('stations');
         updateFavorites();
         state.edition = EDITION;
+        state.listed = country === 'PL' ? state.listed : 0; // so the right list is downloaded soon
         save();
     }
     stationList.all = withOwn(stationList.all);
@@ -976,10 +980,14 @@ function updateFavorites() {
 stationList.ready = loadStations();
 tellCar(5000);
 
-async function refreshStations() {
-    const fresh = await downloadStations();
-    if (fresh.length < 300) {
+async function refreshStations(country = state.options.country) {
+    const fresh = await (country === 'PL' ? downloadStations() : countryStations(country, fetchText, false));
+    if (fresh.length < (country === 'PL' ? 300 : 10)) {
         throw new Error('za krótka lista');
+    }
+    if (country !== state.options.country) {
+        state.options.country = country;
+        state.category = '';
     }
     stationList.all = fresh;
     localStorage.setItem('stations', JSON.stringify(fresh));
@@ -1102,7 +1110,7 @@ async function drawRadio(node) {
     }
     const paint = () => {
         const scrolled = chips.scrollLeft;
-        chips.replaceChildren(...[['', t('Popularne'), 'trending-up'], ...state.own.length ? [[MINE, t('Własne'), 'link']] : [], ...CATEGORIES].map(([id, label, image]) => chip(label, state.category === id, () => {
+        chips.replaceChildren(...[['', t('Popularne'), 'trending-up'], ...state.own.length ? [[MINE, t('Własne'), 'link']] : [], ...CATEGORIES.filter(([id]) => stationList.all.some((station) => station.cats.includes(id)))].map(([id, label, image]) => chip(label, state.category === id, () => {
             state.category = id;
             save();
             paint();
@@ -1143,7 +1151,7 @@ async function drawSearch(node) {
             const words = plain(searched).split(/\s+/);
             const list = stationList.all.filter((station) => words.every((word) => plain(station.name).includes(word)));
             const button = wideButton('world', t('Szukaj na całym świecie'), () => world(searched, button), 'quiet wide');
-            add(found, list.length ? tileGrid(list, true) : make('p', {class: 'status'}, t('Nie ma takiej polskiej stacji.')), button);
+            add(found, list.length ? tileGrid(list, true) : make('p', {class: 'status'}, state.options.country === 'PL' ? t('Nie ma takiej polskiej stacji.') : t('Nie ma takiej stacji.')), button);
         }
     };
     input.addEventListener('input', paint);

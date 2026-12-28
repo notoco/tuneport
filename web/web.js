@@ -522,8 +522,6 @@ for (const name of ['pointerup', 'pointercancel']) {
 
 // ---- other countries ----
 
-const COUNTRIES = 'US DE FR BR GB CN RU GR IT MX ES AU CA CO NL AR PL IN RO TR CL CH AE PH ID BE PT PE VE RS AT BG HU UA UY CZ EC HR DK SE IE NZ ZA KW UG NO IL BA TW GH DO LV FI NP SK BO JP PY SI TH KE HN EE LB LT AL MD NG DZ AF MY EG SV GT KR LK CY PK PA ZM MA HK SG NI TZ AO JM MW BY SN SA TN CR HT CI MK ME KZ'.split(' '); // with 50 stations or more
-const countryNames = new Intl.DisplayNames([LOCALE], {type: 'region'});
 const direct = async (address) => {
     const reply = await fetch(address, {signal: AbortSignal.timeout(12000)});
     if (!reply.ok) {
@@ -542,7 +540,7 @@ const countryList = make('select', {class: 'chip country', title: t('Kraj'), 'ar
     save();
     target.blur(); // so the arrows go back to the radio
     openCountry(target.value);
-}}, ['PL', ...COUNTRIES.filter((code) => code !== 'PL').sort((one, other) => countryNames.of(one).localeCompare(countryNames.of(other), LOCALE))].map((code) => make('option', {value: code}, countryNames.of(code))));
+}}, countryChoices().map(([code, name]) => make('option', {value: code}, name)));
 
 async function openCountry(code) {
     countryList.value = country = code;

@@ -82,6 +82,8 @@ const ENGLISH = {
     'Jest wersja {}': 'Version {} is out',
     'Jutro': 'Tomorrow',
     'Język': 'Language',
+    'Kraj stacji': 'Country of the stations',
+    'Stacje': 'Stations',
     'Katalog wrócił na listę': 'The folder is back on the list',
     'Katalog z muzyką': 'Music folder',
     'Klawisze i świecący wyświetlacz': 'Keys and a glowing display',
