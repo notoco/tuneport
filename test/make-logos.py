@@ -9,6 +9,7 @@ import json
 import pathlib
 import re
 import subprocess
+import sys
 import tempfile
 import time
 import urllib.parse
@@ -46,7 +47,10 @@ def size(address):
         body, _ = load(address)
         if b"<svg" in body[:600]:
             return 400
-        width, height = Image.open(io.BytesIO(body)).size
+        picture = Image.open(io.BytesIO(body))
+        width, height = picture.size
+        if picture.convert("RGBA").getcolors(1):
+            return 0  # one colour all over
         return min(width, height) if max(width, height) < 4 * min(width, height) else 0
     except Exception:  # any trouble with a stranger's page means no logo
         return 0
@@ -88,6 +92,13 @@ logos = {station["id"]: [link for link in [station["logo"], *station["logos"]] i
 # Pages missing from the databases or wrong there.
 homes = {"zlote przeboje": "https://zloteprzeboje.pl/", "eska2": "https://www.eska2.pl/", "freee": "https://radiofreee.pl/", "zak": "https://radiozak.pl/", "karolinka": "https://radiokarolinka.pl/",
          "silesia": "https://radiosilesia.pl/", "disco": "https://discoradio.pl/", "nuta": "https://radionuta.com/"}
+# Channels of one broadcaster, known by the beginning of the key.
+FAMILIES = [(r"party\b|radioparty", "https://radioparty.pl/"), (r"open\b", "https://open.fm/"), (r"ftb\b", "https://radioftb.net/"), (r"pasja\b", "https://radiopasja.pl/"),
+            (r"anime ?24", "https://radioanime24.pl/"), (r"discoparty", "https://discoparty.pl/")]
+for key in logos:
+    for start, home in FAMILIES:
+        if re.match(start, key):
+            homes[key] = home
 for key, entry in zip(keys([entry["name"] for entry in others]), others):
     if key in logos:
         if (entry.get("favicon") or "").startswith("http") and not FOREIGN.search(entry["favicon"]):
@@ -110,6 +121,9 @@ with concurrent.futures.ThreadPoolExecutor(80) as pool:
 
 good = {key: [link for link in dict.fromkeys(links) if sizes[link] >= MINIMUM][:2] for key, links in logos.items()}
 print("own logo:", sum(map(bool, good.values())), "of", len(good))
+if "--new" in sys.argv:  # only what was missing: from abroad, where GitHub runs this, some good logos do not open
+    before = json.loads((ROOT / "assets/logos.json").read_text())
+    good |= {key: before[key] for key in good if before.get(key)}
 for key in good:
     if not good[key]:
         network = next((main for start, main in NETWORKS if re.search(r"\b" + start, key)), None)
@@ -137,6 +151,9 @@ for key in good:
     known = CHECKED.get(key) or ("toksyna" in key and CHECKED["toksyna"])
     if known:
         good[key] = [MYTUNER + known]
+for key in good:
+    if "kujawy" in key:
+        good[key] = []  # only a red square and a picture of the page are there
 good["eska impreska"] = good["radio eska"][:1]
 good["eska2"] = ["https://dwa.eska.pl/apple-touch-icon.png"]
 (ROOT / "assets/logos.json").write_text(json.dumps({key: links for key, links in good.items() if links}, ensure_ascii=False, separators=(",", ":")))

@@ -90,7 +90,7 @@ const DEFAULTS = {
     sources: {}, // what the tuner and the CD played before the other one took over
     listed: 0, // when the list of stations was downloaded
     covers: {}, // folder -> {at, found, query}: covers looked for in the net
-    options: {country: 'PL', recording: true, meter: '', ampGlow: 'red', badge: true, androidKeys: false, ampCase: '', plainShell: '', shell: '', quality: {}, pane: '', tapeKey: false, theme: 'tower', accent: 'green', size: 1, stations: 1, records: 1, folder: '', hidden: [], covers: true, language: '', light: false, level: false, songCovers: true, shuffle: false, repeat: 0, sound: [0, 0, 0, 0, 0, 0, 0], glow: 'turquoise', timeLeft: false, timeShift: false, stock: false, resume: false, laser: false, guide: false, guideAbout: true, remind: false, alarm: {on: false, time: '07:00', days: [], once: 0, station: null, screen: true, level: 60, note: true}, updates: true, car: ['', ''], wholeAfter: 30, whole: 'zegar', phoneKey: false, map: '', front: false},
+    options: {country: 'PL', readyList: true, recording: true, meter: '', ampGlow: 'red', badge: true, androidKeys: false, ampCase: '', plainShell: '', shell: '', quality: {}, pane: '', tapeKey: false, theme: 'tower', accent: 'green', size: 1, stations: 1, records: 1, folder: '', hidden: [], covers: true, language: '', light: false, level: false, songCovers: true, shuffle: false, repeat: 0, sound: [0, 0, 0, 0, 0, 0, 0], glow: 'turquoise', timeLeft: false, timeShift: false, stock: false, resume: false, laser: false, guide: false, guideAbout: true, remind: false, alarm: {on: false, time: '07:00', days: [], once: 0, station: null, screen: true, level: 60, note: true}, updates: true, car: ['', ''], wholeAfter: 30, whole: 'zegar', phoneKey: false, map: '', front: false},
 };
 
 function readState(text) {
@@ -966,7 +966,7 @@ function qualitySheet(item) {
 tellCar(5000);
 
 async function refreshStations(country = state.options.country) {
-    const fresh = await (country === 'PL' ? downloadStations() : countryStations(country, fetchText, false));
+    const fresh = await (country === 'PL' ? polishStations(state.options.readyList) : countryStations(country, fetchText, false));
     if (fresh.length < (country === 'PL' ? 300 : 10)) {
         throw new Error('za krótka lista');
     }
@@ -1955,4 +1955,4 @@ if (android?.alarming?.()) {
 }
 setTimeout(() => watchUpdates().catch(console.error), 3000);
 // The new list is seen at the next opening of the screen, so tiles do not move under the finger.
-stationList.ready.then(() => new Promise((resolve) => setTimeout(resolve, 8000))).then(() => Date.now() - state.listed > 7 * DAY && refreshStations()).catch(console.error);
+stationList.ready.then(() => new Promise((resolve) => setTimeout(resolve, 8000))).then(() => Date.now() - state.listed > (state.options.country === 'PL' && state.options.readyList ? 3 : 7) * DAY && refreshStations()).catch(console.error);

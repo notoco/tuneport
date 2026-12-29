@@ -186,6 +186,8 @@ const ENGLISH = {
     'Nutka z serduszkiem przy granej piosence zapisze ją tutaj.': 'The note with a heart next to a playing song saves it here.',
     'Odtwarzacz': 'Player',
     'Odtwarzacz z okładką': 'Player with the cover',
+    'Gotowa lista stacji': 'Ready list of stations',
+    'Składana na GitHubie Tuneportu co 3 dni, z poprawkami. Bez tego telefon sam składa ją z baz stacji': 'Put together on the GitHub of Tuneport every 3 days, with corrections. Without it the phone makes the list itself from the databases of stations',
     'Odśwież listę stacji': 'Refresh the list of stations',
     'Okładka': 'Cover',
     'Okładka granej piosenki': 'Cover of the playing song',

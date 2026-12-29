@@ -1,0 +1,32 @@
+{
+ "cezar gdansk": {
+  "name": "Radio Cezar Gdańsk",
+  "times": 1,
+  "url": "https://usa19.fastcast4u.com:7170/;stream.nsv",
+  "why": "a page"
+ },
+ "eskago krakow": {
+  "name": "eskaGO.pl - Kraków",
+  "times": 1,
+  "url": "http://pldm.ml/radio.php?id=-1\\u0026url=http://www.eskago.pl/radio/eska-krakow",
+  "why": "a page"
+ },
+ "informatics productions": {
+  "name": "Informatics Productions Radio",
+  "times": 1,
+  "url": "http://radio.lttstore.pl:8000/radio",
+  "why": "no answer"
+ },
+ "one 80 s 90 s": {
+  "name": "Radio One Live 80's & 90's",
+  "times": 1,
+  "url": "https://stream.rcast.net/10214",
+  "why": "no answer"
+ },
+ "proteuspl": {
+  "name": "Radio ProteusPL",
+  "times": 1,
+  "url": "https://radio.proteuspl.pl/stream",
+  "why": "error 502"
+ }
+}

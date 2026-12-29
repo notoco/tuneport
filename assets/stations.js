@@ -236,12 +236,52 @@ async function addLogos(stations) {
     });
 }
 
+// Beginnings of addresses, without https://www., which stood in the lists but gave no sound in three tries on 29 December 2026: pages, errors, closed servers.
+const DEAD = [
+    'open.fm/stacje-muzyczne/',
+    'eska.pl/',
+    'getradio.reconv.pl/openfm?s=trap',
+    'getradio.reconv.pl/rmfon?s=rmf-klasyka-polskiego-hip-hop',
+    'hydroflask.us/',
+    'mpc.my-control-panel.eu:8034/stream',
+    'n-6-2.dcs.redcdn.pl/sc/o2/Eurozet/live/meloradio.livx?audio=5?t=1642403290286',
+    'pldm.ml/radio.php?id=-1\\u0026url=http://www.eskago.pl/radio/disco-party',
+    'radio.dangeru.us:8000/stream.ogg',
+    'radiojar.com/g/404/',
+    's3.slotex.pl:7332/stream/1/?sid=1',
+    's3.slotex.pl:7580/stream/1/?sid=1',
+    's5.radio.co/s3c0051f8f/listen',
+    's7.radiohost.pl/panel/',
+    'stream9.hosterion.pl/8024/stream',
+    'technikum.mooo.com:4534/listen',
+    'uk26freenew.listen2myradio.com:6800/;',
+    'webfm.dk/',
+    'xvibe.pl/stream.php'
+];
+const isDead = (url) => DEAD.some((start) => url.replace(/^https?:\/\/(www\.)?/, '').startsWith(start));
+
+// The list made every third day by .github/workflows/stations.yml. Older versions of the app read it too, so its shape has to stay.
+const READY = 'https://raw.githubusercontent.com/notoco/tuneport/main/assets/stations.json';
+
+async function polishStations(wanted) {
+    if (!wanted) {
+        return downloadStations();
+    }
+    try {
+        const ready = JSON.parse(await fetchText(READY));
+        if (ready.length >= 300 && ready.every(({id, name, cats, logos, urls}) => id && name && cats && logos && urls.length)) {
+            return ready;
+        }
+    } catch { /* made here then, as it was before */ }
+    return downloadStations();
+}
+
 async function downloadStations() {
     const [browser, ...lists] = await Promise.all([
         radioBrowser('bycountrycodeexact/PL?hidebroken=true&order=clickcount&reverse=true'),
         ...GITHUB_LISTS.map((address) => fetchText(address).then(readPlaylist).catch(() => [])),
     ]);
-    return addLogos(joinStations([...browser.map(fromBrowser), ...lists.flat()]));
+    return addLogos(joinStations([...browser.map(fromBrowser), ...lists.flat()].filter(({url}) => !isDead(url))));
 }
 
 const COUNTRIES = 'US DE FR BR GB CN RU GR IT MX ES AU CA CO NL AR PL IN RO TR CL CH AE PH ID BE PT PE VE RS AT BG HU UA UY CZ EC HR DK SE IE NZ ZA KW UG NO IL BA TW GH DO LV FI NP SK BO JP PY SI TH KE HN EE LB LT AL MD NG DZ AF MY EG SV GT KR LK CY PK PA ZM MA HK SG NI TZ AO JM MW BY SN SA TN CR HT CI MK ME KZ'.split(' '); // with 50 stations or more
