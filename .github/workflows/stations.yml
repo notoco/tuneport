@@ -1,14 +1,11 @@
-# Every third day: the list of stations the app downloads (assets/stations.json) and the one of the page (web/stations.json).
-# The daily run of pages.yml publishes the latter. What stays silent is only counted, see test/check-silent.py.
+# Once a week: the stations of the page, checked and written to web/stations.json. The daily run of pages.yml publishes them.
 name: Stations
 on:
   schedule:
-    - cron: '10 0 */3 * *'
+    - cron: '10 0 * * 1'
   workflow_dispatch:
 permissions:
   contents: write
-concurrency:
-  group: stations
 jobs:
   stations:
     runs-on: ubuntu-latest
@@ -19,15 +16,10 @@ jobs:
       - run: |
           python3 test/serve.py & sleep 2
           sh test/make-list.sh
-          python3 test/make-logos.py --new
-          sh test/make-list.sh
           python3 test/make-web.py
-          python3 test/check-silent.py
       - run: |
-          git add assets/stations.json assets/logos.json web/stations.json test/silent.json
-          git diff --cached --quiet && exit 0
+          git diff --quiet web/stations.json && exit 0
           git config user.name github-actions
           git config user.email 41898282+github-actions[bot]@users.noreply.github.com
-          git commit -m "Stations: the list of $(date +%F)"
-          git pull --rebase
+          git commit -m "Page: stations of the week" web/stations.json
           git push

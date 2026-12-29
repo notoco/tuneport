@@ -260,22 +260,6 @@ const DEAD = [
 ];
 const isDead = (url) => DEAD.some((start) => url.replace(/^https?:\/\/(www\.)?/, '').startsWith(start));
 
-// The list made every third day by .github/workflows/stations.yml. Older versions of the app read it too, so its shape has to stay.
-const READY = 'https://raw.githubusercontent.com/notoco/tuneport/main/assets/stations.json';
-
-async function polishStations(wanted) {
-    if (!wanted) {
-        return downloadStations();
-    }
-    try {
-        const ready = JSON.parse(await fetchText(READY));
-        if (ready.length >= 300 && ready.every(({id, name, cats, logos, urls}) => id && name && cats && logos && urls.length)) {
-            return ready;
-        }
-    } catch { /* made here then, as it was before */ }
-    return downloadStations();
-}
-
 async function downloadStations() {
     const [browser, ...lists] = await Promise.all([
         radioBrowser('bycountrycodeexact/PL?hidebroken=true&order=clickcount&reverse=true'),

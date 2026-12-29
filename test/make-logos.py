@@ -9,7 +9,6 @@ import json
 import pathlib
 import re
 import subprocess
-import sys
 import tempfile
 import time
 import urllib.parse
@@ -121,9 +120,6 @@ with concurrent.futures.ThreadPoolExecutor(80) as pool:
 
 good = {key: [link for link in dict.fromkeys(links) if sizes[link] >= MINIMUM][:2] for key, links in logos.items()}
 print("own logo:", sum(map(bool, good.values())), "of", len(good))
-if "--new" in sys.argv:  # only what was missing: from abroad, where GitHub runs this, some good logos do not open
-    before = json.loads((ROOT / "assets/logos.json").read_text())
-    good |= {key: before[key] for key in good if before.get(key)}
 for key in good:
     if not good[key]:
         network = next((main for start, main in NETWORKS if re.search(r"\b" + start, key)), None)

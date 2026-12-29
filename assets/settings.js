@@ -194,7 +194,6 @@ function drawSettings(node, part) {
         radio: [t('Radio i program'), 'radio', t('Kraj stacji, cofanie, zapas, dane, audycje'), () => [
         section(t('Stacje'), tiles('stations', t('Wielkość kafelków stacji')),
             row(t('Kraj stacji'), home, () => choose(t('Kraj stacji'), countryChoices(), options.country, refresh), 'world'),
-            options.country === 'PL' && tickTile(t('Gotowa lista stacji'), t('Składana na GitHubie Tuneportu co 3 dni, z poprawkami. Bez tego telefon sam składa ją z baz stacji'), options.readyList, (on) => { set('readyList', on); refreshStations().then(() => { toast(t('Pobrana teraz, stacji: {}', stationList.all.length)); route(); }).catch((error) => { console.error(error); toast(t('Nie udało się pobrać. Zostaje poprzednia lista.')); }); }),
             row(t('Odśwież listę stacji'), listed, () => refresh(), 'refresh')),
         section(t('Radio'), tick('recording', t('Nagrywanie'), t('Czerwony klawisz w odtwarzaczu, na LCD i w aucie oraz nagrywanie audycji z programu')),
             tick('timeShift', t('Cofanie radia'), t('Pamięta ostatnie 3 minuty stacji. Działa od następnego połączenia')),
