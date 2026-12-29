@@ -17,6 +17,7 @@ Object.assign(ENGLISH, {
     'Nie ma takiej stacji': 'No such station',
     'Zainstaluj na komputerze': 'Install on the computer',
     'Własne okno i ikona, bez pasków przeglądarki.': 'A window and an icon of its own, without the bars of the browser.',
+    'Zwiń szukanie': 'Close the search',
     'Klawisze': 'Keys',
     'Spacja: graj i pauza. Strzałki w bok: stacja albo utwór, w górę i w dół: głośność. M: wycisz. 1–9: numer z kwadratu.': 'Space: play and pause. Arrows left and right: station or song, up and down: volume. M: mute. 1–9: a number of the square.',
     'W tym katalogu nie ma muzyki': 'There is no music in this folder',
@@ -438,6 +439,24 @@ const others = make('div', {class: 'tiles'});
 const chips = make('div', {class: 'chips'});
 const end = make('div'); // more tiles come when it is near
 let more = null;
+// All the stations are folded away under one key, so the favorites have the page; without any favorites they are open.
+const finder = make('section', {id: 'finder'});
+const shelf = make('section', {id: 'shelf', hidden: true});
+const shelfKey = make('button', {class: 'choice', 'aria-controls': 'shelf', onclick: () => { openPart(shelf, shelfKey, shelf.hidden, 'disc', t('Płyty')); }});
+function openPart(part, key, open, sign, name) {
+    part.hidden = !open;
+    key.setAttribute('aria-expanded', String(open));
+    key.replaceChildren(icon(sign), make('span', {class: 'grow'}, name), icon('chevron-down'));
+}
+const finderKey = make('button', {class: 'choice', 'aria-controls': 'finder', onclick: () => {
+    openFinder(finder.hidden);
+    if (!finder.hidden) {
+        finder.querySelector('input').focus();
+    }
+}});
+function openFinder(open) {
+    openPart(finder, finderKey, open, 'search', open ? t('Zwiń szukanie') : t('Szukaj stacji'));
+}
 const nothing = make('p', {class: 'soft'}, t('Nic nie pasuje.'));
 const [back, main, ahead] = [['player-skip-back', 'Poprzedni', () => skip(-1)], ['player-play', 'Graj', toggle], ['player-skip-forward', 'Następny', () => skip(1)]]
     .map(([sign, name, does]) => make('button', {'aria-label': t(name), title: t(name), onclick: does}, icon(sign)));
@@ -445,6 +464,7 @@ main.classList.add('play');
 const mute = make('button', {class: 'icon', onclick: () => hush(!player.muted)});
 
 const slider = make('input', {type: 'range', min: 0, max: 1, step: .01, 'aria-label': t('Głośność'), oninput: ({target}) => setVolume(Number(target.value)), onchange: save});
+const loud = make('div', {class: 'volume'}, mute, slider);
 
 // Only when there are records.
 const towerKeys = make('div', {class: 'deck sources-row', hidden: true},
@@ -614,7 +634,7 @@ function show() {
 const STYLES = [['tower', t('Wieża'), 'radio'], ['amp', t('Wzmacniacz'), 'gauge'], ['auto', t('Jak w systemie'), 'device-desktop'], ['light', t('Jasny'), 'sun'], ['dark', t('Ciemny'), 'moon']];
 const lcd = make('div', {class: 'lcd'}, panelCanvas);
 // The front of the tower: the display and, set into the same case, its keys.
-const front = make('div', {class: 'front'}, lcd, towerKeys, make('div', {class: 'deck'}, back, main, ahead, make('div', {class: 'volume'}, mute, slider)));
+const front = make('div', {class: 'front'}, lcd, towerKeys, make('div', {class: 'deck'}, back, main, ahead, loud));
 const settings = make('section', {class: 'settings', hidden: true});
 const gear = make('button', {class: 'icon', title: t('Ustawienia'), 'aria-label': t('Ustawienia'), 'aria-expanded': 'false', onclick: () => {
     settings.hidden = !settings.hidden;
@@ -687,6 +707,17 @@ const KEYS = {
     ArrowUp: () => { setVolume(state.volume + .05); save(); }, ArrowDown: () => { setVolume(state.volume - .05); save(); },
 };
 
+// The wheel turns the volume as a knob: a notch is one press of an arrow, a touchpad goes in smaller steps.
+loud.addEventListener('wheel', (event) => {
+    if (!event.deltaY || event.ctrlKey) {
+        return;
+    }
+    event.preventDefault();
+    const notches = event.deltaMode ? Math.sign(event.deltaY) : Math.max(-1, Math.min(1, event.deltaY / 100));
+    setVolume(state.volume - notches * .05);
+    save();
+}, {passive: false});
+
 function onKey(event) {
     const {key, target} = event;
     const typed = target.matches?.('input[type=search], select');
@@ -719,13 +750,17 @@ function build() {
     const [before, between, after] = t('Listy stacji: {} i {}. Nazwy i loga należą do stacji.', '\n', '\n').split('\n');
     panelCanvas.setAttribute('role', 'img');
     panelCanvas.setAttribute('aria-label', 'LCD');
+    finder.append(
+        make('div', {class: 'field'}, icon('search'), make('input', {type: 'search', placeholder: t('Szukaj stacji'), 'aria-label': t('Szukaj stacji'), oninput: ({target}) => { sought = target.value; shown = PORTION; drawStations(); }}), countryList),
+        chips, others, nothing, end);
+    shelf.append(discKeys, make('p', {class: 'soft small'}, t('Możesz też przeciągnąć katalog na stronę. Pliki zostają na tym komputerze.')), discs);
+    openPart(shelf, shelfKey, false, 'disc', t('Płyty'));
+    openFinder(!state.favorites.length);
     view.append(
         make('header', {class: 'head'}, make('h1', {}, 'Tuneport'), gear),
         front, seek, settings,
         make('h2', {}, t('Ulubione')), lovedNone, loved,
-        make('h2', {}, t('Płyty')), discKeys, make('p', {class: 'soft small'}, t('Możesz też przeciągnąć katalog na stronę. Pliki zostają na tym komputerze.')), discs,
-        make('div', {class: 'field'}, icon('search'), make('input', {type: 'search', placeholder: t('Szukaj stacji'), 'aria-label': t('Szukaj stacji'), oninput: ({target}) => { sought = target.value; shown = PORTION; drawStations(); }}), countryList),
-        chips, others, nothing, end,
+        shelfKey, shelf, finderKey, finder,
         make('footer', {class: 'small'},
             make('p', {}, link('https://github.com/notoco/tuneport/releases/latest/download/tuneport.apk', t('Aplikacja na Androida') + ' ' + VERSIONS.app), ' · ', link('https://github.com/notoco/tuneport', t('Kod źródłowy')),
                 VERSIONS.page && [' · ', link('https://github.com/notoco/tuneport/commits/main/web', t('Wersja strony: {}', new Date(VERSIONS.page).toLocaleDateString(LOCALE, {day: 'numeric', month: 'long', year: 'numeric'})))]),
@@ -769,6 +804,6 @@ async function begin() {
     const near = new IntersectionObserver(([one]) => one.isIntersecting && more?.(), {rootMargin: '900px'});
     near.observe(end);
     // The end may stay near after a portion, and then the observer says nothing.
-    addEventListener('scroll', () => more && end.getBoundingClientRect().top < innerHeight + 900 && more(), {passive: true});
+    addEventListener('scroll', () => more && !finder.hidden && end.getBoundingClientRect().top < innerHeight + 900 && more(), {passive: true});
 }
 begin();

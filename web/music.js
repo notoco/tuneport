@@ -83,6 +83,7 @@ async function openFiles(files) {
     records.forEach(({cover}) => cover && URL.revokeObjectURL(cover));
     records = found;
     drawRecords();
+    openPart(shelf, shelfKey, true, 'disc', t('Płyty')); // just chosen, so it is what one wants to see
     show();
     // The names and covers come one after another, so a big folder does not stop the page.
     for (const record of found) {

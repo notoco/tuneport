@@ -1,6 +1,7 @@
 package pl.domowe.tuneport;
 
 import android.Manifest;
+import android.annotation.TargetApi;
 import android.app.Activity;
 import android.app.ActivityManager;
 import android.app.KeyguardManager;
@@ -24,6 +25,7 @@ import android.database.Cursor;
 import android.graphics.Bitmap;
 import android.graphics.Color;
 import android.graphics.Insets;
+import android.graphics.RectF;
 import android.media.AudioAttributes;
 import android.media.AudioDeviceInfo;
 import android.media.AudioManager;
@@ -37,7 +39,9 @@ import android.provider.MediaStore;
 import android.util.Log;
 import android.util.Size;
 import android.view.HapticFeedbackConstants;
+import android.view.OrientationEventListener;
 import android.view.View;
+import android.view.DisplayCutout;
 import android.view.WindowInsets;
 import android.view.WindowInsetsController;
 import android.view.WindowManager;
@@ -98,7 +102,13 @@ public class MainActivity extends Activity {
 
     private volatile boolean waking; // opened by the alarm clock
     private volatile boolean inCar; // opened by the connection with the car
+    private boolean shown; // between onStart and onStop
+    private Turning turning;
     private boolean whole; // the page fills the screen as a display
+    private boolean withKeys; // the display leaves Android its keys
+    private boolean pale; // the case of the display is of light metal
+    private boolean onCase; // Android's keys lie on that case, not under the page
+    private boolean dark = true; // the page is dark
     private WebView web;
     private FrameLayout root;
     private ListenableFuture<MediaController> connecting;
@@ -119,8 +129,15 @@ public class MainActivity extends Activity {
                 view.setPadding(insets.getSystemWindowInsetLeft(), insets.getSystemWindowInsetTop(), insets.getSystemWindowInsetRight(), insets.getSystemWindowInsetBottom());
                 return insets.consumeSystemWindowInsets();
             }
-            Insets edges = insets.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout() | WindowInsets.Type.ime());
-            view.setPadding(edges.left, edges.top, edges.right, edges.bottom);
+            Insets taken = insets.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout() | WindowInsets.Type.ime());
+            // The case of the display goes to the very sides, under the camera too; the page keeps its keys and its pane off them.
+            view.setPadding(whole ? 0 : taken.left, taken.top, whole ? 0 : taken.right, taken.bottom);
+            float dense = getResources().getDisplayMetrics().density;
+            RectF eye = whole ? camera(insets) : new RectF();
+            web.evaluateJavascript("window.setSides?.(" + (whole ? taken.left / dense : 0) + "," + (whole ? taken.right / dense : 0) + ","
+                    + eye.centerX() / dense + "," + (eye.top - taken.top) / dense + "," + eye.height() / dense + ")", null);
+            onCase = whole && insets.getInsets(WindowInsets.Type.navigationBars()).bottom == 0;
+            colourKeys();
             return WindowInsets.CONSUMED;
         });
         setContentView(root);
@@ -146,7 +163,7 @@ public class MainActivity extends Activity {
                 inCar = false;
                 setShowWhenLocked(false);
                 setTurnScreenOn(false);
-                setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED);
+                turnInCar();
             }
         });
         web.loadUrl(HOME);
@@ -191,9 +208,75 @@ public class MainActivity extends Activity {
             setShowWhenLocked(true);
             setTurnScreenOn(true);
         }
-        // The phone is often put in its holder after this screen has come, so it turns with the sensor, also over the lock.
-        setRequestedOrientation(inCar ? ActivityInfo.SCREEN_ORIENTATION_FULL_SENSOR : ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED);
+        turnInCar();
         return waking;
+    }
+
+    // In a car the screen turns with the phone, also over the lock and after it has been put in its holder.
+    private void turnInCar() {
+        if (!inCar) {
+            setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED);
+        } else if (turning == null || !turning.running) {
+            setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_FULL_SENSOR); // until the first reading, and on a tablet
+        }
+        boolean needed = inCar && shown && getResources().getConfiguration().smallestScreenWidthDp < 600;
+        if (needed && turning == null) {
+            turning = new Turning();
+        }
+        if (turning != null) {
+            turning.run(needed);
+        }
+    }
+
+    /**
+     * Android asks a sensor that speaks only when the phone is turned. On some phones it stays silent after the screen has been
+     * woken up, so a phone that already lay in its holder was taken for an upright one for the whole way. This one reads all the time.
+     */
+    private final class Turning extends OrientationEventListener {
+        private static final int NEAR = 30; // degrees from a side of the phone; between them the screen stays as it is
+        private static final int SURE = 3; // readings in a row, about half a second: a bump on the road is no turn
+        private boolean running;
+        private int side = -1;
+        private int seen;
+
+        Turning() {
+            super(MainActivity.this);
+        }
+
+        void run(boolean needed) {
+            if (needed == running) {
+                return;
+            }
+            running = needed && canDetectOrientation();
+            side = -1;
+            if (running) {
+                enable();
+            } else {
+                disable();
+            }
+        }
+
+        @Override
+        public void onOrientationChanged(int degrees) {
+            if (!running || degrees == ORIENTATION_UNKNOWN) { // it lies flat
+                return;
+            }
+            int nearest = (degrees + 45) / 90 % 4;
+            int off = Math.abs(degrees - nearest * 90);
+            if (Math.min(off, 360 - off) > NEAR) {
+                return;
+            }
+            seen = nearest == side ? seen + 1 : 1;
+            side = nearest;
+            if (seen == SURE) {
+                setRequestedOrientation(switch (side) {
+                    case 1 -> ActivityInfo.SCREEN_ORIENTATION_REVERSE_LANDSCAPE;
+                    case 2 -> ActivityInfo.SCREEN_ORIENTATION_REVERSE_PORTRAIT;
+                    case 3 -> ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE;
+                    default -> ActivityInfo.SCREEN_ORIENTATION_PORTRAIT;
+                });
+            }
+        }
     }
 
     private void tell() {
@@ -222,6 +305,20 @@ public class MainActivity extends Activity {
         } catch (JSONException exc) {
             Log.w(TAG, "state", exc);
         }
+    }
+
+    @Override
+    protected void onStart() {
+        super.onStart();
+        shown = true;
+        turnInCar();
+    }
+
+    @Override
+    protected void onStop() {
+        super.onStop();
+        shown = false;
+        turnInCar();
     }
 
     @Override
@@ -284,6 +381,34 @@ public class MainActivity extends Activity {
     public void onConfigurationChanged(Configuration changed) {
         super.onConfigurationChanged(changed);
         web.evaluateJavascript("applyOptions()", null);
+    }
+
+    /** Android's keys are dark on what is light. */
+    @TargetApi(30)
+    private void colourKeys() {
+        int flag = WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
+        getWindow().getInsetsController().setSystemBarsAppearance((onCase ? pale : !dark) ? flag : 0, flag);
+    }
+
+    /** Where the camera is on the screen; empty when there is none, or it is not told. */
+    @TargetApi(30)
+    private static RectF camera(WindowInsets insets) {
+        RectF place = new RectF();
+        DisplayCutout cutout = insets.getDisplayCutout();
+        if (cutout != null && Build.VERSION.SDK_INT >= 31 && cutout.getCutoutPath() != null) {
+            cutout.getCutoutPath().computeBounds(place, true); // the hole itself; the rectangles below reach to the side of the screen
+        } else if (cutout != null && !cutout.getBoundingRects().isEmpty()) {
+            place.set(cutout.getBoundingRects().get(0));
+        }
+        return place;
+    }
+
+    /** Has Android its three keys on the screen; with gestures there is only a line, which is better hidden. */
+    @TargetApi(30)
+    private boolean hasKeys() {
+        WindowInsets insets = root.getRootWindowInsets();
+        Insets keys = insets == null ? Insets.NONE : insets.getInsetsIgnoringVisibility(WindowInsets.Type.tappableElement());
+        return keys.left + keys.right + keys.bottom > 0;
     }
 
     @Override
@@ -362,9 +487,10 @@ public class MainActivity extends Activity {
 
         // The page's background behind the system bars, with icons that can be seen on it.
         @JavascriptInterface
-        public void bars(boolean dark, int ground) {
+        public void bars(boolean night, int ground) {
             int color = 0xff000000 | ground;
             runOnUiThread(() -> {
+                dark = night;
                 root.setBackgroundColor(color);
                 web.setBackgroundColor(color);
                 getWindow().setStatusBarColor(color);
@@ -372,8 +498,9 @@ public class MainActivity extends Activity {
                     root.setSystemUiVisibility(dark ? 0 : View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
                     return;
                 }
-                int flags = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS | WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
-                getWindow().getInsetsController().setSystemBarsAppearance(dark ? 0 : flags, flags);
+                int flag = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS;
+                getWindow().getInsetsController().setSystemBarsAppearance(dark ? 0 : flag, flag);
+                colourKeys();
             });
         }
 
@@ -586,7 +713,8 @@ public class MainActivity extends Activity {
             BluetoothAdapter adapter = getSystemService(BluetoothManager.class).getAdapter();
             for (BluetoothDevice device : adapter == null ? Set.<BluetoothDevice>of() : adapter.getBondedDevices()) {
                 BluetoothClass kind = device.getBluetoothClass();
-                if (kind == null || kind.getMajorDeviceClass() == BluetoothClass.Device.Major.AUDIO_VIDEO) {
+                // A computer may be a loudspeaker too, and says so among its services.
+                if (kind == null || kind.getMajorDeviceClass() == BluetoothClass.Device.Major.AUDIO_VIDEO || kind.hasService(BluetoothClass.Service.RENDER)) {
                     found.put(new JSONArray().put(device.getAddress()).put(String.valueOf(device.getName())));
                 }
             }
@@ -684,11 +812,14 @@ public class MainActivity extends Activity {
             }
         }
 
-        // on: the screen does not go off; full: also without the bar at the bottom.
+        // on: the screen does not go off; full: it is the display; keys: Android's own stay beside it.
         @JavascriptInterface
-        public void awake(boolean on, boolean full) {
+        public void awake(boolean on, boolean full, boolean keys, boolean light) {
             runOnUiThread(() -> {
                 whole = full;
+                withKeys = keys;
+                pale = light;
+                root.requestApplyInsets();
                 if (on) {
                     getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
                 } else {
@@ -698,7 +829,7 @@ public class MainActivity extends Activity {
                     return; // the bar stays
                 }
                 WindowInsetsController bars = getWindow().getInsetsController();
-                if (whole) {
+                if (whole && !(withKeys && hasKeys())) {
                     bars.hide(WindowInsets.Type.navigationBars());
                 } else {
                     bars.show(WindowInsets.Type.navigationBars());

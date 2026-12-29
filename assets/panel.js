@@ -912,6 +912,17 @@ function drawPlain(pen, width, height, lit, pale, rows, dots, time, passed) {
 }
 
 // One choice for the player and for the display.
+// How far the camera and Android's keys reach into the display, told by the app.
+// The eye is the camera: its middle, its top and its size. On a side of the display it gets the sign of a remote's sensor above it.
+function setSides(left, right, eyeX = 0, eyeTop = 0, eyeSize = 0) {
+    const beside = eyeTop > 0 && (eyeX < left || eyeX > innerWidth - right);
+    document.documentElement.style.setProperty('--eye-x', beside ? eyeX + 'px' : '-9rem');
+    document.documentElement.style.setProperty('--eye-top', eyeTop + 'px');
+    document.documentElement.style.setProperty('--eye-size', eyeSize + 'px');
+    document.documentElement.style.setProperty('--side-left', left + 'px');
+    document.documentElement.style.setProperty('--side-right', right + 'px');
+}
+
 const METERS = [['', t('Jak w stylu')], ['bars', t('Segmenty')], ['lines', t('Paski')], ['dots', t('Kropki')], ['mirror', t('Lustro')], ['needles', t('Wskazówki')], ['needles-night', t('Wskazówki nocne')], ['off', t('Tylko na LCD')]];
 const meterOf = (style) => style === 'amp' ? 'needles' : 'bars';
 const meterNow = () => METERS.some(([name]) => name === state.options.meter) && state.options.meter || meterOf(state.options.theme);
@@ -1114,10 +1125,13 @@ function sourceKeys() {
     const discs = [key('before', t('Poprzednia płyta'), () => skipDisc(-1), 'player-track-prev'), key('cd', t('Płyta'), () => switchSource('track')), key('after', t('Następna płyta'), () => skipDisc(1), 'player-track-next')];
     const {phoneKey, map, tapeKey} = state.options;
     const others = [phoneKey && key('phone', t('Telefon'), () => android?.phone?.(), 'phone'), map && key('map', t('Mapa'), () => android?.map?.(map), 'map-2')].filter(Boolean);
-    return make('div', {class: 'sources'}, key('tuner', t('Stacje radiowe'), () => switchSource('radio')), make('div', {class: 'changer'}, discs),
+    return make('div', {class: state.options.badge ? 'sources named' : 'sources'}, badge(), key('tuner', t('Stacje radiowe'), () => switchSource('radio')), make('div', {class: 'changer'}, discs),
         tapeKey ? make('button', {class: 'deck', 'aria-label': t('Nagrania z radia'), onclick: () => switchSource('tape')}, make('span', {}, make('b', {class: 'led'}), 'TAPE')) : '',
         others.length ? make('div', {class: 'pair'}, others) : '');
 }
+
+// The name of the maker in chrome, as on the front of a tower, over the keys of the sources.
+const badge = () => state.options.badge && make('div', {class: 'badge', 'aria-hidden': 'true'}, make('b', {}, 'Tuneport'));
 
 // The pane over the display.
 const PANES = [['', t('Bez')], ['light', t('Delikatne')], ['wine', t('Bordowe')], ['gleam', t('Z odblaskiem')]];
@@ -1130,14 +1144,18 @@ function setPane(node, name) {
     return node;
 }
 
-// The amplifier is made of aluminium, the tower of plastic; both can be black.
+// The amplifier is made of aluminium, the tower of plastic, and the plain looks have the colours and the keys of the app; each can be black.
 function shellNow() {
-    const {theme, shell, ampShell} = state.options;
-    return theme === 'amp' ? ampShell === 'black' ? 'whole' : 'whole metal' : shell === 'plastic' ? 'whole plastic' : 'whole';
+    const {theme, shell, ampCase, plainShell} = state.options;
+    if (!['tower', 'amp'].includes(theme) && plainShell !== 'black') {
+        return document.documentElement.dataset.theme === 'dark' ? 'whole plain' : 'whole plain pale';
+    }
+    return theme === 'amp' ? ampCase === 'black' ? 'whole metal black' : 'whole metal' : shell === 'plastic' ? 'whole plastic' : 'whole';
 }
 
 function drawFullScreen(node) {
-    add(node, make('div', {class: shellNow()}, setPane(make('div', {class: 'glass', onclick: () => closeDisplay()}, panelCanvas), state.options.pane), powerKey(), panelKeys, sourceKeys()));
+    panelCanvas.dataset.accent = knownAccent(state.options.accent);
+    add(node, make('div', {class: shellNow()}, setPane(make('div', {class: 'glass', 'data-theme': 'dark', onclick: () => closeDisplay()}, panelCanvas), state.options.pane), powerKey(), panelKeys, sourceKeys(), state.options.badge && make('i', {class: 'sensor', 'aria-hidden': 'true'}, make('b', {}, icon('sensor')))));
     document.fonts.load('10px Case').catch(() => {});
     if (!panelRuns) {
         panelRuns = true;
@@ -1188,10 +1206,12 @@ function watchOver() {
     }
     // The phone must not turn its screen off before the time comes, nor on the chosen screen while it plays.
     const awake = display || (shown ? watched : may);
-    const told = [awake, display].join();
+    const {androidKeys} = state.options;
+    const pale = display && /metal$|pale/.test(shellNow());
+    const told = [awake, display, androidKeys, pale].join();
     if (told !== awakeTold) {
         awakeTold = told;
-        android?.awake(awake, display);
+        android?.awake(awake, display, androidKeys, pale);
     }
 }
 setInterval(watchOver, 1000);

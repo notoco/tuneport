@@ -42,7 +42,11 @@ function applyOptions() {
     document.documentElement.classList.toggle('hifi', tower);
     document.documentElement.classList.toggle('amp', amp);
     document.documentElement.dataset.glow = GLOWS.some(([name]) => name === state.options[amp ? 'ampGlow' : 'glow']) ? state.options[amp ? 'ampGlow' : 'glow'] : amp ? 'red' : 'turquoise';
-    android?.bars(dark, screenName === 'zegar' ? 0 : tower ? 0x17181b : amp ? 0xc9c5bb : dark ? 0 : 0xf2f6f0);
+    const whole = document.querySelector('.whole');
+    if (whole) {
+        whole.className = shellNow(); // the phone may have gone into its night colours
+    }
+    android?.bars(dark || /whole$|black/.test(whole?.className), whole && !/metal$|plain/.test(whole.className) ? 0 : tower ? 0x17181b : amp ? 0xc9c5bb : dark ? 0 : 0xf2f6f0);
     tellOptions();
     tellLook();
 }
@@ -214,10 +218,11 @@ function drawSettings(node, part) {
             list('wholeAfter', t('Włączaj pełny ekran'), WAITS, options.wholeAfter ? t(' bez dotykania, gdy coś gra') : ''),
             options.wholeAfter && list('whole', t('Co na pełnym ekranie'), WHOLES),
             android?.mayFront && options.car[0] && tickTile(t('Otwieraj w aucie'), t('LCD na wierzchu, gdy połączy się {} i telefon się ładuje', options.car[1]) + (options.front && !android.mayFront() ? t('. Brakuje zgody Androida: włącz jeszcze raz') : ''), options.front && android.mayFront(), (on) => { android.front(on); set('front', on); })),
-        make('h2', {}, t('Obudowa LCD')), make('div', {class: 'chips'}, options.theme === 'amp' ? [['', t('Aluminium')], ['black', t('Czarna')]].map(([value, label]) => chip(label, (options.ampShell || '') === value, () => set('ampShell', value)))
+        make('h2', {}, t('Obudowa LCD')), make('div', {class: 'chips'}, options.theme === 'amp' ? [['', t('Aluminium')], ['black', t('Czarna')]].map(([value, label]) => chip(label, (options.ampCase || '') === value, () => set('ampCase', value)))
+            : coloured ? [['', t('Jak motyw')], ['black', t('Czarna')]].map(([value, label]) => chip(label, (options.plainShell || '') === value, () => set('plainShell', value)))
             : [['', t('Czarna')], ['plastic', t('Plastik wieży')]].map(([value, label]) => chip(label, (options.shell || '') === value, () => set('shell', value)))),
         make('h2', {}, t('Szkiełko LCD')), make('div', {class: 'chips'}, PANES.map(([value, label]) => chip(label, (options.pane || '') === value, () => set('pane', value)))),
-        section(t('Wyświetlacz LCD'), list('meter', t('Analizator'), METERS, options.meter === 'off' ? '' : t('. W odtwarzaczu i na LCD'))),
+        section(t('Wyświetlacz LCD'), list('meter', t('Analizator'), METERS, options.meter === 'off' ? '' : t('. W odtwarzaczu i na LCD')), tick('badge', t('Napis Tuneport'), t('Chromowany znaczek jak na dawnych wieżach, a nad kamerką znak czujnika pilota')), android && !onTv && tick('androidKeys', t('Klawisze Androida'), t('Widoczne obok LCD'))),
         section(t('Klawisze przy LCD'), tick('tapeKey', t('Magnetofon'), t('Klawisz TAPE gra nagrania z radia, a na wyświetlaczu kręci się kaseta')), !onTv && tick('phoneKey', t('Telefon'), t('Otwiera wybieranie numeru'))),
         !onTv && [make('h2', {}, t('Mapy przy LCD')), make('div', {class: 'chips'}, MAPS.map(([value, label]) => chip(label, options.map === value, () => set('map', value))))],
         android?.canPin?.() && section(t('Ekran główny'), row(t('Dodaj widget'), t('Co gra, klawisze i pierwsze pięć ulubionych stacji'), () => android.pin()))]],

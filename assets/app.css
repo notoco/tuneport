@@ -358,7 +358,7 @@ body { --meter: 5.5rem; }
 /* the whole screen, drawn in panel.js: black, so on the phone only the signs are lit */
 .clocked, .hifi .clocked, .amp .clocked { background: #000; }
 .clocked #view { max-width: none; margin: 0; padding: 0; }
-.whole { --key-tall: 4.5rem; --under: 1rem; display: grid; grid-template: 'glass glass sources' 1fr 'power keys sources' auto / auto 1fr 11rem; height: 100vh; overflow: hidden; background: #000; touch-action: none; }
+.whole { --key-tall: 4.5rem; --under: 1rem; display: grid; grid-template: 'glass glass sources' 1fr 'power keys sources' auto / auto 1fr 11rem; padding: 0 var(--side-right, 0) 0 var(--side-left, 0); height: 100vh; overflow: hidden; background: #000; touch-action: none; }
 .panel { display: block; flex: 1; width: 100vw; height: 0; min-height: 0; }
 .glass { position: relative; grid-area: glass; margin-bottom: .6rem; }
 .glass .panel { position: absolute; inset: 0; width: 100%; height: 100%; }
@@ -372,21 +372,61 @@ body { --meter: 5.5rem; }
 .plastic .glass::after { inset: 0; }
 .whole.plastic :is(.keys button, .sources button) { box-shadow: inset 0 1px 0 #ffffff24, 0 0 0 1px #08090a, 0 2px 3px 1px #0009, 0 1px 0 2px #ffffff12; }
 /* the brushed aluminium of an amplifier, with its keys and the big knob */
-.whole.metal { background: repeating-linear-gradient(90deg, #ffffff1c 0 1px, #0000 1px 3px), linear-gradient(#d9d4c9, #b9b3a6); }
+.whole.metal { background: var(--ground) repeating-linear-gradient(90deg, #ffffff26 0 1px, #0000 1px 2px, #0000000a 2px 3px); }
+.clocked:has(.metal:not(.black), .plain) { background: var(--ground); }
 .metal .glass { margin: .55rem .35rem .8rem .6rem; border-radius: .6rem; background: #000; box-shadow: 0 0 0 3px #17130f, 0 0 0 4px #7d776b, 0 1px 0 5px #ffffffb0; }
 .metal .glass .panel { border-radius: .6rem; }
 .metal .glass::after { inset: 0; }
 #view .whole.metal :is(.keys button, .sources button) { color: #2b241c; background: var(--metal); box-shadow: var(--edge); }
+#view .whole.metal :is(.keys button, .sources > button, .pair button) { border-radius: .4rem; }
 #view .whole.metal :is(.keys button, .sources button):active { background: linear-gradient(#bdb7aa, #d8d3c8); }
 #view .whole.metal .keys :is(.tape, .loved) { color: #a3200c; }
 .whole.metal .power { color: #2b241c; }
 .metal .power i { background: conic-gradient(from 20deg, #f7f5f0, #a9a498, #efece5, #9c978b, #f3f0ea, #aaa599, #f7f5f0); box-shadow: 0 0 0 1px #8f897c, 0 0 0 3px #e4e0d6, 0 2px 5px 3px #0005; }
 .metal .power:active i { background: #bdb7aa; }
 .metal .led { background: #7a3a2e59; box-shadow: inset 0 1px 1px #0005, 0 1px 0 #fffa; }
+/* the same amplifier in black aluminium */
+#view .whole.metal.black { --ground: #1c1b1a; --metal: linear-gradient(#3a3836, #282624 50%, #1f1d1c); --edge: inset 0 1px 0 #ffffff2e, 0 1px 2px #0008, 0 0 0 1px #0a0909; background: var(--ground) repeating-linear-gradient(90deg, #ffffff0f 0 1px, #0000 1px 2px, #00000026 2px 3px); }
+#view .whole.metal.black :is(.keys button, .sources button, .power) { color: #ddd6c9; }
+#view .whole.metal.black :is(.keys button, .sources button):active { background: linear-gradient(#1a1918, #2b2927); }
+#view .whole.metal.black .keys :is(.tape, .loved) { color: #ff6a50; }
+.black .glass { box-shadow: 0 0 0 3px #0b0a09, 0 0 0 4px #47433e, 0 1px 0 5px #ffffff2b; }
+.black .power i { background: conic-gradient(from 20deg, #4b4845, #232120, #45423f, #1f1d1c, #494643, #252322, #4b4845); box-shadow: 0 0 0 1px #0a0909, 0 0 0 3px #302e2b, 0 2px 5px 3px #0007; }
+.black .power:active i { background: #1a1918; }
+.black .led { background: #3a1310; box-shadow: inset 0 1px 1px #0008, 0 1px 0 #ffffff1f; }
+/* the plain looks: the ground, the tiles and the accent of the app, and the display lit in that accent */
+.whole.plain { background: var(--ground); }
+.plain .glass { margin: .6rem .3rem .75rem .6rem; border-radius: 1.25rem; background: #000; }
+.plain .glass .panel { border-radius: 1.25rem; --lit: var(--accent); --song: #e9efe8; }
+.plain .glass::after { inset: 0; border-radius: 1.25rem; }
+#view .whole.plain :is(.keys button, .sources button) { border-radius: 1.25rem; color: var(--ink); background: var(--card); box-shadow: none; letter-spacing: 0; font-weight: 500; }
+#view .whole.plain :is(.keys button, .sources button):active { background: var(--accent-soft); }
+#view .whole.plain .keys .play { color: var(--on-accent); background: var(--accent); }
+#view .whole.plain .keys .loved { color: var(--accent); }
+#view .whole.plain .keys .tape { color: var(--danger); }
+#view .whole.plain .changer > :first-child { border-radius: 1.25rem 0 0 1.25rem; }
+#view .whole.plain .changer > :nth-child(2) { border-radius: 0; }
+#view .whole.plain .changer > :last-child { border-radius: 0 1.25rem 1.25rem 0; }
+.whole.plain .power { color: var(--ink); }
+.plain .power i { background: var(--card); box-shadow: none; }
+.plain .power:active i { background: var(--accent-soft); }
+.plain .led { background: var(--line); box-shadow: none; }
+.plain .led.on, .plain[data-source=radio] .tuner .led, .plain[data-source=track] .cd .led, .plain[data-source=tape] .deck .led { background: var(--accent); box-shadow: none; }
 /* a tinted pane over the display; it never moves, so nothing is drawn again */
 [data-pane]::after { content: ''; position: absolute; inset: .4rem .3rem .05rem .4rem; border-radius: .55rem; pointer-events: none; background: var(--gleam, linear-gradient(#ffffff0a, transparent 30%)), radial-gradient(120% 135% at 50% 45%, transparent 45%, #7d1c3568), #7a1c331f; box-shadow: inset 0 0 0 1px #8a2f4666, inset 0 1px 0 1px #ffffff0f, inset 0 0 1.8rem #5a102466; }
 [data-pane=light]::after { background: radial-gradient(130% 150% at 50% 45%, transparent 60%, #6a182c40), #7a1c3312; box-shadow: inset 0 0 0 1px #7d2a3f80, inset 0 1px 0 1px #ffffff14; }
 [data-pane=gleam] { --gleam: linear-gradient(112deg, #fff0 2%, #ffffff05 9%, #ffffff12 19%, #ffffff14 23%, #ffffff0a 32%, #ffffff03 41%, #fff0 48%, #fff0 60%, #ffffff04 67%, #ffffff0a 74%, #ffffff04 81%, #fff0 88%); }
+/* a badge of chrome: a bright sky, a dark horizon and the ground lit from below; it never moves, so it is drawn once */
+.badge { display: grid; place-items: center; grid-column: 1 / -1; font: 1.35rem/1.3 Case, sans-serif; }
+.badge b { font-weight: 400; color: transparent; -webkit-text-stroke: .045em transparent; background: linear-gradient(#fff 24%, #dfe5e8 40%, #a3acb2 54%, #e3e8eb 60%, #b4bcc1 68%, #6d767d 76%, #f4f7f8 84%); background-clip: text; filter: drop-shadow(0 -.5px 0 #ffffffb0) drop-shadow(0 1px 0 #3a4046) drop-shadow(0 1px 0 #14171a) drop-shadow(0 2px 2px #000c); }
+:is(.metal:not(.black), .pale) .badge b { background-image: linear-gradient(#a9afb3 22%, #5b6166 40%, #2f3438 54%, #4d5358 62%, #24282b 72%, #7e8589 84%); filter: drop-shadow(0 -.5px 0 #17191b) drop-shadow(0 1px 0 #f6f3ec) drop-shadow(0 1px 1px #0006); }
+.sensor { position: fixed; top: var(--eye-top, 0); left: var(--eye-x, -9rem); transform: translateX(-50%); pointer-events: none; }
+.sensor b { position: absolute; bottom: calc(100% + .7rem); left: 50%; display: grid; place-items: center; width: .95rem; height: .95rem; border-radius: 1.5px; color: #17191b; background: linear-gradient(#d3d8da, #a9b0b4); box-shadow: 0 -1px 0 #0009, 0 1px 0 #ffffff3d; transform: translateX(-50%); }
+.whole .sensor svg { width: .85rem; height: .85rem; stroke-width: 2.6; }
+/* the camera sits in a ring let into the case: dark above, lit below */
+.sensor::after { content: ''; display: block; width: var(--eye-size, 0); height: var(--eye-size, 0); border-radius: 50%; background: #000; box-shadow: 0 0 0 3px #15171a, 0 -1px 0 4px #000b, 0 1px 0 4px #ffffff4d; }
+:is(.metal:not(.black), .pale) .sensor b { color: #e4dfd4; background: linear-gradient(#3a332b, #4d453b); box-shadow: 0 -1px 0 #0006, 0 1px 0 #fff; }
+:is(.metal:not(.black), .pale) .sensor::after { box-shadow: 0 0 0 3px #a9a396, 0 -1px 0 4px #6f695d, 0 1px 0 4px #fff; }
 /* wide keys, easy to hit in a car */
 .keys { position: relative; z-index: 1; grid-area: keys; display: flex; justify-content: center; gap: .6rem; padding: 0 .3rem var(--under) .6rem; }
 .keys > div { display: flex; flex: 1; justify-content: center; gap: .6rem; }
@@ -405,7 +445,8 @@ body { --meter: 5.5rem; }
 /* The frame of a pressed key goes round this one, which is a circle in a bigger button. */
 #view .whole .power::before { inset: 50% auto auto 50%; width: 4.5rem; height: 4.5rem; border-radius: 50%; transform: translate(-50%, -50%); }
 .sources { grid-area: sources; display: grid; grid-template-rows: repeat(3, 1fr) var(--key-tall); gap: .6rem; padding: .4rem .6rem var(--under) .3rem; } /* three beside the display, the fourth in line with the keys under it */
-@media (orientation: landscape) { .sources .pair { grid-row: 4; } }
+.sources.named { grid-template-rows: 2.1rem repeat(3, 1fr) var(--key-tall); }
+@media (orientation: landscape) { .sources .pair { grid-row: -2; } }
 .sources > div { display: grid; grid-auto-flow: column; gap: 2px; }
 .sources .changer { grid-template-columns: 1fr 1.3fr 1fr; }
 .sources .pair { gap: .6rem; }
@@ -425,6 +466,7 @@ body { --meter: 5.5rem; }
 @media (orientation: portrait) {
     .whole { grid-template: 'glass glass' 1fr 'power sources' auto 'keys keys' auto / auto 1fr; }
     .sources { grid-template: none / 1fr 1.7fr; grid-auto-rows: 3rem; align-content: start; padding: .4rem .6rem .8rem .3rem; }
+    .sources.named { grid-template-rows: 1.7rem; }
     .sources .pair { grid-column: 2; } /* beside TAPE, which is as big as TUNER */
 }
 @media (max-height: 420px) { .whole { --key-tall: 3.6rem; --under: .4rem; } .power i { width: 3.6rem; height: 3.6rem; } #view .whole .power::before { width: 4.1rem; height: 4.1rem; } }

@@ -21,8 +21,17 @@
 .volume { display: flex; align-items: center; gap: .5rem; min-width: 0; padding-right: 1rem; border-radius: .3rem; background: #0a0b0c; box-shadow: inset 0 1px 4px #000, 0 0 0 1px #000, 0 1px 0 1px #ffffff17; }
 .volume .icon.icon { flex: none; width: 3rem; margin: 0; background: none; box-shadow: none; color: #aeb6ba; }
 .volume .icon.loved { color: var(--hot); }
+/* the sign of the loudspeaker lies in the groove and is no key, so it only brightens */
+#view .volume .icon.icon:is(:hover, :active) { background: none; }
+#view .volume .icon.icon:hover:not(.loved) { color: var(--ink); }
+#view .volume .icon::before { content: none; }
 .volume input { flex: 1; min-width: 0; height: 2.75rem; accent-color: var(--accent); }
 :is(.hifi, .amp) .front input { --accent: var(--lit); --line: #3b3e44; }
+#view > .choice { margin-bottom: 0; }
+#view > .tiles + .choice, #view > section:not([hidden]) + .choice { margin-top: 1.75rem; }
+#view > section[hidden] + .choice { margin-top: .6rem; }
+[aria-controls] svg:last-child { transition: transform .2s; }
+[aria-controls][aria-expanded=true] svg:last-child { transform: rotate(180deg); }
 [hidden] { display: none !important; }
 .chips { margin: .75rem 0; }
 .held { opacity: .45; }
