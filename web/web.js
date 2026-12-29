@@ -660,7 +660,7 @@ function applyStyle() {
     state.options.pieces = style === 'amp';
     setPane(lcd, state.pane);
     state.options.meter = METERS.some(([name]) => name === state.meter) && state.meter || meterOf(style);
-    front.classList.toggle('plastic', state.shell === 'plastic');
+    front.classList.toggle('plastic', style === 'tower' && state.shell === 'plastic'); // the others have a case of their own
     document.querySelector('meta[name=theme-color]').content = getComputedStyle(page).getPropertyValue('--ground').trim();
 }
 
@@ -668,16 +668,16 @@ function drawSettings() {
     const set = (name, value) => { state[name] = value; save(); applyStyle(); drawSettings(); };
     const swatches = (title, name, colors, kept = name) => [make('h2', {}, title), make('div', {class: 'swatches'}, colors.map(([value, label]) => make('button', {
         class: 'swatch', ['data-' + name]: value, title: label, 'aria-label': label, 'aria-pressed': String(value === state[kept]), onclick: () => set(kept, value)}, make('i'))))];
-    settings.replaceChildren(...[swatches(t('Kolor wyświetlacza'), 'glow', GLOWS, glowKept()),
-        make('h2', {}, t('Analizator')), make('div', {class: 'chips'}, METERS.filter(([value]) => value !== 'off').map(([value, label]) =>
-            make('button', {class: value === state.meter ? 'chip on' : 'chip', 'aria-pressed': String(value === state.meter), onclick: () => set('meter', value)}, label))),
-        make('h2', {}, t('Obudowa LCD')), make('div', {class: 'chips'}, [['', t('Czarna')], ['plastic', t('Plastik wieży')]].map(([value, label]) =>
-            make('button', {class: value === state.shell ? 'chip on' : 'chip', 'aria-pressed': String(value === state.shell), onclick: () => set('shell', value)}, label))),
+    settings.replaceChildren(...[make('h2', {}, t('Styl strony')), make('div', {class: 'chips'}, STYLES.map(([value, label, sign]) =>
+            make('button', {class: value === state.style ? 'chip on' : 'chip', 'aria-pressed': String(value === state.style), onclick: () => set('style', value)}, icon(sign), label))),
+        state.style !== 'tower' ? [] : [make('h2', {}, t('Obudowa LCD')), make('div', {class: 'chips'}, [['', t('Czarna')], ['plastic', t('Plastik wieży')]].map(([value, label]) =>
+            make('button', {class: value === state.shell ? 'chip on' : 'chip', 'aria-pressed': String(value === state.shell), onclick: () => set('shell', value)}, label)))],
         make('h2', {}, t('Szkiełko LCD')), make('div', {class: 'chips'}, PANES.map(([value, label]) =>
             make('button', {class: value === state.pane ? 'chip on' : 'chip', 'aria-pressed': String(value === state.pane), onclick: () => set('pane', value)}, label))),
-        make('h2', {}, t('Styl strony')), make('div', {class: 'chips'}, STYLES.map(([value, label, sign]) =>
-            make('button', {class: value === state.style ? 'chip on' : 'chip', 'aria-pressed': String(value === state.style), onclick: () => set('style', value)}, icon(sign), label))),
+        swatches(t('Kolor wyświetlacza'), 'glow', GLOWS, glowKept()),
         ['tower', 'amp'].includes(state.style) ? [] : swatches(t('Kolor akcentu'), 'accent', Object.entries(ACCENTS)),
+        make('h2', {}, t('Analizator')), make('div', {class: 'chips'}, METERS.filter(([value]) => value !== 'off').map(([value, label]) =>
+            make('button', {class: value === state.meter ? 'chip on' : 'chip', 'aria-pressed': String(value === state.meter), onclick: () => set('meter', value)}, label))),
         make('h2', {}, t('Język')), make('div', {class: 'chips'}, [['', t('Jak w przeglądarce')], ['pl', 'Polski'], ['en', 'English']].map(([value, label]) =>
             make('button', {class: value === state.language ? 'chip on' : 'chip', 'aria-pressed': String(value === state.language), onclick: () => { state.language = value; save(); location.reload(); }}, label))),
         make('h2', {}, t('Klawisze')), make('p', {class: 'soft small'}, t('Spacja: graj i pauza. Strzałki w bok: stacja albo utwór, w górę i w dół: głośność. M: wycisz. 1–9: numer z kwadratu.')),
@@ -757,7 +757,7 @@ function build() {
     openPart(shelf, shelfKey, false, 'disc', t('Płyty'));
     openFinder(!state.favorites.length);
     view.append(
-        make('header', {class: 'head'}, make('h1', {}, 'Tuneport'), gear),
+        make('header', {class: 'head'}, make('h1', {class: 'badge', 'aria-label': 'Tuneport'}, make('b')), gear),
         front, seek, settings,
         make('h2', {}, t('Ulubione')), lovedNone, loved,
         shelfKey, shelf, finderKey, finder,

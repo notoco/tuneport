@@ -259,7 +259,7 @@ const lampsNow = () => {
     const radio = currentItem()?.kind === 'radio';
     const {level, shuffle, repeat} = state.options;
     return [['TUNER', Boolean(player.playing && radio), 'box'], [sourceOf(currentItem()) === 'tape' && state.options.tapeKey ? 'TAPE' : 'MUSIC', Boolean(player.playing && !radio), 'box'], ['PLAY', player.playing], ['EQ', soundNow().some(Boolean)], ['LEVEL', level],
-        ['SHUF', !radio && shuffle], ['REP', !radio && Boolean(repeat)], ['SHIFT', Boolean(shifted?.[0])], ['MUTING', player.muted, 'hot'], ['REC', taped?.time >= 0, 'hot'], ...battery ? [['', true, 'battery', battery]] : []];
+        ['SHUF', !radio && shuffle], ['REP', !radio && Boolean(repeat)], ['SHIFT', Boolean(shifted?.[0])], ['MUTING', player.muted, 'hot'], ['REC', taped?.time >= 0, 'hot'], ...stocked < 0 ? [] : [['', stocked > 0, 'stock', stocked]], ...battery ? [['', true, 'battery', battery]] : []];
 };
 
 function drawLamps(pen, {x, y, wide, rows}, print, color, lamps, plate) {
@@ -281,6 +281,10 @@ function drawLamps(pen, {x, y, wide, rows}, print, color, lamps, plate) {
             drawBattery(pen, left + room - long, top + print * .45, long, print * 1.6, value, color, plate);
             return;
         }
+        if (kind === 'stock') {
+            drawStock(pen, left + room / 2, top + print * 1.25, print * 2.7, value, color, plate);
+            return;
+        }
         const paint = plate ? color('dim') : kind === 'hot' ? color('--hot') : kind === 'box' ? color('--lit') : color('--song');
         pen.fillStyle = pen.strokeStyle = paint;
         pen.beginPath();
@@ -293,6 +297,25 @@ function drawLamps(pen, {x, y, wide, rows}, print, color, lamps, plate) {
         }
         pen.fillText(label, left + room / 2, top + print * 1.32, room - print * .6);
     });
+}
+
+// The sound kept for holes in the network, as a road that lights up from its near end; per cent, or -1 without this option.
+let stocked = -1;
+
+function drawStock(pen, middle, y, size, full, color, plate) {
+    pen.save();
+    pen.translate(middle - size / 2, y - size / 2);
+    pen.scale(size / 24, size / 24);
+    if (!plate) {
+        pen.beginPath();
+        pen.rect(0, 20 - 16 * full / 100, 24, 24);
+        pen.clip();
+    }
+    pen.strokeStyle = plate ? color('dim') : color('--song');
+    pen.lineWidth = 2.2;
+    pen.lineCap = pen.lineJoin = 'round';
+    pen.stroke(new Path2D(ICONS.road));
+    pen.restore();
 }
 
 // The charge of the phone, five pieces; while it charges, the next one blinks.
@@ -521,6 +544,7 @@ function outputNow(time) {
     if (time - outputAt > 1500) {
         outputAt = time;
         output = android?.output?.() || '';
+        stocked = state.options.stock && currentItem()?.kind === 'radio' ? android?.stocked?.() ?? -1 : -1;
         [battery, format] = [android?.battery?.(), android?.format?.()].map((told) => JSON.parse(told || 'null'));
     }
     return output;
@@ -913,9 +937,16 @@ function drawPlain(pen, width, height, lit, pale, rows, dots, time, passed) {
 
 // One choice for the player and for the display.
 // How far the camera and Android's keys reach into the display, told by the app.
-// The eye is the camera: its middle, its top and its size. On a side of the display it gets the sign of a remote's sensor above it.
-function setSides(left, right, eyeX = 0, eyeTop = 0, eyeSize = 0) {
-    const beside = eyeTop > 0 && (eyeX < left || eyeX > innerWidth - right);
+// The eye is the camera: its middle, its top and its size. It gets the sign of a remote's sensor.
+// Lying, it is on a side of the display; upright, in the strip over it, as high as top.
+function setSides(left, right, eyeX = 0, eyeTop = 0, eyeSize = 0, top = 0) {
+    const above = top >= 24, seen = eyeSize > 0 && eyeTop >= 0 && eyeTop + eyeSize <= top;
+    const beside = above ? seen && eyeX > 40 : eyeTop > 0 && (eyeX < left || eyeX > innerWidth - right);
+    const far = seen && eyeX > innerWidth * .6; // the camera is in the right corner, so the badge goes to the left
+    document.documentElement.classList.toggle('topped', above);
+    document.documentElement.style.setProperty('--side-top', top + 'px');
+    document.documentElement.style.setProperty('--badge-left', seen && !far ? eyeX + eyeSize / 2 + 'px' : '0px');
+    document.documentElement.style.setProperty('--badge-right', far ? innerWidth - eyeX + eyeSize / 2 + 36 + 'px' : '0px');
     document.documentElement.style.setProperty('--eye-x', beside ? eyeX + 'px' : '-9rem');
     document.documentElement.style.setProperty('--eye-top', eyeTop + 'px');
     document.documentElement.style.setProperty('--eye-size', eyeSize + 'px');
@@ -955,7 +986,7 @@ function drawPanel(time) {
     const colors = getComputedStyle(panelCanvas);
     const color = (name) => name === 'dim' ? '#ffffff12' : name === 'print' ? inPieces() ? '#e2cfc0b0' : '#c9d3dcb0' : colors.getPropertyValue(name).trim();
     const amp = wideMeter();
-    const look = [width, height, Boolean(battery), Boolean(loudness), Math.floor(Math.max(0, calendarNow().at) / DAYS / DAYS), tapeSeen(), amp, inPieces(), color('--lit'), document.fonts.check('10px Case')].join();
+    const look = [width, height, Boolean(battery), stocked < 0, Boolean(loudness), Math.floor(Math.max(0, calendarNow().at) / DAYS / DAYS), tapeSeen(), amp, inPieces(), color('--lit'), document.fonts.check('10px Case')].join();
     if (look !== panelLook) {
         panelLook = look;
         for (const canvas of [panelCanvas, panelPlate]) {
@@ -1095,24 +1126,18 @@ function drawKeys() {
     panelKeys.dataset.look = keysLook();
 }
 
-const keysLook = () => [alarmOn, guide.by.size, state.options.timeShift, taped?.can, shifted && [shifted[1] < 5000, !shifted[0]]].join();
+const keysLook = () => [alarmOn, guide.by.size, state.options.timeShift, state.options.recording, taped?.can, shifted && [shifted[1] < 5000, !shifted[0]]].join();
 
-// The radio 30 seconds back and forth. When turning back is switched off, the first press switches it on.
+// The radio 30 seconds back and forth, when turning back is switched on; dead until something is remembered.
 function turnKey(back) {
     if (shifted) {
         return jumpButton(back);
     }
-    if (!taped?.can) {
+    if (!taped?.can || !state.options.timeShift) {
         return '';
     }
-    const node = iconButton(back ? 'rewind-backward-30' : 'rewind-forward-30', back ? t('Cofnij o 30 sekund') : t('Do przodu o 30 sekund'), () => {
-        state.options.timeShift = true;
-        save();
-        tellOptions();
-        resume(0); // it is remembered from a new connection on
-        toast(t('Cofanie włączone. Od teraz pamiętam ostatnie 3 minuty.'));
-    }, back ? 'mode back' : 'mode ahead');
-    node.disabled = !back || state.options.timeShift;
+    const node = iconButton(back ? 'rewind-backward-30' : 'rewind-forward-30', back ? t('Cofnij o 30 sekund') : t('Do przodu o 30 sekund'), () => {}, back ? 'mode back' : 'mode ahead');
+    node.disabled = true;
     return node;
 }
 
@@ -1131,7 +1156,9 @@ function sourceKeys() {
 }
 
 // The name of the maker in chrome, as on the front of a tower, over the keys of the sources.
-const badge = () => state.options.badge && make('div', {class: 'badge', 'aria-hidden': 'true'}, make('b', {}, 'Tuneport'));
+const BADGES = [['', t('Szeroki')], ['classic', t('Klasyczny')], ['plain', t('Prosty')], ['thin', t('Cienki')]];
+const badgeOf = (look) => make('span', {class: 'badge', 'data-badge': look, 'aria-hidden': 'true'}, make('b'));
+const badge = () => state.options.badge && badgeOf(state.options.badgeLook || '');
 
 // The pane over the display.
 const PANES = [['', t('Bez')], ['light', t('Delikatne')], ['wine', t('Bordowe')], ['gleam', t('Z odblaskiem')]];
@@ -1144,13 +1171,13 @@ function setPane(node, name) {
     return node;
 }
 
-// The amplifier is made of aluminium, the tower of plastic, and the plain looks have the colours and the keys of the app; each can be black.
+// The amplifier is made of steel, the tower of plastic, and the plain looks have the colours and the keys of the app; the last two can be black.
 function shellNow() {
-    const {theme, shell, ampCase, plainShell} = state.options;
+    const {theme, shell, plainShell} = state.options;
     if (!['tower', 'amp'].includes(theme) && plainShell !== 'black') {
         return document.documentElement.dataset.theme === 'dark' ? 'whole plain' : 'whole plain pale';
     }
-    return theme === 'amp' ? ampCase === 'black' ? 'whole metal black' : 'whole metal' : shell === 'plastic' ? 'whole plastic' : 'whole';
+    return theme === 'amp' ? 'whole metal' : shell === 'plastic' ? 'whole plastic' : 'whole';
 }
 
 function drawFullScreen(node) {

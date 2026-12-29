@@ -8,7 +8,10 @@ import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.BitmapShader;
 import android.graphics.Canvas;
+import android.graphics.LinearGradient;
+import android.graphics.Matrix;
 import android.graphics.Paint;
+import android.graphics.Rect;
 import android.graphics.Shader;
 import android.net.Uri;
 import android.provider.MediaStore;
@@ -35,6 +38,7 @@ import javax.crypto.spec.SecretKeySpec;
 class Pictures implements BitmapLoader {
     private static final int SIDE = 640;
     private static final String SIGN = "&k=";
+    static volatile boolean inCar; // the phone shows itself on the screen of a car
     private final Context context;
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
 
@@ -90,9 +94,14 @@ class Pictures implements BitmapLoader {
         });
     }
 
-    static Uri tower(Context context, String station, String glow) {
-        return signed(context, "tower", (uri) -> uri.appendQueryParameter("name", station).appendQueryParameter("glow", glow)
-                .appendQueryParameter("v", "2")); // of the drawing: the car keeps pictures by address
+    /** For the car, whose whole background it is: the logo of a station on a calm ground, or the ground alone. */
+    static Uri calm(Context context, Uri logo) {
+        return signed(context, "calm", (uri) -> {
+            if (logo.isHierarchical()) {
+                logo.getQueryParameters("url").forEach((one) -> uri.appendQueryParameter("url", one));
+            }
+            return uri;
+        });
     }
 
     /** The cover of a song on the radio, with the logo of the station in its corner. */
@@ -125,9 +134,54 @@ class Pictures implements BitmapLoader {
         return Futures.submit(() -> load(context, uri), worker);
     }
 
+    /** Since Android 13 the player among the notifications cuts a wide strip out of the picture and blows it up: what matters has to lie within it, between the title and the key. */
+    static Bitmap loadForStrip(Context context, Uri uri) throws IOException {
+        Bitmap picture = load(context, uri);
+        return is(uri, "calm") ? picture : framed(picture, !is(uri, "logo"), .3f, .665f);
+    }
+
     static Bitmap load(Context context, Uri uri) throws IOException {
         return is(uri, "cover") ? cover(context, uri) : is(uri, "song") ? song(context, uri)
-                : is(uri, "tower") ? Tower.draw(uri.getQueryParameter("name"), uri.getQueryParameter("glow")) : logo(context, uri.getQueryParameters("url"), SIDE);
+                : is(uri, "calm") ? onCalm(context, uri) : logo(context, uri.getQueryParameters("url"), SIDE);
+    }
+
+    private static Bitmap onCalm(Context context, Uri uri) {
+        try {
+            return framed(logo(context, uri.getQueryParameters("url"), SIDE), false, .42f, .5f);
+        } catch (IOException exc) {
+            return framed(null, false, 0, 0);
+        }
+    }
+
+    // A picture of the given part of the side, on graphite or on its own colours blurred and dimmed.
+    static Bitmap framed(Bitmap picture, boolean colours, float part, float middle) {
+        Bitmap whole = Bitmap.createBitmap(SIDE, SIDE, Bitmap.Config.ARGB_8888);
+        Canvas canvas = new Canvas(whole);
+        Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
+        if (picture == null || !colours) {
+            paint.setShader(new LinearGradient(0, 0, 0, SIDE, 0xff2c2f34, 0xff121316, Shader.TileMode.CLAMP));
+            canvas.drawPaint(paint);
+        } else {
+            Bitmap soft = picture;
+            for (int side : new int[]{160, 40, 10, 6, 40}) { // in steps, as each looks only at the nearest points
+                soft = Bitmap.createScaledBitmap(soft, side, side, true);
+            }
+            canvas.drawBitmap(soft, null, new Rect(0, 0, SIDE, SIDE), paint);
+            canvas.drawColor(0x73000000);
+        }
+        if (picture != null) {
+            int least = Math.min(picture.getWidth(), picture.getHeight()); // the middle of one that is not square
+            float side = SIDE * part;
+            Matrix place = new Matrix();
+            place.setTranslate((least - picture.getWidth()) / 2f, (least - picture.getHeight()) / 2f);
+            place.postScale(side / least, side / least);
+            BitmapShader shader = new BitmapShader(picture, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP);
+            shader.setLocalMatrix(place);
+            paint.setShader(shader);
+            canvas.translate(SIDE * middle - side / 2, (SIDE - side) / 2);
+            canvas.drawRoundRect(0, 0, side, side, side * .08f, side * .08f, paint);
+        }
+        return whole;
     }
 
     // One chosen or downloaded, else the one in the files or their folder.
@@ -141,7 +195,7 @@ class Pictures implements BitmapLoader {
     }
 
     private static Bitmap song(Context context, Uri uri) throws IOException {
-        Bitmap cover = decoded(MainActivity.bytes(uri.getQueryParameter("url"), MainActivity.PICTURE_LIMIT));
+        Bitmap cover = decoded(Screen.bytes(uri.getQueryParameter("url"), Screen.PICTURE_LIMIT));
         Bitmap logo;
         try {
             logo = logo(context, uri.getQueryParameters("logo"), Math.round(Math.min(cover.getWidth(), cover.getHeight()) * .21f));

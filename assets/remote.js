@@ -71,7 +71,7 @@ function firstPlace() {
     return label && all.find((node) => labelOf(node) === label)
         || (sheet.hidden ? null : all.find((node) => node.matches('.choice.on')) || all.find((node) => !node.closest('.top')))
         || (screenName === 'gra' || screenName === 'zegar' ? all.find((node) => node.matches('.play')) : null)
-        || all.find((node) => node.closest('.tiles, .list, .ticks') && !barOf(node)) || all.find((node) => view.contains(node) && !node.closest('.head')) || all[0];
+        || (screenName === 'ustawienia' ? null : all.find((node) => node.closest('.tiles, .list, .ticks') && !barOf(node))) || all.find((node) => view.contains(node) && !node.closest('.head')) || all[0];
 }
 
 // A part of the page drawn again loses the frame: it goes to the same button, or the nearest one.

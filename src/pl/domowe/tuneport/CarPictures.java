@@ -8,6 +8,7 @@ import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.drawable.Drawable;
 import android.net.Uri;
+import android.os.Build;
 import android.os.ParcelFileDescriptor;
 import android.util.Log;
 import androidx.media3.common.util.UnstableApi;
@@ -15,7 +16,7 @@ import java.io.FileNotFoundException;
 import java.io.IOException;
 import java.io.OutputStream;
 
-/** Gives covers and logos to the car, which draws them itself and can read only such addresses. */
+/** Gives covers and logos to those who draw them themselves and can read only such addresses: the car and the player among the notifications. */
 @UnstableApi
 public class CarPictures extends ContentProvider {
     private static final int SIDE = 480;
@@ -37,7 +38,7 @@ public class CarPictures extends ContentProvider {
             throw new FileNotFoundException("not ours");
         }
         try {
-            Bitmap whole = picture(context, uri);
+            Bitmap whole = picture(context, uri, Build.VERSION.SDK_INT >= 33 && "com.android.systemui".equals(getCallingPackage()));
             float scale = Math.min(1, (float) SIDE / Math.max(whole.getWidth(), whole.getHeight()));
             Bitmap picture = Bitmap.createScaledBitmap(whole, Math.max(1, Math.round(whole.getWidth() * scale)), Math.max(1, Math.round(whole.getHeight() * scale)), true);
             return openPipeHelper(uri, "image/png", null, picture, (pipe, from, type, options, one) -> {
@@ -53,16 +54,16 @@ public class CarPictures extends ContentProvider {
     }
 
     // The car leaves a hole where there is no picture.
-    private static Bitmap picture(Context context, Uri uri) throws IOException {
+    private static Bitmap picture(Context context, Uri uri, boolean strip) throws IOException {
         try {
-            return Pictures.load(context, uri);
+            return strip ? Pictures.loadForStrip(context, uri) : Pictures.load(context, uri);
         } catch (IOException exc) {
-            Bitmap empty = Bitmap.createBitmap(SIDE, SIDE, Bitmap.Config.ARGB_8888);
+            Bitmap empty = Pictures.framed(null, false, 0, 0);
             Canvas canvas = new Canvas(empty);
-            canvas.drawColor(0xff1e2a22);
+            int side = empty.getWidth();
             Drawable note = context.getDrawable(Pictures.is(uri, "cover") ? R.drawable.tab_music : R.drawable.tab_radio);
-            note.setBounds(SIDE / 4, SIDE / 4, SIDE * 3 / 4, SIDE * 3 / 4);
-            note.setAlpha(150);
+            note.setBounds(side * 3 / 8, side * 3 / 8, side * 5 / 8, side * 5 / 8);
+            note.setAlpha(110);
             note.draw(canvas);
             return empty;
         }

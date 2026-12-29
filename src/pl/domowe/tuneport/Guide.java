@@ -59,11 +59,11 @@ class Guide {
 
     private static JSONObject load(long from, long to) throws IOException, XmlPullParserException, JSONException {
         try {
-            return ready(new JSONObject(new String(MainActivity.bytes(READY, PACKED), "UTF-8")), from, to);
+            return ready(new JSONObject(new String(Screen.bytes(READY, PACKED), "UTF-8")), from, to);
         } catch (IOException | JSONException | RuntimeException exc) {
             Log.w("Tuneport", "guide", exc);
         }
-        return make(new GZIPInputStream(new ByteArrayInputStream(MainActivity.bytes(ADDRESS, PACKED))), from, to);
+        return make(new GZIPInputStream(new ByteArrayInputStream(Screen.bytes(ADDRESS, PACKED))), from, to);
     }
 
     // An old file would end before tomorrow does, so then the source is asked.

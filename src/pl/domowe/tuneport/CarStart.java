@@ -34,13 +34,17 @@ public class CarStart extends BroadcastReceiver {
         }
         Car.connected(context);
         SharedPreferences last = context.getSharedPreferences("last", Context.MODE_PRIVATE);
-        if (last.getString("items", "[]").length() < 3) {
-            return; // nothing was played yet
-        }
+        boolean played = last.getString("items", "[]").length() >= 3;
         PendingResult pending = goAsync();
         new Thread(() -> {
             try {
-                if (heard(context.getSystemService(AudioManager.class))) {
+                AudioManager audio = context.getSystemService(AudioManager.class);
+                if (!heard(audio)) {
+                    return;
+                }
+                SystemClock.sleep(300); // Android has just given the device the volume it had the last time
+                Car.setVolume(context, audio);
+                if (played) {
                     context.startForegroundService(new Intent(context, PlayerService.class).setAction(PlayerService.PLAY_LAST));
                 }
             } catch (RuntimeException exc) {

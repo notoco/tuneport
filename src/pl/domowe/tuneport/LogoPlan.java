@@ -5,7 +5,7 @@ import java.util.Arrays;
 /** How to put a logo on a square: which part of it, how big, and on what colour it can be seen. */
 class LogoPlan {
     static final int WHITE = 0xffffffff;
-    static final int DARK = 0xff1c2620;
+    static final int DARK = 0xff202226;
     private static final double SEEN = 1.9; // contrast; less is a pale mark on a pale ground
     private static final double BADGE = 0.75; // of its box filled: a disc or a square with round corners
     private static final double ENOUGH = 0.85; // of the logo to be seen

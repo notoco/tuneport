@@ -70,6 +70,7 @@ function updateButton() {
     });
 }
 
+// Once in a day of the calendar: at the start, at coming back to the app, and while it runs on.
 async function watchUpdates() {
     const version = android?.version();
     if (!version) {
@@ -80,7 +81,7 @@ async function watchUpdates() {
         state.version = version;
         save();
     }
-    const asked = state.options.updates && Date.now() - (state.update?.at || 0) > DAY;
+    const asked = state.options.updates && new Date(state.update?.at || 0).toDateString() !== new Date().toDateString();
     if (asked) {
         await askForUpdates();
     }

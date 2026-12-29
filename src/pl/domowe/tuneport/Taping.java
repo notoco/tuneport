@@ -124,7 +124,7 @@ public class Taping extends Service {
     }
 
     private PendingIntent open() {
-        return PendingIntent.getActivity(this, 0, new Intent(this, MainActivity.class), PendingIntent.FLAG_IMMUTABLE);
+        return PendingIntent.getActivity(this, 0, new Intent(this, Screen.class), PendingIntent.FLAG_IMMUTABLE);
     }
 
     private void done(Tape tape, boolean kept) {

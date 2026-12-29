@@ -231,7 +231,7 @@ public class Alarms extends BroadcastReceiver {
     }
 
     private static PendingIntent open(Context context) {
-        return PendingIntent.getActivity(context, 0, new Intent(context, MainActivity.class), PendingIntent.FLAG_IMMUTABLE);
+        return PendingIntent.getActivity(context, 0, new Intent(context, Screen.class), PendingIntent.FLAG_IMMUTABLE);
     }
 
     // ---- what ----
@@ -341,7 +341,7 @@ public class Alarms extends BroadcastReceiver {
                 .addAction(new Notification.Action.Builder(null, Words.of(context, "Za 10 minut", "In 10 minutes"), intent(context, LATER, null)).build());
         if (store(context).getBoolean("screen", true)) {
             // Lights the screen with the LCD, also over the lock; when the phone is in use, Android shows only the notification.
-            note.setFullScreenIntent(PendingIntent.getActivity(context, 1, new Intent(context, MainActivity.class).putExtra(SCREEN, true), PendingIntent.FLAG_IMMUTABLE), true);
+            note.setFullScreenIntent(PendingIntent.getActivity(context, 1, new Intent(context, Screen.class).putExtra(SCREEN, true), PendingIntent.FLAG_IMMUTABLE), true);
         }
         Notification made = note.build();
         made.flags |= flags;

@@ -47,7 +47,7 @@ class Logos {
         }
         byte[] fresh;
         try {
-            fresh = small(MainActivity.bytes(address, MainActivity.PICTURE_LIMIT));
+            fresh = small(Screen.bytes(address, Screen.PICTURE_LIMIT));
         } catch (IOException exc) {
             if (old != null && old.length > 0) {
                 return old;
@@ -167,7 +167,7 @@ class Logos {
     /** For the page, drawn once and kept: the start of the app needs dozens of them at the same moment. An old one is given at once and renewed later. */
     static byte[] onPage(Context context, String address, boolean dark) throws IOException {
         Path folder = context.getCacheDir().toPath().resolve("logos");
-        Path file = folder.resolve(name(address) + (dark ? "-dark" : "-light"));
+        Path file = folder.resolve(name(address) + (dark ? "-night" : "-light"));
         if (!Files.exists(file)) {
             return draw(context, address, dark, folder, file);
         }

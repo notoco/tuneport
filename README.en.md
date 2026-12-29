@@ -64,7 +64,7 @@ then ⋮ → Developer settings → “Unknown sources”.
 - Lyrics: [LRCLIB](https://lrclib.net)
 - Player: [AndroidX Media3](https://github.com/androidx/media)
 - Icons (MIT licence): [Tabler Icons](https://tabler.io/icons)
-- Fonts: [Michroma](https://fonts.google.com/specimen/Michroma) and [Handjet](https://fonts.google.com/specimen/Handjet)
+- Fonts: [Michroma](https://fonts.google.com/specimen/Michroma), [Handjet](https://fonts.google.com/specimen/Handjet), [Besley](https://fonts.google.com/specimen/Besley) and [Archivo](https://fonts.google.com/specimen/Archivo)
 - Source code, releases and updates: [GitHub](https://github.com/notoco/tuneport)
 
 ## Licence

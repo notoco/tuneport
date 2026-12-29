@@ -87,13 +87,13 @@ public class PlayerService extends MediaLibraryService {
     static final String URLS = "urls"; // and its addresses, the first one and the spares
     private static final String LIGHT = "light"; // the address with a low bitrate
     static final String LOGO = "logo";
-    static final String GLOW = "glow";
     // Settings of the page the player needs also without it, in the preferences "options".
     static final String SAVE_DATA = "light";
     static final String LEVEL = "level";
     static final String SOUND = "sound"; // dB of each band of the equalizer: "4,0,2,…"
     static final String SONG_COVERS = "songCovers";
     static final String SHUFFLE = "shuffle";
+    private static final int COVER_STAYS = 6000; // ms for which the cover of the song before waits for the next one
     static final String TIME_SHIFT = "timeShift";
     static final String STOCK = "stock";
     static final String RECORDING = "recording"; // may the radio be recorded: is there a key for it
@@ -106,6 +106,7 @@ public class PlayerService extends MediaLibraryService {
     static final String REST = "pl.domowe.tuneport.REST";
     static final String STEP = "pl.domowe.tuneport.STEP";
     static final String AS_ALARM = "alarm"; // an extra of PLAY_THIS: heard also when the phone is silenced
+    static volatile int stocked; // how much of it is there, in per cent
     private static final long STOCKED = 30_000; // ms of sound waiting for a hole in the network
     private static final float SLOWER = .97f; // so the stock grows; the pitch stays
     static final String REPEAT = "repeat"; // a Player.RepeatMode, for music
@@ -148,9 +149,9 @@ public class PlayerService extends MediaLibraryService {
     private final Runnable retry = this::tryAgain;
     private ExoPlayer player;
     private MediaLibrarySession session;
+    private String covered = ""; // the song whose cover is shown
     private Library library;
     private String buttons = "";
-    private boolean inCar;
     private AudioFocusRequest alarmFocus; // only while the alarm clock plays
     private final ConnectivityManager.NetworkCallback networks = new ConnectivityManager.NetworkCallback() {
         private Network last;
@@ -253,7 +254,7 @@ public class PlayerService extends MediaLibraryService {
         getSystemService(ConnectivityManager.class).registerDefaultNetworkCallback(networks);
         tellShift();
         useOptions(SOUND);
-        PendingIntent open = PendingIntent.getActivity(this, 0, new Intent(this, MainActivity.class), PendingIntent.FLAG_IMMUTABLE);
+        PendingIntent open = PendingIntent.getActivity(this, 0, new Intent(this, Screen.class), PendingIntent.FLAG_IMMUTABLE);
         pictures = new Pictures(this);
         library = new Library(this);
         registerReceiver(carWatch, new IntentFilter("androidx.car.app.connection.action.CAR_CONNECTION_UPDATED"), Context.RECEIVER_EXPORTED);
@@ -517,10 +518,12 @@ public class PlayerService extends MediaLibraryService {
         TimeShift.Recording recording = timeShift.current();
         if (recording == null || !isRadio(player.getCurrentMediaItem())) {
             shifted = null;
+            stocked = 0;
             pace(1);
             return;
         }
         long lag = lag(recording);
+        stocked = (int) Math.max(0, Math.min(100, lag * 100 / (STOCKED - 3000)));
         boolean less = lag < (player.getPlaybackParameters().speed < 1 ? STOCKED : STOCKED - 3000);
         pace(options.getBoolean(STOCK, false) && less ? SLOWER : 1);
         recording.left = lag;
@@ -594,16 +597,15 @@ public class PlayerService extends MediaLibraryService {
             }
             boolean there = now;
             handler.post(() -> {
-                inCar = there;
+                Pictures.inCar = there;
                 dress();
             });
         });
     }
 
-    // In the car a station without a song's cover shows its name on the display of a tower.
     private Uri stationArt(MediaItem item) {
         String logo = item.mediaMetadata.extras.getString(LOGO, "");
-        return inCar ? Pictures.tower(this, String.valueOf(item.mediaMetadata.station), options.getString(GLOW, "turquoise")) : logo.isEmpty() ? null : Uri.parse(logo);
+        return Pictures.inCar ? Pictures.calm(this, Uri.parse(logo)) : logo.isEmpty() ? null : Uri.parse(logo);
     }
 
     private void dress() {
@@ -783,19 +785,37 @@ public class PlayerService extends MediaLibraryService {
                 Log.w("Tuneport", "song", exc);
                 return;
             }
-            if (cover != null) {
-                handler.post(() -> showCover(item.mediaId, song, cover));
-            }
+            handler.post(() -> {
+                if (cover != null) {
+                    showCover(item.mediaId, song, cover);
+                } else {
+                    dropCover(item.mediaId, song);
+                }
+            });
         });
     }
 
     private void showCover(String station, String song, String cover) {
         MediaItem now = player.getCurrentMediaItem();
-        if (now == null || !now.mediaId.equals(station) || !song.contentEquals(String.valueOf(now.mediaMetadata.title))) {
+        if (!tells(now, station, song)) {
             return; // meanwhile something else plays
         }
+        covered = song;
         MediaMetadata about = now.mediaMetadata.buildUpon().setArtworkUri(Pictures.song(this, cover, Uri.parse(now.mediaMetadata.extras.getString(LOGO, "")))).build();
         player.replaceMediaItem(player.getCurrentMediaItemIndex(), now.buildUpon().setMediaMetadata(about).build());
+    }
+
+    private static boolean tells(MediaItem now, String station, String title) {
+        return now != null && now.mediaId.equals(station) && title.contentEquals(String.valueOf(now.mediaMetadata.title));
+    }
+
+    // The cover of the song before goes, when what is told now has none of its own.
+    private void dropCover(String station, String title) {
+        MediaItem now = player.getCurrentMediaItem();
+        if (tells(now, station, title) && !title.equals(covered) && Pictures.is(now.mediaMetadata.artworkUri, "song")) {
+            MediaMetadata about = now.mediaMetadata.buildUpon().setArtworkUri(stationArt(now)).build();
+            player.replaceMediaItem(player.getCurrentMediaItemIndex(), now.buildUpon().setMediaMetadata(about).build());
+        }
     }
 
     private void learnLight(List<MediaItem> items) {
@@ -824,6 +844,7 @@ public class PlayerService extends MediaLibraryService {
             last.await();
         }
         recordable = false;
+        stocked = 0;
         options.unregisterOnSharedPreferenceChangeListener(optionsChanged);
         unregisterReceiver(carWatch);
         unregisterReceiver(charger);
@@ -1217,7 +1238,14 @@ public class PlayerService extends MediaLibraryService {
                     if (!named && song.contentEquals(String.valueOf(item.mediaMetadata.title))) {
                         continue; // told again
                     }
-                    changed.setTitle(named ? station : song).setArtist(named ? null : station).setArtworkUri(stationArt(item));
+                    String title = named ? String.valueOf(station) : song;
+                    changed.setTitle(title).setArtist(named ? null : station);
+                    // The cover stays until the next one is found, or the whole background of a car would blink at each song.
+                    if (Pictures.is(item.mediaMetadata.artworkUri, "song") && options.getBoolean(SONG_COVERS, true)) {
+                        handler.postDelayed(() -> dropCover(item.mediaId, title), COVER_STAYS);
+                    } else {
+                        changed.setArtworkUri(stationArt(item));
+                    }
                     player.replaceMediaItem(player.getCurrentMediaItemIndex(), item.buildUpon().setMediaMetadata(changed.build()).build());
                     if (!named) {
                         newSong(item, song);

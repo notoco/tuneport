@@ -135,7 +135,7 @@ public class Widget extends AppWidgetProvider {
         views.setViewVisibility(R.id.logo, wide ? View.VISIBLE : View.GONE);
         views.setViewVisibility(R.id.before, wide ? View.VISIBLE : View.GONE);
         picture(context, views, R.id.logo, item == null ? null : radio ? Uri.parse(item.mediaMetadata.extras.getString(PlayerService.LOGO, "")) : item.mediaMetadata.artworkUri, R.drawable.icon, look, false);
-        views.setOnClickPendingIntent(android.R.id.background, PendingIntent.getActivity(context, 0, new Intent(context, MainActivity.class), PendingIntent.FLAG_IMMUTABLE));
+        views.setOnClickPendingIntent(android.R.id.background, PendingIntent.getActivity(context, 0, new Intent(context, Screen.class), PendingIntent.FLAG_IMMUTABLE));
 
         views.setImageViewBitmap(R.id.play, look.key(now.playing() ? R.drawable.widget_pause : R.drawable.widget_play, 58, 52, true));
         views.setImageViewBitmap(R.id.before, look.key(R.drawable.widget_before, 42, 52, false));

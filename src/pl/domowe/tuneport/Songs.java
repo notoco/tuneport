@@ -92,7 +92,7 @@ class Songs {
     static String cover(String song) throws IOException, JSONException {
         String[] parts = song.split("\\s+[-–—]\\s+", 2);
         String query = String.join(" ", words(parts[0])) + " " + String.join(" ", words(parts[1]));
-        byte[] reply = MainActivity.bytes("https://api.deezer.com/search?limit=8&q=" + Uri.encode(query), 2_000_000);
+        byte[] reply = Screen.bytes("https://api.deezer.com/search?limit=8&q=" + Uri.encode(query), 2_000_000);
         JSONArray found = new JSONObject(new String(reply, StandardCharsets.UTF_8)).optJSONArray("data");
         for (int place = 0; found != null && place < found.length(); place++) {
             JSONObject one = found.getJSONObject(place);

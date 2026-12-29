@@ -57,7 +57,7 @@ class Look {
         JSONArray pair = told.optJSONArray(dark ? "dark" : "light");
         accent = tower || amp ? litNow : color(pair == null ? "" : pair.optString(0), dark ? 0xffa4dc9f : 0xff2f7040);
         onAccent = color(pair == null ? "" : pair.optString(1), dark ? 0xff10240f : 0xffffffff);
-        ink = tower ? 0xffe3e5e8 : amp ? 0xff2b241c : dark ? 0xffe9efe8 : 0xff18211b;
+        ink = tower ? 0xffe3e5e8 : amp ? 0xff1f2427 : dark ? 0xffe9efe8 : 0xff18211b;
         lit = tower || amp ? litNow : ink;
         song = tower || amp ? color(told.optString("song"), 0xffffb347) : dark ? 0xff9eada1 : 0xff58655c;
         if (tower) {
@@ -156,7 +156,7 @@ class Look {
     private void plate(Canvas canvas, float left, float top, float right, float bottom, boolean main) {
         float round = tower ? 4.8f : 6.4f;
         Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        paint.setColor(tower ? 0xff0b0c0d : 0xff8f897c);
+        paint.setColor(tower ? 0xff0b0c0d : 0xff848c92);
         paint.setShadowLayer(1.5f, 0, 1, tower ? 0xaa000000 : 0x55000000);
         canvas.drawRoundRect(left - 1, top - 1, right + 1, bottom + 1, round + 1, round + 1, paint);
         paint.clearShadowLayer();
@@ -167,7 +167,7 @@ class Look {
             paint.setColor(0xff0f1011);
             canvas.drawRoundRect(left, top + 1, right, bottom, round, round, paint);
         }
-        int[] colors = !tower ? new int[]{0xfff1eee7, 0xffcfcbc1, 0xffbbb6aa} : main ? new int[]{0xff2a2d32, 0xff212327, 0xff181a1d} : new int[]{0xff45484e, 0xff2b2d31, 0xff232528};
+        int[] colors = !tower ? new int[]{0xffeef1f3, 0xffc8cdd1, 0xffb1b7bc} : main ? new int[]{0xff2a2d32, 0xff212327, 0xff181a1d} : new int[]{0xff45484e, 0xff2b2d31, 0xff232528};
         paint.setColor(0xff000000);
         paint.setShader(new LinearGradient(0, top, 0, bottom, colors, new float[]{0, tower && !main ? .55f : .5f, 1}, Shader.TileMode.CLAMP));
         canvas.drawRoundRect(left, top + 1, right, bottom - (tower ? 1 : 0), round, round, paint);
@@ -177,13 +177,13 @@ class Look {
     private void circle(Canvas canvas, float across, float down, float radius) {
         Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
         if (amp) {
-            paint.setColor(0xffdedad1);
+            paint.setColor(0xffd8dcdf);
             paint.setShadowLayer(2, 0, 1, 0x77000000);
             canvas.drawCircle(across, down, radius + 3.5f, paint);
             paint.clearShadowLayer();
-            paint.setColor(0xff8f897c);
+            paint.setColor(0xff848c92);
             canvas.drawCircle(across, down, radius + 1.5f, paint);
-            SweepGradient turned = new SweepGradient(across, down, new int[]{0xfff7f5f0, 0xffa9a498, 0xffefece5, 0xff9c978b, 0xfff3f0ea, 0xffaaa599, 0xfff7f5f0}, null);
+            SweepGradient turned = new SweepGradient(across, down, new int[]{0xfff6f8f9, 0xff9ca4aa, 0xffe9edef, 0xff8f979d, 0xffeff2f4, 0xff9fa7ad, 0xfff6f8f9}, null);
             Matrix turn = new Matrix();
             turn.setRotate(-70, across, down);
             turned.setLocalMatrix(turn);

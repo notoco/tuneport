@@ -88,8 +88,9 @@ import org.json.JSONObject;
  * The sound is in PlayerService, driven through a MediaController.
  */
 @UnstableApi
-public class MainActivity extends Activity {
+public class Screen extends Activity {
     private static final String TAG = "Tuneport";
+    private static final String GROUND = "ground"; // the colour behind the page the last time
     private static final String HOME = "https://app.local/index.html";
     private static final List<String> HOSTS = List.of("raw.githubusercontent.com", "api.github.com", "api.deezer.com", "itunes.apple.com", "lrclib.net");
     private static final String AUDIO = Build.VERSION.SDK_INT >= 33 ? Manifest.permission.READ_MEDIA_AUDIO : Manifest.permission.READ_EXTERNAL_STORAGE;
@@ -124,6 +125,9 @@ public class MainActivity extends Activity {
         web = new WebView(this);
         root = new FrameLayout(this);
         root.addView(web);
+        int ground = getSharedPreferences("options", MODE_PRIVATE).getInt(GROUND, 0xff17181b);
+        root.setBackgroundColor(ground);
+        web.setBackgroundColor(ground); // until the page is there
         root.setOnApplyWindowInsetsListener((View view, WindowInsets insets) -> {
             if (Build.VERSION.SDK_INT < 30) {
                 view.setPadding(insets.getSystemWindowInsetLeft(), insets.getSystemWindowInsetTop(), insets.getSystemWindowInsetRight(), insets.getSystemWindowInsetBottom());
@@ -131,11 +135,12 @@ public class MainActivity extends Activity {
             }
             Insets taken = insets.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout() | WindowInsets.Type.ime());
             // The case of the display goes to the very sides, under the camera too; the page keeps its keys and its pane off them.
-            view.setPadding(whole ? 0 : taken.left, taken.top, whole ? 0 : taken.right, taken.bottom);
+            int strip = whole && taken.left + taken.right == 0 ? taken.top : 0; // upright the camera is over the display
+            view.setPadding(whole ? 0 : taken.left, taken.top - strip, whole ? 0 : taken.right, taken.bottom);
             float dense = getResources().getDisplayMetrics().density;
             RectF eye = whole ? camera(insets) : new RectF();
             web.evaluateJavascript("window.setSides?.(" + (whole ? taken.left / dense : 0) + "," + (whole ? taken.right / dense : 0) + ","
-                    + eye.centerX() / dense + "," + (eye.top - taken.top) / dense + "," + eye.height() / dense + ")", null);
+                    + eye.centerX() / dense + "," + (eye.top - taken.top + strip) / dense + "," + eye.height() / dense + "," + strip / dense + ")", null);
             onCase = whole && insets.getInsets(WindowInsets.Type.navigationBars()).bottom == 0;
             colourKeys();
             return WindowInsets.CONSUMED;
@@ -240,7 +245,7 @@ public class MainActivity extends Activity {
         private int seen;
 
         Turning() {
-            super(MainActivity.this);
+            super(Screen.this);
         }
 
         void run(boolean needed) {
@@ -489,6 +494,7 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public void bars(boolean night, int ground) {
             int color = 0xff000000 | ground;
+            getSharedPreferences("options", MODE_PRIVATE).edit().putInt(GROUND, color).apply();
             runOnUiThread(() -> {
                 dark = night;
                 root.setBackgroundColor(color);
@@ -510,7 +516,7 @@ public class MainActivity extends Activity {
             SharedPreferences options = getSharedPreferences("options", MODE_PRIVATE);
             if (!language.equals(options.getString(Words.LANGUAGE, ""))) {
                 options.edit().putString(Words.LANGUAGE, language).apply();
-                Widget.show(MainActivity.this);
+                Widget.show(Screen.this);
             }
         }
 
@@ -546,7 +552,7 @@ public class MainActivity extends Activity {
         // The charge of the phone: {charge, charging}.
         @JavascriptInterface
         public String battery() throws JSONException {
-            Intent battery = Car.battery(MainActivity.this);
+            Intent battery = Car.battery(Screen.this);
             if (battery == null || !battery.getBooleanExtra(BatteryManager.EXTRA_PRESENT, true)) {
                 return "null"; // a TV
             }
@@ -570,7 +576,7 @@ public class MainActivity extends Activity {
             try {
                 startActivity(new Intent(Intent.ACTION_DIAL));
             } catch (RuntimeException exc) {
-                toast(Words.of(MainActivity.this, "Nie znalazłem telefonu", "No phone app found"));
+                toast(Words.of(Screen.this, "Nie znalazłem telefonu", "No phone app found"));
             }
         }
 
@@ -579,7 +585,7 @@ public class MainActivity extends Activity {
         public void map(String which) {
             Intent open = getPackageManager().getLaunchIntentForPackage(which.equals("mapy") ? "cz.seznam.mapy" : "com.google.android.apps.maps");
             if (open == null) {
-                toast(Words.of(MainActivity.this, "Nie ma tych map w telefonie", "These maps are not on the phone"));
+                toast(Words.of(Screen.this, "Nie ma tych map w telefonie", "These maps are not on the phone"));
                 return;
             }
             startActivity(open);
@@ -588,7 +594,7 @@ public class MainActivity extends Activity {
         /** Whether the app may come to the front by itself. */
         @JavascriptInterface
         public boolean mayFront() {
-            return Car.allowed(MainActivity.this);
+            return Car.allowed(Screen.this);
         }
 
         // Switched on without the consent, it opens the place in the settings of Android where it is given.
@@ -615,12 +621,12 @@ public class MainActivity extends Activity {
         public void play(String json, int index, double position) {
             List<MediaItem> items;
             try {
-                items = PlayerService.items(MainActivity.this, json);
+                items = PlayerService.items(Screen.this, json);
             } catch (JSONException exc) {
                 Log.w(TAG, "play", exc);
                 return;
             }
-            PlayerService.remember(MainActivity.this, json, index);
+            PlayerService.remember(Screen.this, json, index);
             onPlayer(() -> {
                 player.setMediaItems(items, index, position > 0 ? (long) position : C.TIME_UNSET);
                 player.prepare();
@@ -682,12 +688,12 @@ public class MainActivity extends Activity {
 
         // What the player has to know also when the page is closed.
         @JavascriptInterface
-        public void options(boolean light, boolean level, boolean songCovers, boolean shuffle, int repeat, String sound, boolean timeShift, String glow, boolean stock, boolean recording) {
+        public void options(boolean light, boolean level, boolean songCovers, boolean shuffle, int repeat, String sound, boolean timeShift, boolean stock, boolean recording) {
             getSharedPreferences("options", MODE_PRIVATE).edit().putBoolean(PlayerService.SAVE_DATA, light).putBoolean(PlayerService.LEVEL, level)
                     .putBoolean(PlayerService.SONG_COVERS, songCovers).putBoolean(PlayerService.SHUFFLE, shuffle).putInt(PlayerService.REPEAT, repeat)
-                    .putString(PlayerService.SOUND, sound).putBoolean(PlayerService.TIME_SHIFT, timeShift).putString(PlayerService.GLOW, glow).putBoolean(PlayerService.STOCK, stock)
+                    .putString(PlayerService.SOUND, sound).putBoolean(PlayerService.TIME_SHIFT, timeShift).putBoolean(PlayerService.STOCK, stock)
                     .putBoolean(PlayerService.RECORDING, recording).apply();
-            Widget.show(MainActivity.this);
+            Widget.show(Screen.this);
         }
 
         // [ms behind the live sound, ms it can go back], or "" when it cannot.
@@ -695,6 +701,11 @@ public class MainActivity extends Activity {
         public String shifted() {
             long[] told = PlayerService.shifted;
             return told == null ? "" : "[" + told[0] + "," + told[1] + "]";
+        }
+
+        @JavascriptInterface
+        public int stocked() {
+            return PlayerService.stocked;
         }
 
         @JavascriptInterface
@@ -733,7 +744,7 @@ public class MainActivity extends Activity {
 
         @JavascriptInterface
         public boolean alarmTurnedOff() {
-            return Alarms.turnedOff(MainActivity.this);
+            return Alarms.turnedOff(Screen.this);
         }
 
         @JavascriptInterface
@@ -769,14 +780,29 @@ public class MainActivity extends Activity {
             getSharedPreferences("options", MODE_PRIVATE).edit().putString(PlayerService.CAR, address).apply();
         }
 
+        @JavascriptInterface
+        public boolean radioIcon() {
+            return Icons.radio(Screen.this);
+        }
+
+        @JavascriptInterface
+        public void chooseIcon(boolean radio) {
+            Icons.choose(Screen.this, radio);
+        }
+
+        @JavascriptInterface
+        public void carVolume(int part) {
+            getSharedPreferences("options", MODE_PRIVATE).edit().putInt(Car.VOLUME, part).apply();
+        }
+
         // The lists for the car: "stations" or "own", see Library.
         @JavascriptInterface
         public void library(String name, String json) {
             new Thread(() -> {
                 try {
-                    Library.keep(MainActivity.this, name, json);
+                    Library.keep(Screen.this, name, json);
                     runOnUiThread(PlayerService::libraryChanged);
-                    Widget.show(MainActivity.this);
+                    Widget.show(Screen.this);
                 } catch (IOException exc) {
                     Log.w(TAG, "library", exc);
                 }
@@ -873,33 +899,33 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public void look(String json) {
             getSharedPreferences("options", MODE_PRIVATE).edit().putString(Look.LOOK, json).apply();
-            Widget.show(MainActivity.this);
+            Widget.show(Screen.this);
         }
 
         @JavascriptInterface
         public boolean canPin() {
-            return Widget.canPin(MainActivity.this);
+            return Widget.canPin(Screen.this);
         }
 
         // Android asks where to put the widget.
         @JavascriptInterface
         public void pin() {
-            Widget.pin(MainActivity.this);
+            Widget.pin(Screen.this);
         }
 
         @JavascriptInterface
         public String place(String folder) {
-            return PlayerService.place(MainActivity.this, folder);
+            return PlayerService.place(Screen.this, folder);
         }
 
         @JavascriptInterface
         public String songs() {
-            return Songs.list(MainActivity.this);
+            return Songs.list(Screen.this);
         }
 
         @JavascriptInterface
         public void clearSongs() {
-            Songs.clear(MainActivity.this);
+            Songs.clear(Screen.this);
         }
 
         @JavascriptInterface
@@ -915,7 +941,7 @@ public class MainActivity extends Activity {
             try {
                 startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(address)));
             } catch (RuntimeException exc) {
-                toast(Words.of(MainActivity.this, "Nie znalazłem przeglądarki", "No browser found"));
+                toast(Words.of(Screen.this, "Nie znalazłem przeglądarki", "No browser found"));
             }
         }
 
@@ -968,7 +994,7 @@ public class MainActivity extends Activity {
                 try {
                     byte[] picture = bytes(address, PICTURE_LIMIT);
                     if (Pictures.isPicture(picture)) {
-                        File file = PlayerService.coverFile(MainActivity.this, folder);
+                        File file = PlayerService.coverFile(Screen.this, folder);
                         File part = new File(file.getPath() + ".part");
                         Files.createDirectories(file.getParentFile().toPath());
                         try (OutputStream out = new FileOutputStream(part)) {
@@ -999,10 +1025,10 @@ public class MainActivity extends Activity {
                 try (OutputStream out = getContentResolver().openOutputStream(item)) {
                     out.write(json.getBytes(StandardCharsets.UTF_8));
                 }
-                toast(Words.of(MainActivity.this, "Kopia jest w Pobranych", "The backup is in Downloads"));
+                toast(Words.of(Screen.this, "Kopia jest w Pobranych", "The backup is in Downloads"));
             } catch (IOException | RuntimeException exc) {
                 Log.w(TAG, "copy", exc);
-                toast(Words.of(MainActivity.this, "Nie udało się zapisać kopii", "The backup could not be saved"));
+                toast(Words.of(Screen.this, "Nie udało się zapisać kopii", "The backup could not be saved"));
             }
         }
 
@@ -1015,7 +1041,7 @@ public class MainActivity extends Activity {
                 try {
                     startActivityForResult(open, PICK_BACKUP);
                 } catch (ActivityNotFoundException exc) {
-                    web.evaluateJavascript("toast(" + JSONObject.quote(Words.of(MainActivity.this, "Na tym urządzeniu nie ma wyboru plików", "This device has no file picker")) + ")", null);
+                    web.evaluateJavascript("toast(" + JSONObject.quote(Words.of(Screen.this, "Na tym urządzeniu nie ma wyboru plików", "This device has no file picker")) + ")", null);
                 }
             });
         }
@@ -1059,7 +1085,7 @@ public class MainActivity extends Activity {
             String json = new String(Bytes.read(in, TEXT_LIMIT), StandardCharsets.UTF_8);
             web.evaluateJavascript("restoreBackup(" + JSONObject.quote(json) + ")", null);
         } catch (IOException | RuntimeException exc) {
-            toast(Words.of(MainActivity.this, "Nie udało się odczytać pliku", "The file could not be read"));
+            toast(Words.of(Screen.this, "Nie udało się odczytać pliku", "The file could not be read"));
         }
     }
 
@@ -1128,12 +1154,12 @@ public class MainActivity extends Activity {
                 connection.disconnect();
                 url = new URL(url, next);
                 if (!url.getProtocol().startsWith("http")) {
-                    return error(400, Words.of(MainActivity.this, "To nie jest adres radia.", "This is not a radio address."));
+                    return error(400, Words.of(Screen.this, "To nie jest adres radia.", "This is not a radio address."));
                 }
             }
             int code = connection.getResponseCode();
             if (code != HttpURLConnection.HTTP_OK) {
-                return error(502, Words.of(MainActivity.this, "Serwer odpowiada błędem ", "The server answers with the error ") + code + ".");
+                return error(502, Words.of(Screen.this, "Serwer odpowiada błędem ", "The server answers with the error ") + code + ".");
             }
             String type = String.valueOf(connection.getContentType()).toLowerCase(Locale.ROOT);
             JSONObject told = new JSONObject();
@@ -1154,12 +1180,12 @@ public class MainActivity extends Activity {
                     told.put("list", text);
                 }
             } else if (!type.startsWith("audio/") && !type.startsWith("video/") && !type.contains("ogg") && !type.contains("octet-stream")) {
-                return error(415, Words.of(MainActivity.this, "Pod tym adresem nie ma radia, tylko ", "There is no radio at this address, only ") + (type.startsWith("text/html") ? Words.of(MainActivity.this, "strona internetowa.", "a web page.") : Words.of(MainActivity.this, "plik innego rodzaju.", "another kind of file.")));
+                return error(415, Words.of(Screen.this, "Pod tym adresem nie ma radia, tylko ", "There is no radio at this address, only ") + (type.startsWith("text/html") ? Words.of(Screen.this, "strona internetowa.", "a web page.") : Words.of(Screen.this, "plik innego rodzaju.", "another kind of file.")));
             }
             return reply("application/json", "no-store", new ByteArrayInputStream(told.toString().getBytes(StandardCharsets.UTF_8)));
         } catch (IOException | JSONException | RuntimeException exc) {
             Log.w(TAG, "stream", exc);
-            return error(502, Words.of(MainActivity.this, "Serwer nie odpowiada.", "The server does not answer."));
+            return error(502, Words.of(Screen.this, "Serwer nie odpowiada.", "The server does not answer."));
         } finally {
             if (connection != null) {
                 connection.disconnect();
@@ -1204,7 +1230,7 @@ public class MainActivity extends Activity {
     // A tiny one, or a banner instead of a cover, is given only when asked for: the page looks for a better one in the net first.
     private WebResourceResponse art(String folder, String id, boolean any) {
         try {
-            File file = PlayerService.coverFile(MainActivity.this, folder);
+            File file = PlayerService.coverFile(Screen.this, folder);
             if (file.exists()) {
                 return reply("image/jpeg", "no-store", Files.newInputStream(file.toPath()));
             }
@@ -1238,7 +1264,7 @@ public class MainActivity extends Activity {
                 case "/art": return art(uri.getQueryParameter("folder"), uri.getQueryParameter("id"), uri.getQueryParameter("any") != null);
                 default:
             }
-            String type = path.endsWith(".html") ? "text/html" : path.endsWith(".js") ? "text/javascript" : path.endsWith(".json") ? "application/json" : path.endsWith(".ttf") ? "font/ttf" : "text/css";
+            String type = path.endsWith(".html") ? "text/html" : path.endsWith(".js") ? "text/javascript" : path.endsWith(".json") ? "application/json" : path.endsWith(".ttf") ? "font/ttf" : path.endsWith(".svg") ? "image/svg+xml" : "text/css";
             try {
                 return reply(type, "no-store", getAssets().open(path.substring(1)));
             } catch (IOException | RuntimeException exc) {

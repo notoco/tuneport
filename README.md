@@ -64,7 +64,7 @@ potem ⋮ → Ustawienia programisty → „Nieznane źródła”.
 - Teksty piosenek: [LRCLIB](https://lrclib.net)
 - Odtwarzacz: [AndroidX Media3](https://github.com/androidx/media)
 - Ikony (licencja MIT): [Tabler Icons](https://tabler.io/icons)
-- Czcionki: [Michroma](https://fonts.google.com/specimen/Michroma) i [Handjet](https://fonts.google.com/specimen/Handjet)
+- Czcionki: [Michroma](https://fonts.google.com/specimen/Michroma), [Handjet](https://fonts.google.com/specimen/Handjet), [Besley](https://fonts.google.com/specimen/Besley) i [Archivo](https://fonts.google.com/specimen/Archivo)
 - Kod źródłowy, wydania i aktualizacje: [GitHub](https://github.com/notoco/tuneport)
 
 ## Licencja

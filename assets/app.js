@@ -90,7 +90,7 @@ const DEFAULTS = {
     sources: {}, // what the tuner and the CD played before the other one took over
     listed: 0, // when the list of stations was downloaded
     covers: {}, // folder -> {at, found, query}: covers looked for in the net
-    options: {country: 'PL', recording: true, meter: '', ampGlow: 'red', badge: true, androidKeys: false, ampCase: '', plainShell: '', shell: '', quality: {}, pane: '', tapeKey: false, theme: 'tower', accent: 'green', size: 1, stations: 1, records: 1, folder: '', hidden: [], covers: true, language: '', light: false, level: false, songCovers: true, shuffle: false, repeat: 0, sound: [0, 0, 0, 0, 0, 0, 0], glow: 'turquoise', timeLeft: false, timeShift: false, stock: false, resume: false, laser: false, guide: false, guideAbout: true, remind: false, alarm: {on: false, time: '07:00', days: [], once: 0, station: null, screen: true, level: 60, note: true}, updates: true, car: ['', ''], wholeAfter: 30, whole: 'zegar', phoneKey: false, map: '', front: false},
+    options: {country: 'PL', carVolume: 0, recording: true, meter: '', ampGlow: 'red', badge: true, badgeLook: '', androidKeys: false, plainShell: '', shell: '', quality: {}, pane: '', tapeKey: false, theme: 'tower', accent: 'green', size: 1, stations: 1, records: 1, folder: '', hidden: [], covers: true, language: '', light: false, level: false, songCovers: true, shuffle: false, repeat: 0, sound: [0, 0, 0, 0, 0, 0, 0], glow: 'turquoise', timeLeft: false, timeShift: false, stock: false, resume: false, laser: false, guide: false, guideAbout: true, remind: false, alarm: {on: false, time: '07:00', days: [], once: 0, station: null, screen: true, level: 60, note: true}, updates: true, car: ['', ''], wholeAfter: 30, whole: 'zegar', phoneKey: false, map: '', front: false},
 };
 
 function readState(text) {
@@ -551,7 +551,8 @@ const JUMP = 30000;
 let shifted = null; // [ms behind the live sound, ms it can go back]
 
 function readShift() {
-    shifted = android && player.id && currentItem()?.kind === 'radio' ? JSON.parse(android.shifted() || 'null') : null;
+    const told = android && player.id && currentItem()?.kind === 'radio' ? JSON.parse(android.shifted() || 'null') : null;
+    shifted = state.options.timeShift || told?.[0] ? told : null; // switched off, it still has to lead back to the live sound
 }
 
 function shiftTo(behind) {
@@ -747,6 +748,23 @@ function moveNeedles(told, passed) {
     });
 }
 
+// In the plain looks the dark glass is lit in the accent, as on the LCD, and what is not lit is the same colour, only dark.
+let glassLit = ['']; // the accent of the app, and how it shines on the dark glass
+
+function glassColors(color) {
+    if (['tower', 'amp'].includes(state.options.theme)) {
+        return color;
+    }
+    const chosen = document.documentElement.dataset.accent || '-';
+    if (glassLit[0] !== chosen) {
+        Object.assign(spectrumCanvas.dataset, {theme: 'dark', accent: chosen});
+        glassLit = [chosen, getComputedStyle(spectrumCanvas).getPropertyValue('--accent').trim()];
+    }
+    const accent = glassLit[1];
+    const unlit = '#' + (accent.match(/[\da-f]{2}/gi) || []).map((part) => Math.round(parseInt(part, 16) * .16).toString(16).padStart(2, '0')).join('');
+    return (name) => ({'--lit': accent, '--unlit': unlit, '--song': '#e9efe8'})[name] || color(name);
+}
+
 const spectrumLook = () => [meterNow(), screenName, spectrumCanvas.clientWidth, document.documentElement.className, ...Object.values(document.documentElement.dataset)].join();
 
 function hear(passed) {
@@ -782,7 +800,7 @@ function drawSpectrum(time) {
         spectrumCanvas.height = height;
     }
     const colors = getComputedStyle(document.documentElement);
-    const color = (name) => colors.getPropertyValue(name);
+    const color = glassColors((name) => colors.getPropertyValue(name));
     const accent = colors.getPropertyValue('--accent');
     const pale = colors.getPropertyValue('--line');
     const pen = spectrumCanvas.getContext('2d');
@@ -1048,7 +1066,7 @@ function stationSheet(station) {
     };
     openSheet(station.name,
         byRemote() && hasGuide(station) ? choice('calendar-time', t('Program stacji'), () => guideSheet(station)) : '',
-        byRemote() && !state.options.guide && !station.country && !station.id.startsWith('url:') ? choice('calendar-time', t('Włącz program radiowy'), () => closeSheet(() => go('#/ustawienia/radio'))) : '',
+        byRemote() && !state.options.guide && !station.country && !station.id.startsWith('url:') ? choice('calendar-time', t('Włącz program radiowy'), () => closeSheet(() => go('#/ustawienia/program'))) : '',
         byRemote() && choice('heart', place >= 0 ? t('Usuń z ulubionych') : t('Dodaj do ulubionych'), () => closeSheet(() => { toggleFavorite(station); route(); })),
         byRemote() && place > 0 ? choice('arrow-up', t('Przesuń wcześniej'), move(-1)) : '',
         byRemote() && place >= 0 && place < state.favorites.length - 1 ? choice('arrow-down', t('Przesuń dalej'), move(1)) : '',
@@ -1954,5 +1972,7 @@ if (android?.alarming?.()) {
     window.alarmRings();
 }
 setTimeout(() => watchUpdates().catch(console.error), 3000);
+setInterval(() => document.hidden || watchUpdates().catch(console.error), 3600000);
+document.addEventListener('visibilitychange', () => document.hidden || watchUpdates().catch(console.error));
 // The new list is seen at the next opening of the screen, so tiles do not move under the finger.
 stationList.ready.then(() => new Promise((resolve) => setTimeout(resolve, 8000))).then(() => Date.now() - state.listed > 7 * DAY && refreshStations()).catch(console.error);
