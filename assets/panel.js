@@ -660,6 +660,7 @@ panelCanvas.addEventListener('click', (event) => {
     const sharp = panelCanvas.width / panelCanvas.clientWidth;
     const [across, down] = [event.offsetX * sharp, event.offsetY * sharp];
     if (area && across > area.x && across < area.x + area.wide && down > area.y && down < area.y + area.tall) {
+        event.stopPropagation();
         window.openEqualizer?.();
     }
 });
@@ -671,6 +672,7 @@ panelCanvas.addEventListener('click', (event) => {
     const [across, down] = [event.offsetX * sharp, event.offsetY * sharp];
     const spare = 10 * sharp;
     if (area && currentItem()?.kind === 'radio' && across > area.x && across < area.x + area.wide && down > area.y - spare && down < area.y + panelPlaces.print * 2.5 + spare) {
+        event.stopPropagation();
         const station = freshStation(currentItem());
         if (station.kinds) {
             qualitySheet(station);
@@ -1104,7 +1106,7 @@ function turnKey(back) {
 }
 
 // Round and at the bottom left, as POWER on the tower. It only closes the display; the music plays on.
-const powerKey = () => make('button', {class: 'power', 'aria-label': t('Zamknij wyświetlacz'), onclick: () => alarmOn || goBack()}, make('i', {}, make('b', {class: 'led on'}), 'ON/OFF'));
+const powerKey = () => make('button', {class: 'power', 'aria-label': t('Zamknij wyświetlacz'), onclick: () => closeDisplay()}, make('i', {}, make('b', {class: 'led on'}), 'ON/OFF'));
 
 // The tuner, the changer of records, and what else is needed in a car.
 function sourceKeys() {
@@ -1135,7 +1137,7 @@ function shellNow() {
 }
 
 function drawFullScreen(node) {
-    add(node, make('div', {class: shellNow()}, setPane(make('div', {class: 'glass'}, panelCanvas), state.options.pane), powerKey(), panelKeys, sourceKeys()));
+    add(node, make('div', {class: shellNow()}, setPane(make('div', {class: 'glass', onclick: () => closeDisplay()}, panelCanvas), state.options.pane), powerKey(), panelKeys, sourceKeys()));
     document.fonts.load('10px Case').catch(() => {});
     if (!panelRuns) {
         panelRuns = true;

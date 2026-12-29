@@ -16,6 +16,7 @@ import android.content.ContentUris;
 import android.content.ContentValues;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.content.pm.ActivityInfo;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageManager;
 import android.content.res.Configuration;
@@ -145,6 +146,7 @@ public class MainActivity extends Activity {
                 inCar = false;
                 setShowWhenLocked(false);
                 setTurnScreenOn(false);
+                setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED);
             }
         });
         web.loadUrl(HOME);
@@ -176,7 +178,7 @@ public class MainActivity extends Activity {
         super.onNewIntent(intent);
         if (wakeFor(intent)) {
             web.evaluateJavascript("window.alarmRings?.()", null);
-        } else if (inCar) {
+        } else if (inCar && intent.getBooleanExtra(Car.FRONT, false)) {
             web.evaluateJavascript("window.carCame?.()", null);
         }
     }
@@ -184,11 +186,13 @@ public class MainActivity extends Activity {
     // The alarm clock lights the screen and shows the LCD over the lock, until it is answered.
     private boolean wakeFor(Intent intent) {
         waking = intent != null && intent.getBooleanExtra(Alarms.SCREEN, false) && Alarms.on(this);
-        inCar = intent != null && intent.getBooleanExtra(Car.FRONT, false) && Car.came(this);
+        inCar = Car.came(this) && (inCar || intent != null && intent.getBooleanExtra(Car.FRONT, false)); // also when opened again on the way, from the notification
         if (waking || inCar) {
             setShowWhenLocked(true);
             setTurnScreenOn(true);
         }
+        // The phone is often put in its holder after this screen has come, so it turns with the sensor, also over the lock.
+        setRequestedOrientation(inCar ? ActivityInfo.SCREEN_ORIENTATION_FULL_SENSOR : ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED);
         return waking;
     }
 

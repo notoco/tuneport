@@ -51,7 +51,15 @@ const row = (label, about, onclick, picture = 'chevron-right') => make('button',
 const tickTile = (label, about, checked, onchange) => make('label', {}, make('input', {type: 'checkbox', checked: Boolean(checked), onchange: (event) => onchange(event.target.checked)}), make('span', {}, label, under(about)));
 const spinner = () => make('div', {class: 'spinner', role: 'status', 'aria-label': t('Wczytuję')});
 const status = (picture, text, ...more) => make('div', {class: 'status'}, icon(picture), text, more.length ? make('div', {}, more) : '');
-const go = (address) => { location.hash = address; };
+const go = (address) => {
+    if (document.readyState === 'complete' || location.hash === address) {
+        location.hash = address;
+        return;
+    }
+    // Until the page has loaded a new hash takes the place of the last one, and then there is nothing to go back to.
+    history.pushState(null, '', address);
+    route();
+};
 
 let toastTimer;
 function toast(text, label, action) {
@@ -1862,6 +1870,20 @@ if (!history.state) {
 }
 const goBack = () => history.state?.first ? go('#/radio') : history.back();
 
+// The display gives way to the player with the cover, wherever it was opened from.
+let displayFrom = '';
+function closeDisplay() {
+    if (alarmOn) {
+        return;
+    }
+    if (!currentItem() || displayFrom === '#/gra') {
+        goBack();
+        return;
+    }
+    history.replaceState(history.state, '', '#/gra'); // it may be the first one, with nothing before it
+    route();
+}
+
 function route() {
     if (address) {
         scrolls.set(address, window.scrollY);
@@ -1872,6 +1894,8 @@ function route() {
     screenName = Object.hasOwn(SCREENS, name) ? name : 'radio';
     if (screenName !== 'zegar') {
         endAlarm();
+    } else if (address !== before) {
+        displayFrom = before;
     }
     if (address !== before && ['gra', 'zegar'].includes(screenName)) {
         toastBox.hidden = true; // it would cover the display
@@ -1908,7 +1932,7 @@ document.fonts.addEventListener('loadingdone', showPlayer);
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', applyOptions);
 applyOptions();
 if (!location.hash) {
-    history.replaceState(null, '', state.favorites.length ? '#/ulubione' : '#/radio');
+    history.replaceState({first: true}, '', state.favorites.length ? '#/ulubione' : '#/radio');
 }
 if (sessionStorage.getItem('scroll')) { // after a change of the language
     scrolls.set(location.hash, Number(sessionStorage.getItem('scroll')));
