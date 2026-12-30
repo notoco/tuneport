@@ -118,6 +118,8 @@ public class Screen extends Activity {
     private boolean askedInSettings;
     private volatile boolean askedFront;
 
+    private final CarVolume carVolume = new CarVolume();
+
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
@@ -317,6 +319,7 @@ public class Screen extends Activity {
         super.onStart();
         shown = true;
         turnInCar();
+        carVolume.listen(this);
     }
 
     @Override
@@ -324,6 +327,7 @@ public class Screen extends Activity {
         super.onStop();
         shown = false;
         turnInCar();
+        carVolume.stop(this);
     }
 
     @Override
@@ -562,6 +566,9 @@ public class Screen extends Activity {
 
         @JavascriptInterface
         public String volume() throws JSONException {
+            if (carVolume.step >= 0 && output().equals("bluetooth")) {
+                return new JSONObject().put("step", carVolume.step).put("steps", carVolume.steps).toString();
+            }
             AudioManager audio = getSystemService(AudioManager.class);
             return new JSONObject().put("step", audio.getStreamVolume(AudioManager.STREAM_MUSIC)).put("steps", audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC)).toString();
         }

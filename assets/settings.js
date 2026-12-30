@@ -229,6 +229,7 @@ function drawSettings(node, part) {
             tick('timeShift', t('Cofanie radia'), t('Pamięta ostatnie 3 minuty stacji. Działa od następnego połączenia')),
             tick('songCovers', t('Okładka granej piosenki'), t('Wysyła wykonawcę i tytuł do Deezera')),
             tick('stock', t('Większy zapas na trasę'), t('Do 30 sekund dźwięku na dziury w zasięgu. Zanim się uzbiera, przez kilkanaście minut radio gra o 3% wolniej, a na LCD zapala się droga')),
+            options.timeShift && tick('lag', t('Opóźnienie na LCD'), t('Pod zegarem widać, ile radio gra za anteną po cofnięciu albo pauzie')),
             tick('light', t('Oszczędzaj dane poza Wi-Fi'), t('Lżejszy strumień, jeśli stacja go ma. Działa od następnego połączenia'))),
         section(t('Program radiowy'), programme,
             options.guide && tick('guideAbout', t('Opisy audycji'), t('W programie stacji, jeśli audycja ma opis. Bez tego same nazwy')),

@@ -5,6 +5,7 @@ import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.content.BroadcastReceiver;
+import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
@@ -19,6 +20,7 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
+import android.service.notification.StatusBarNotification;
 import android.util.Log;
 import androidx.media3.common.AudioAttributes;
 import androidx.media3.common.C;
@@ -122,6 +124,7 @@ public class PlayerService extends MediaLibraryService {
     static volatile boolean muted;
     private static final long FADE = 450; // ms from full to silent
     private static final long FADE_STEP = 15;
+    private static final int PROMISE = 2; // the notification shown until the player has its own
 
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final Runnable fade = this::fade;
@@ -146,7 +149,10 @@ public class PlayerService extends MediaLibraryService {
     private long unheard; // bytes
     private String recorded; // "mp3" or "aac"
     private long pausedAt;
+    private boolean paused; // by the listener, or by another app that took the sound
+    private boolean ending; // stopped, until the next play
     private final Runnable retry = this::tryAgain;
+    private final Runnable promised = this::promised;
     private ExoPlayer player;
     private MediaLibrarySession session;
     private String covered = ""; // the song whose cover is shown
@@ -273,7 +279,7 @@ public class PlayerService extends MediaLibraryService {
             return answer;
         }
         if (intent != null && (PLAY_THIS.equals(intent.getAction()) || PLAY_FAVORITE.equals(intent.getAction()))) {
-            handler.postDelayed(this::keepPromise, 3000);
+            promise();
             try {
                 String json = String.valueOf(intent.getStringExtra("items"));
                 int index = 0;
@@ -307,8 +313,8 @@ public class PlayerService extends MediaLibraryService {
         }
         boolean asked = intent != null && PLAY_LAST.equals(intent.getAction());
         int step = asked ? intent.getIntExtra("step", 0) : 0;
-        if (asked) {
-            handler.postDelayed(this::keepPromise, 3000);
+        if (asked || intent != null && Intent.ACTION_MEDIA_BUTTON.equals(intent.getAction())) {
+            promise();
         }
         if (asked && player.getMediaItemCount() > 0) {
             addSession(session);
@@ -368,13 +374,35 @@ public class PlayerService extends MediaLibraryService {
         }
     }
 
-    // Who starts a service this way must see its notification, or Android ends the app; without playing there is none.
-    private void keepPromise() {
-        if (!player.getPlayWhenReady()) {
-            getSystemService(NotificationManager.class).createNotificationChannel(new NotificationChannel("start", "Start", NotificationManager.IMPORTANCE_MIN));
-            startForeground(2, new Notification.Builder(this, "start").setSmallIcon(R.drawable.tab_radio).setContentTitle("Tuneport").build());
-            stopForeground(STOP_FOREGROUND_REMOVE);
+    // Who starts a service this way must see its notification, or Android ends the app, also when the service is stopped before it.
+    // So a plain one comes at once; the one of the player takes its place, and without playing it goes away.
+    private void promise() {
+        if (getForegroundServiceType() != 0) {
+            return; // the notification of the player is there
         }
+        try {
+            getSystemService(NotificationManager.class).createNotificationChannel(new NotificationChannel("start", "Start", NotificationManager.IMPORTANCE_MIN));
+            startForeground(PROMISE, new Notification.Builder(this, "start").setSmallIcon(R.drawable.tab_radio).setContentTitle("Tuneport").build());
+            handler.removeCallbacks(promised);
+            handler.postDelayed(promised, 3000);
+        } catch (IllegalStateException exc) {
+            Log.w("Tuneport", "promise", exc); // a button with the app in the background: nobody waits for a notification then
+        }
+    }
+
+    private void promised() {
+        for (StatusBarNotification note : getSystemService(NotificationManager.class).getActiveNotifications()) {
+            if (note.getId() == PROMISE) {
+                stopForeground(STOP_FOREGROUND_REMOVE);
+            }
+        }
+    }
+
+    // Media3 starts the service anew for each change of its notification. Just after "stop" that would leave
+    // an empty service that nobody shows a notification for, and Android ends the app for it half a minute later.
+    @Override
+    public ComponentName startForegroundService(Intent service) {
+        return ending ? null : super.startForegroundService(service);
     }
 
     static void halt() {
@@ -832,6 +860,7 @@ public class PlayerService extends MediaLibraryService {
     @Override
     public void onTaskRemoved(Intent root) {
         keepPlace();
+        ending = true;
         pauseAllPlayersAndStopSelf();
     }
 
@@ -875,8 +904,6 @@ public class PlayerService extends MediaLibraryService {
 
     /** A paused station comes back live, not from the place where it was paused, and "previous" never means "from the start". */
     private class LivePlayer extends ForwardingPlayer {
-        private boolean paused;
-
         LivePlayer(Player player) {
             super(player);
         }
@@ -888,6 +915,7 @@ public class PlayerService extends MediaLibraryService {
 
         @Override
         public void play() {
+            ending = false;
             // A station that is remembered goes on from where it was stopped.
             boolean waits = timeShift.on && timeShift.current() != null && getPlaybackState() == Player.STATE_READY && SystemClock.elapsedRealtime() - pausedAt < TimeShift.KEPT;
             if (paused && !waits && isRadio(getCurrentMediaItem())) {
@@ -913,15 +941,12 @@ public class PlayerService extends MediaLibraryService {
             pause();
             timeShift.stop();
             super.stop();
+            ending = true;
             stopSelf();
         }
 
         @Override
         public void pause() {
-            if (!paused || getPlayWhenReady()) {
-                pausedAt = SystemClock.elapsedRealtime();
-            }
-            paused = true;
             super.pause();
             asAlarm(false);
         }
@@ -1184,6 +1209,8 @@ public class PlayerService extends MediaLibraryService {
         @Override
         public void onPlayWhenReadyChanged(boolean on, int reason) {
             if (!on) {
+                paused = true;
+                pausedAt = SystemClock.elapsedRealtime();
                 forget();
             }
         }

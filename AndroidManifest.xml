@@ -32,6 +32,7 @@
         <provider android:authorities="androidx.car.app.connection" />
         <package android:name="com.google.android.apps.maps" />
         <package android:name="cz.seznam.mapy" />
+        <package android:name="pl.domowe.galka" />
     </queries>
     <!-- Many stations still broadcast over plain http. -->
     <application android:label="${label}" android:icon="@drawable/icon" android:banner="@drawable/banner" android:allowBackup="true" android:usesCleartextTraffic="true"

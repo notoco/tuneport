@@ -1021,7 +1021,7 @@ function drawPanel(time) {
     (tapeSeen() ? drawTape : drawCalendar)(pen, places.calendar, print, color, false, passed);
     drawLoudness(pen, places.volume, print, color, false);
     const recording = taped?.time >= 0;
-    const counted = recording ? clock(taped.time).slice(-5) : item?.kind === 'track' ? trackTime() : shifted?.[0] ? '-' + clock(shifted[0]) : '';
+    const counted = recording ? clock(taped.time).slice(-5) : item?.kind === 'track' ? trackTime() : shifted?.[0] && state.options.lag ? '-' + clock(shifted[0]) : '';
     if (counted) {
         segments(pen, counted, places.count.right, places.count.y, places.count.tall, color(recording ? '--hot' : '--song'), '');
     }
