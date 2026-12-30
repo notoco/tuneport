@@ -20,7 +20,7 @@
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <!-- Its own new versions; Android asks the user the first time. -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
-    <!-- An option: only with it may the app open itself when the car is connected. It draws nothing over others. -->
+    <!-- An option: only with it may the app open itself when the car is connected. The switch over the maps, an option too, is all it draws over others. -->
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
     <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" />
     <!-- Phones and Android TV: a TV has no touch, and a player needs none of these. -->

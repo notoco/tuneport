@@ -184,9 +184,13 @@ function alarmSheet(done) {
     const showLoud = (level) => { loud.textContent = t('Głośność {}%', level); };
     showLoud(alarm.level ?? LOUD);
     const stations = new Map([alarm.station, currentItem()?.kind === 'radio' ? currentItem() : null, ...state.favorites].filter(Boolean).map((station) => [station.id, station]));
+    // Android may have taken away the right to light the screen: then only the notification would come.
+    const light = row(t('Brakuje zgody Androida'), t('Budzik na pełnym ekranie'), () => android.askLight());
+    window.lightAsked = () => { light.hidden = alarm.screen === false || !android.mayLight || android.mayLight(); };
+    window.lightAsked();
     openSheet(t('Budzik radiem'), rings, make('ul', {class: 'ticks'}, make('li', {}, make('label', {}, turned, make('span', {}, t('Włączony')))),
-        make('li', {}, tickTile(t('Zapal ekran i pokaż LCD'), t('Także na zablokowanym telefonie. Bez tego tylko powiadomienie'), alarm.screen !== false, (screen) => change({screen}))),
-        make('li', {}, tickTile(t('Pokazuj, że jest ustawiony'), t('Ikonka na górnym pasku i ciche powiadomienie z klawiszem „Wyłącz”'), alarm.note !== false, (note) => change({note})))),
+        make('li', {}, tickTile(t('Zapal ekran i pokaż LCD'), t('Także na zablokowanym telefonie. Bez tego tylko powiadomienie'), alarm.screen !== false, (screen) => { change({screen}); window.lightAsked(); })),
+        make('li', {}, tickTile(t('Pokazuj, że jest ustawiony'), t('Ikonka na górnym pasku i ciche powiadomienie z klawiszem „Wyłącz”'), alarm.note !== false, (note) => change({note})))), light,
         make('div', {class: 'field alarm-time'}, time), days, make('p', {class: 'soft small'}, t('Bez wybranych dni zadzwoni jeden raz.')),
         row(t('Stacja'), alarm.station?.name || '', () => choose(t('Stacja budzika'), [...stations].map(([id, {name}]) => [id, name]), alarm.station.id, (id) => { set({station: stations.get(id)}); alarmSheet(done); })),
         make('label', {class: 'loud'}, loud, make('input', {type: 'range', min: 10, max: 100, step: 10, value: alarm.level ?? LOUD, oninput: (event) => showLoud(event.target.value), onchange: (event) => change({level: Number(event.target.value)})})),

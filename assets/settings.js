@@ -109,8 +109,26 @@ const SOURCES = [
     [t('Kod źródłowy, wydania i aktualizacje'), 'GitHub', PROJECT],
 ];
 
+// Since version 15 Android keeps this consent locked for an app installed from a file, and does not say how to unlock it.
+function unlockSheet() {
+    openSheet(t('Android blokuje tę zgodę'), make('p', {class: 'soft'}, t('Tak chroni przed aplikacjami spoza sklepu. Odblokowuje się to raz:')),
+        row(t('1. Stuknij szary przełącznik'), t('Wybierz Tuneport, stuknij przełącznik i zamknij komunikat'), () => android?.askFront(), 'external-link'),
+        row(t('2. Zdejmij blokadę'), t('W prawym górnym rogu ⋮, potem „Zezwól na ustawienia z ograniczonym dostępem”'), () => android?.aboutApp(), 'external-link'),
+        row(t('3. Włącz zgodę'), t('Ten sam przełącznik co w punkcie 1, już nie szary'), () => android?.askFront(), 'external-link'));
+}
+
 // Back from the settings of Android, where the consent may have been given.
-window.frontAsked = () => screenName === 'ustawienia' && route();
+window.frontAsked = () => {
+    if (screenName !== 'ustawienia') {
+        return;
+    }
+    route();
+    if (!android.mayFront()) {
+        android.locksFront() && sheet.hidden && unlockSheet();
+    } else if (!sheet.hidden) {
+        closeSheet(() => toast(t('Gotowe, zgoda jest włączona')));
+    }
+};
 
 const MAPS = [['', t('Bez map')], ['google', 'Google Maps'], ['mapy', 'Mapy.com']];
 

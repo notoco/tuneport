@@ -3,6 +3,7 @@ package pl.domowe.tuneport;
 import android.Manifest;
 import android.annotation.TargetApi;
 import android.app.Activity;
+import android.app.NotificationManager;
 import android.app.ActivityManager;
 import android.app.KeyguardManager;
 import android.bluetooth.BluetoothAdapter;
@@ -117,6 +118,7 @@ public class Screen extends Activity {
     private volatile String told = "{\"id\":null}"; // the last state given to the page
     private boolean askedInSettings;
     private volatile boolean askedFront;
+    private volatile boolean askedLight;
 
     private final CarVolume carVolume = new CarVolume();
 
@@ -341,6 +343,10 @@ public class Screen extends Activity {
         if (askedFront) {
             askedFront = false;
             web.evaluateJavascript("window.frontAsked?.()", null);
+        }
+        if (askedLight) {
+            askedLight = false;
+            web.evaluateJavascript("window.lightAsked?.()", null);
         }
         if (askedInSettings) {
             askedInSettings = false;
@@ -629,6 +635,32 @@ public class Screen extends Activity {
             if (!mayFront()) {
                 askedFront = true;
                 startActivity(new Intent(android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.fromParts("package", getPackageName(), null)));
+            }
+        }
+
+        /** Does Android keep that consent locked for an app installed from a file, until it is unlocked on the page of the app. */
+        @JavascriptInterface
+        public boolean locksFront() {
+            return Build.VERSION.SDK_INT >= 35;
+        }
+
+        @JavascriptInterface
+        public void aboutApp() {
+            askedFront = true;
+            startActivity(new Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", getPackageName(), null)));
+        }
+
+        /** May the alarm clock light the screen; since Android 14 it can be taken away. */
+        @JavascriptInterface
+        public boolean mayLight() {
+            return Build.VERSION.SDK_INT < 34 || getSystemService(NotificationManager.class).canUseFullScreenIntent();
+        }
+
+        @JavascriptInterface
+        public void askLight() {
+            if (!mayLight()) {
+                askedLight = true;
+                startActivity(new Intent(android.provider.Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT, Uri.fromParts("package", getPackageName(), null)));
             }
         }
 

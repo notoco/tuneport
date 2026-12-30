@@ -44,6 +44,7 @@ station() { # the first tile of the list
 starts() { # name, app: a touch may come before a slow emulator has drawn the list
     for _ in 1 2 3 4; do
         [ "$(state "$2")" != 3 ] || break
+        [ -n "$(phone shell pidof "$2")" ] || { open "$2"; sleep 8; } # closed by Android, which did not get an answer in time: told at the end
         station
         sleep 6
     done
