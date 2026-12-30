@@ -30,6 +30,12 @@ Radio and the music on your phone, in the style of a 90s hi-fi tower. For Androi
     <td colspan="2" align="center"><img src="docs/wzmacniacz.webp" alt="LCD of the amplifier: VU meters"><br><sub><b>LCD of the amplifier</b>: VU meters</sub></td>
     <td colspan="2" align="center"><img src="docs/czarny.webp" alt="LCD in black: for OLED screens, without the glass"><br><sub><b>LCD in black</b>: for OLED screens, without the glass</sub></td>
   </tr>
+  <tr>
+    <td align="center" width="25%"><img src="docs/mapy-stacja.webp" alt="Back from the maps: station and pause"><br><sub><b>Back from the maps</b>: station and pause</sub></td>
+    <td align="center" width="25%"><img src="docs/mapy-piosenka.webp" alt="Back from the maps: also the song"><br><sub><b>Back from the maps</b>: also the song</sub></td>
+    <td align="center" width="25%"><img src="docs/mapy-radio.webp" alt="Back from the maps: the word RADIO"><br><sub><b>Back from the maps</b>: the word RADIO</sub></td>
+    <td align="center" width="25%"><img src="docs/mapy-klawisz.webp" alt="Back from the maps: only a key"><br><sub><b>Back from the maps</b>: only a key</sub></td>
+  </tr>
 </table>
 
 ## What it does

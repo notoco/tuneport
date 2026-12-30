@@ -30,6 +30,12 @@ Radio i muzyka z telefonu w stylu wieży z lat 90. Na Androida 10 i nowsze oraz 
     <td colspan="2" align="center"><img src="docs/wzmacniacz.webp" alt="LCD wzmacniacza: wskaźniki VU"><br><sub><b>LCD wzmacniacza</b>: wskaźniki VU</sub></td>
     <td colspan="2" align="center"><img src="docs/czarny.webp" alt="LCD na czarno: dla ekranów OLED, bez szkiełka"><br><sub><b>LCD na czarno</b>: dla ekranów OLED, bez szkiełka</sub></td>
   </tr>
+  <tr>
+    <td align="center" width="25%"><img src="docs/mapy-stacja.webp" alt="Powrót z map: stacja i pauza"><br><sub><b>Powrót z map</b>: stacja i pauza</sub></td>
+    <td align="center" width="25%"><img src="docs/mapy-piosenka.webp" alt="Powrót z map: także piosenka"><br><sub><b>Powrót z map</b>: także piosenka</sub></td>
+    <td align="center" width="25%"><img src="docs/mapy-radio.webp" alt="Powrót z map: napis RADIO"><br><sub><b>Powrót z map</b>: napis RADIO</sub></td>
+    <td align="center" width="25%"><img src="docs/mapy-klawisz.webp" alt="Powrót z map: sam klawisz"><br><sub><b>Powrót z map</b>: sam klawisz</sub></td>
+  </tr>
 </table>
 
 ## Co potrafi
