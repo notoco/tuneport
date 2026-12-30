@@ -12,11 +12,14 @@ import android.graphics.Shader;
 import android.graphics.SweepGradient;
 import android.graphics.Typeface;
 import android.graphics.drawable.Drawable;
+import android.graphics.drawable.GradientDrawable;
 import android.graphics.fonts.Font;
 import android.graphics.fonts.FontFamily;
 import android.text.TextPaint;
 import android.text.TextUtils;
 import android.util.Log;
+import android.util.TypedValue;
+import android.widget.TextView;
 import java.io.IOException;
 import java.util.Locale;
 import org.json.JSONArray;
@@ -99,6 +102,31 @@ class Look {
 
     int tile() {
         return tower ? R.drawable.widget_tower_key : amp ? R.drawable.widget_amp_key : dark ? R.drawable.widget_dark_key : R.drawable.widget_light_key;
+    }
+
+    // ---- the switch over the maps ----
+
+    /** A display with the station, or a round key. */
+    Drawable floating(boolean display) {
+        if (display && (tower || amp)) {
+            return context.getDrawable(screen());
+        }
+        int[] colors = tower ? new int[]{0xff2a2d32, 0xff141518} : amp ? new int[]{0xffeef1f3, 0xffb1b7bc} : dark ? new int[]{0xff121a14, 0xff121a14} : new int[]{0xffffffff, 0xffffffff};
+        GradientDrawable shape = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, colors);
+        shape.setCornerRadius((display ? 14 : 24) * dp);
+        shape.setStroke(Math.round(dp), tower ? 0xff000000 : amp ? 0xff848c92 : 0x33808080);
+        return shape;
+    }
+
+    int sign(boolean display) {
+        return tower || amp && display ? lit : amp ? ink : accent;
+    }
+
+    void dress(TextView view, boolean second) {
+        view.setTypeface(letters);
+        view.setTextSize(TypedValue.COMPLEX_UNIT_DIP, tower ? 21 : amp ? 12 : 16);
+        view.setTextColor(second ? song : lit);
+        view.setAllCaps(tower);
     }
 
     // ---- letters ----

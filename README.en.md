@@ -40,7 +40,7 @@ Radio and the music on your phone, in the style of a 90s hi-fi tower. For Androi
 - **Music** from the folders of the phone, with covers and lyrics
 - **Radio alarm clock**, a widget, an equaliser
 - **LCD on the full screen:** tuner, records and a cassette, with a choice of analyser, case and glass
-- **In a car:** Android Auto and Bluetooth
+- **In a car:** Android Auto, Bluetooth, and one touch from the maps back to the radio
 
 Most extras are options, switched on in the settings. The app speaks Polish and English.
 

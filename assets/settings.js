@@ -193,6 +193,13 @@ function drawSettings(node, part) {
     window.alarmChanged = showAlarm;
     const soundLabel = under(soundName());
     const coloured = !OWN.includes(options.theme);
+    const pick = (name, choices, done) => make('div', {class: 'chips'}, choices.map(([value, label]) => chip(label, options[name] === value, () => { set(name, value); done?.(value); })));
+    const wayBack = () => [make('h2', {}, t('Powrót z map do radia')), make('p', {class: 'soft small'}, t('Przełącznik nad mapą: dotknięty wraca na LCD, a palcem da się go przesunąć.')),
+        pick('wayBack', [['', t('Nigdy')], ['car', t('W aucie')], ['always', t('Zawsze')]], (value) => value && android.askFront()),
+        options.wayBack && pick('wayBackLook', [['lcd', t('Mały LCD')], ['pill', t('Napis RADIO')], ['round', t('Klawisz')]]),
+        options.wayBack && options.wayBackLook === 'lcd' && make('ul', {class: 'ticks'}, [tick('wayBackSong', t('Piosenka'), t('Obok nazwy stacji. Pasek jest wtedy szerszy')), tick('wayBackKey', t('Pauza i granie'), t('Klawisz na końcu paska, bez wychodzenia z map'))].map((tile) => make('li', {}, tile))),
+        options.wayBack && !android.mayFront() && row(t('Brakuje zgody Androida'), t('Wyświetlanie nad innymi aplikacjami'), () => android.askFront()),
+        options.wayBack === 'car' && !options.car[0] && row(t('Które Bluetooth to auto'), t('Najpierw wybierz auto. Radio zagra wtedy po połączeniu'), chooseCar)];
     // The case, the glass and the keys of the display are a step deeper, on a screen of their own.
     const parts = {
         lcd: [t('Wyświetlacz LCD'), t('Szkiełko, klawisze, napis, mapy'), () => [
@@ -206,7 +213,7 @@ function drawSettings(node, part) {
         })),
         section(t('Klawisze przy LCD'), tick('tapeKey', t('Magnetofon'), t('Klawisz TAPE gra nagrania z radia, a na wyświetlaczu kręci się kaseta')), !onTv && tick('phoneKey', t('Telefon'), t('Otwiera wybieranie numeru')),
             android && !onTv && tick('androidKeys', t('Klawisze Androida'), t('Widoczne obok LCD'))),
-        !onTv && [make('h2', {}, t('Mapy przy LCD')), make('div', {class: 'chips'}, MAPS.map(([value, label]) => chip(label, options.map === value, () => set('map', value))))]]],
+        !onTv && [make('h2', {}, t('Mapy przy LCD')), make('div', {class: 'chips'}, MAPS.map(([value, label]) => chip(label, options.map === value, () => set('map', value)))), options.map && android?.wayBack && wayBack()]]],
     };
     if (Object.hasOwn(parts, part)) {
         const [title, , inside] = parts[part];

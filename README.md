@@ -40,7 +40,7 @@ Radio i muzyka z telefonu w stylu wieży z lat 90. Na Androida 10 i nowsze oraz 
 - **Muzyka** z katalogów telefonu, z okładkami i tekstami piosenek
 - **Budzik radiem**, widget, korektor dźwięku
 - **LCD na pełnym ekranie:** tuner, płyty i kaseta; analizator, obudowa i szkiełko do wyboru
-- **W aucie:** Android Auto i Bluetooth
+- **W aucie:** Android Auto, Bluetooth i powrót z map do radia jednym dotykiem
 
 Większość dodatków to opcje, które włącza się w ustawieniach.
 

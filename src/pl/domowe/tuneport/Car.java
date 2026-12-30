@@ -23,8 +23,13 @@ final class Car {
         show(context);
     }
 
+    static boolean near() {
+        return here;
+    }
+
     static void gone() {
         here = false;
+        WayBack.hide();
         Runnable listener = left;
         if (listener != null) {
             listener.run();

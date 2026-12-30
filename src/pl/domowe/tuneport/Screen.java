@@ -320,6 +320,7 @@ public class Screen extends Activity {
         shown = true;
         turnInCar();
         carVolume.listen(this);
+        WayBack.hide();
     }
 
     @Override
@@ -593,9 +594,18 @@ public class Screen extends Activity {
             Intent open = getPackageManager().getLaunchIntentForPackage(which.equals("mapy") ? "cz.seznam.mapy" : "com.google.android.apps.maps");
             if (open == null) {
                 toast(Words.of(Screen.this, "Nie ma tych map w telefonie", "These maps are not on the phone"));
+                runOnUiThread(WayBack::hide);
                 return;
             }
             startActivity(open);
+        }
+
+        // Asked just before the maps are opened: a switch over them that leads back here.
+        @JavascriptInterface
+        public void wayBack(boolean onlyInCar, String look, boolean song, boolean key) {
+            if (!onlyInCar || Car.near()) {
+                runOnUiThread(() -> WayBack.show(Screen.this, look, song, key));
+            }
         }
 
         /** Whether the app may come to the front by itself. */
@@ -608,7 +618,15 @@ public class Screen extends Activity {
         @JavascriptInterface
         public void front(boolean on) {
             getSharedPreferences("options", MODE_PRIVATE).edit().putBoolean(Car.FRONT, on).apply();
-            if (on && !mayFront()) {
+            if (on) {
+                askFront();
+            }
+        }
+
+        // The consent to come to the front and to show the switch over the maps is the same one.
+        @JavascriptInterface
+        public void askFront() {
+            if (!mayFront()) {
                 askedFront = true;
                 startActivity(new Intent(android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.fromParts("package", getPackageName(), null)));
             }

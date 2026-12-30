@@ -1149,7 +1149,7 @@ function sourceKeys() {
     const key = (name, label, does, image) => make('button', {class: name, 'aria-label': label, onclick: does}, image ? icon(image) : make('span', {}, make('b', {class: 'led'}), name.toUpperCase()));
     const discs = [key('before', t('Poprzednia płyta'), () => skipDisc(-1), 'player-track-prev'), key('cd', t('Płyta'), () => switchSource('track')), key('after', t('Następna płyta'), () => skipDisc(1), 'player-track-next')];
     const {phoneKey, map, tapeKey} = state.options;
-    const others = [phoneKey && key('phone', t('Telefon'), () => android?.phone?.(), 'phone'), map && key('map', t('Mapa'), () => android?.map?.(map), 'map-2')].filter(Boolean);
+    const others = [phoneKey && key('phone', t('Telefon'), () => android?.phone?.(), 'phone'), map && key('map', t('Mapa'), () => { state.options.wayBack && android?.wayBack?.(state.options.wayBack === 'car', state.options.wayBackLook, state.options.wayBackSong, state.options.wayBackKey); android?.map?.(map); }, 'map-2')].filter(Boolean);
     return make('div', {class: state.options.badge ? 'sources named' : 'sources'}, badge(), key('tuner', t('Stacje radiowe'), () => switchSource('radio')), make('div', {class: 'changer'}, discs),
         tapeKey ? make('button', {class: 'deck', 'aria-label': t('Nagrania z radia'), onclick: () => switchSource('tape')}, make('span', {}, make('b', {class: 'led'}), 'TAPE')) : '',
         others.length ? make('div', {class: 'pair'}, others) : '');

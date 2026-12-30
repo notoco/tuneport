@@ -35,6 +35,7 @@ import androidx.media3.common.PlaybackParameters;
 import androidx.media3.common.Player;
 import androidx.media3.common.audio.AudioProcessor;
 import androidx.media3.common.util.UnstableApi;
+import androidx.media3.common.util.Util;
 import androidx.media3.datasource.DataSpec;
 import androidx.media3.datasource.DefaultDataSource;
 import androidx.media3.datasource.DefaultHttpDataSource;
@@ -278,6 +279,13 @@ public class PlayerService extends MediaLibraryService {
             session.getPlayer().stop();
             return answer;
         }
+        if (intent != null && intent.getAction() == null && player.getMediaItemCount() == 0) {
+            // Media3 started the service for its notification just as Android was ending it: a new, empty one came. It keeps the promise and goes.
+            promise();
+            promised();
+            stopSelf(id);
+            return START_NOT_STICKY;
+        }
         if (intent != null && (PLAY_THIS.equals(intent.getAction()) || PLAY_FAVORITE.equals(intent.getAction()))) {
             promise();
             try {
@@ -423,6 +431,13 @@ public class PlayerService extends MediaLibraryService {
         int state = player.getPlaybackState();
         boolean playing = player.getPlayWhenReady() && (retrying || state == Player.STATE_BUFFERING || state == Player.STATE_READY);
         return new Now(player.getCurrentMediaItem(), playing, playing && state != Player.STATE_READY);
+    }
+
+    /** The key over the maps: a pause, or the sound again. */
+    static void press() {
+        if (running != null) {
+            Util.handlePlayPauseButtonAction(running.session.getPlayer());
+        }
     }
 
     static void press(String key, int step) {
@@ -888,6 +903,7 @@ public class PlayerService extends MediaLibraryService {
         timeShift.stop();
         shifted = null;
         running = null;
+        WayBack.hide();
         Widget.show(this);
         pictures.close();
         super.onDestroy();
@@ -942,6 +958,7 @@ public class PlayerService extends MediaLibraryService {
             timeShift.stop();
             super.stop();
             ending = true;
+            WayBack.hide(); // the open app may keep the service alive
             stopSelf();
         }
 
@@ -1169,6 +1186,7 @@ public class PlayerService extends MediaLibraryService {
         public void onEvents(Player changed, Player.Events events) {
             if (events.containsAny(Player.EVENT_MEDIA_METADATA_CHANGED, Player.EVENT_PLAYBACK_STATE_CHANGED, Player.EVENT_PLAY_WHEN_READY_CHANGED, Player.EVENT_MEDIA_ITEM_TRANSITION)) {
                 Widget.show(PlayerService.this);
+                WayBack.tell();
             }
         }
 
