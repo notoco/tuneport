@@ -279,7 +279,7 @@ public class Alarms extends BroadcastReceiver {
     private static void tell(Context context, String title, String station, String item, long at) {
         ZonedDateTime when = Instant.ofEpochMilli(at).atZone(ZoneId.systemDefault());
         channel(context, "programme", Words.of(context, "Przypomnienia o audycjach", "Programme reminders"), NotificationManager.IMPORTANCE_HIGH);
-        context.getSystemService(NotificationManager.class).notify(TOLD, new Notification.Builder(context, "programme").setSmallIcon(R.drawable.tab_radio).setContentTitle(title)
+        context.getSystemService(NotificationManager.class).notify(TOLD, new Notification.Builder(context, "programme").setSmallIcon(Icons.sign(context)).setContentTitle(title)
                 .setContentText(String.format(Words.of(context, "O %d:%02d, %s", "At %d:%02d, %s"), when.getHour(), when.getMinute(), station)).setContentIntent(open(context)).setAutoCancel(true)
                 .addAction(new Notification.Action.Builder(null, Words.of(context, "Słuchaj", "Listen"), intent(context, LISTEN, item)).build()).build());
     }
@@ -335,7 +335,7 @@ public class Alarms extends BroadcastReceiver {
     }
 
     private static void show(Context context, String channel, String text, int flags) {
-        Notification.Builder note = new Notification.Builder(context, channel).setSmallIcon(R.drawable.tab_radio).setContentTitle(Words.of(context, "Budzik", "Alarm")).setContentText(text).setCategory(Notification.CATEGORY_ALARM).setVisibility(Notification.VISIBILITY_PUBLIC)
+        Notification.Builder note = new Notification.Builder(context, channel).setSmallIcon(Icons.sign(context)).setContentTitle(Words.of(context, "Budzik", "Alarm")).setContentText(text).setCategory(Notification.CATEGORY_ALARM).setVisibility(Notification.VISIBILITY_PUBLIC)
                 .setContentIntent(open(context)).setDeleteIntent(intent(context, STOP, null))
                 .addAction(new Notification.Action.Builder(null, Words.of(context, "Wyłącz", "Turn off"), intent(context, STOP, null)).build())
                 .addAction(new Notification.Action.Builder(null, Words.of(context, "Za 10 minut", "In 10 minutes"), intent(context, LATER, null)).build());

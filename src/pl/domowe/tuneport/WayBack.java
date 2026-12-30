@@ -6,7 +6,6 @@ import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.res.Configuration;
 import android.graphics.PixelFormat;
-import android.graphics.drawable.Drawable;
 import android.os.Handler;
 import android.os.Looper;
 import android.text.TextUtils;
@@ -98,10 +97,9 @@ final class WayBack extends LinearLayout {
         setBackground(look.floating(display));
         setContentDescription(Words.of(context, "Wróć do radia", "Back to the radio"));
         ImageView icon = new ImageView(context);
-        Drawable radio = context.getDrawable(R.drawable.tab_radio).mutate();
-        radio.setTint(look.sign(display));
-        icon.setImageDrawable(radio);
-        addView(icon, new LayoutParams(dp(24), dp(24)));
+        icon.setImageDrawable(Icons.sign(context, look.sign(display)));
+        int size = dp(kind.equals("round") ? 32 : 28);
+        addView(icon, new LayoutParams(size, size));
         name = letters(look, false);
         song = letters(look, true);
         if (!kind.equals("round")) {

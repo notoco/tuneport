@@ -50,6 +50,7 @@ import androidx.media3.exoplayer.source.DefaultMediaSourceFactory;
 import androidx.media3.exoplayer.source.ShuffleOrder;
 import androidx.media3.extractor.DefaultExtractorsFactory;
 import androidx.media3.extractor.metadata.icy.IcyInfo;
+import androidx.media3.session.DefaultMediaNotificationProvider;
 import androidx.media3.session.CacheBitmapLoader;
 import androidx.media3.session.CommandButton;
 import androidx.media3.session.LibraryResult;
@@ -155,6 +156,7 @@ public class PlayerService extends MediaLibraryService {
     private final Runnable retry = this::tryAgain;
     private final Runnable promised = this::promised;
     private ExoPlayer player;
+    private DefaultMediaNotificationProvider look;
     private MediaLibrarySession session;
     private String covered = ""; // the song whose cover is shown
     private Library library;
@@ -268,6 +270,22 @@ public class PlayerService extends MediaLibraryService {
         registerReceiver(charger, new IntentFilter(Intent.ACTION_POWER_CONNECTED));
         askCar();
         session = new MediaLibrarySession.Builder(this, new LivePlayer(player), new Callback()).setBitmapLoader(new CacheBitmapLoader(pictures)).setSessionActivity(open).build();
+        look = new DefaultMediaNotificationProvider.Builder(this).build();
+        look.setSmallIcon(Icons.sign(this));
+        setMediaNotificationProvider(look);
+    }
+
+    /** Another icon of the app was chosen. */
+    static void newSign() {
+        new Handler(Looper.getMainLooper()).post(() -> { // the page asks on a thread of its own
+            if (running != null) {
+                running.look.setSmallIcon(Icons.sign(running));
+                Now now = now();
+                if (now != null) {
+                    running.onUpdateNotification(running.session, now.playing()); // what plays stays in the foreground
+                }
+            }
+        });
     }
 
     // Started by "play" of a car or headphones with the app closed: the last station or record plays again.
@@ -390,7 +408,7 @@ public class PlayerService extends MediaLibraryService {
         }
         try {
             getSystemService(NotificationManager.class).createNotificationChannel(new NotificationChannel("start", "Start", NotificationManager.IMPORTANCE_MIN));
-            startForeground(PROMISE, new Notification.Builder(this, "start").setSmallIcon(R.drawable.tab_radio).setContentTitle("Tuneport").build());
+            startForeground(PROMISE, new Notification.Builder(this, "start").setSmallIcon(Icons.sign(this)).setContentTitle("Tuneport").build());
             handler.removeCallbacks(promised);
             handler.postDelayed(promised, 3000);
         } catch (IllegalStateException exc) {
