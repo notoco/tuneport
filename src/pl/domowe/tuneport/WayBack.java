@@ -22,7 +22,7 @@ import android.widget.TextView;
 import androidx.media3.common.MediaItem;
 import androidx.media3.common.util.UnstableApi;
 
-/** A small switch over the maps opened from the LCD: a touch leads back to it. It can be moved, and remembers its place upright and lying. */
+/** A small switch over the maps opened from the LCD, or over whatever comes after the app is hidden: a touch leads back. It can be moved, and remembers its place upright and lying. */
 @UnstableApi
 @SuppressLint("ViewConstructor") // made only here
 final class WayBack extends LinearLayout {

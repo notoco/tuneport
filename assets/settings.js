@@ -50,6 +50,9 @@ function applyOptions() {
     android?.bars(dark || /whole$|black/.test(whole?.className), whole && !/metal$|plain/.test(whole.className) ? 0 : tower ? 0x17181b : amp ? 0xc2c6c9 : dark ? 0 : 0xf2f6f0);
     tellOptions();
     tellLook();
+    const {wayBackHide, wayBackLook, wayBackSong, wayBackKey, lcdOnLock} = state.options;
+    android?.lcdOnLock?.(screenName === 'zegar' ? lcdOnLock : '');
+    android?.wayBackHide?.(wayBackHide, wayBackLook, wayBackSong, wayBackKey);
 }
 
 function musicFolders() {
@@ -212,15 +215,18 @@ function drawSettings(node, part) {
     const soundLabel = under(soundName());
     const coloured = !OWN.includes(options.theme);
     const pick = (name, choices, done) => make('div', {class: 'chips'}, choices.map(([value, label]) => chip(label, options[name] === value, () => { set(name, value); done?.(value); })));
-    const wayBack = () => [make('h2', {}, t('Powrót z map do radia')), make('p', {class: 'soft small'}, t('Przełącznik nad mapą: dotknięty wraca na LCD, a palcem da się go przesunąć.')),
-        pick('wayBack', [['', t('Nigdy')], ['car', t('W aucie')], ['always', t('Zawsze')]], (value) => value && android.askFront()),
-        options.wayBack && pick('wayBackLook', [['lcd', t('Mały LCD')], ['pill', t('Napis RADIO')], ['round', t('Klawisz')]]),
-        options.wayBack && options.wayBackLook === 'lcd' && make('ul', {class: 'ticks'}, [tick('wayBackSong', t('Piosenka'), t('Obok nazwy stacji. Pasek jest wtedy szerszy')), tick('wayBackKey', t('Pauza i granie'), t('Klawisz na końcu paska, bez wychodzenia z map'))].map((tile) => make('li', {}, tile))),
-        options.wayBack && !android.mayFront() && row(t('Brakuje zgody Androida'), t('Wyświetlanie nad innymi aplikacjami'), () => android.askFront()),
-        options.wayBack === 'car' && !options.car[0] && row(t('Które Bluetooth to auto'), t('Najpierw wybierz auto. Radio zagra wtedy po połączeniu'), chooseCar)];
+    const WHEN = [['', t('Nigdy')], ['car', t('W aucie')], ['always', t('Zawsze')]];
+    const whenBack = (name) => pick(name, WHEN, (value) => value && android.askFront());
+    const anyBack = options.map && options.wayBack || options.wayBackHide;
+    const wayBack = () => [...(options.map ? [make('h2', {}, t('Powrót z map do radia')), make('p', {class: 'soft small'}, t('Przełącznik nad mapą: dotknięty wraca na LCD, a palcem da się go przesunąć.')), whenBack('wayBack')] : []),
+        make('h2', {}, t('Powrót po ukryciu apki')), make('p', {class: 'soft small'}, t('Mały przełącznik nad pulpitem i innymi aplikacjami, gdy coś gra. Dotknięty otwiera apkę.')), whenBack('wayBackHide'),
+        anyBack && make('h2', {}, t('Wygląd przełącznika')), anyBack && pick('wayBackLook', [['lcd', t('Mały LCD')], ['pill', t('Napis RADIO')], ['round', t('Klawisz')]]),
+        anyBack && options.wayBackLook === 'lcd' && make('ul', {class: 'ticks'}, [tick('wayBackSong', t('Piosenka'), t('Obok nazwy stacji. Pasek jest wtedy szerszy')), tick('wayBackKey', t('Pauza i granie'), t('Klawisz na końcu paska, bez otwierania apki'))].map((tile) => make('li', {}, tile))),
+        anyBack && !android.mayFront() && row(t('Brakuje zgody Androida'), t('Wyświetlanie nad innymi aplikacjami'), () => android.askFront()),
+        (options.map && options.wayBack === 'car' || options.wayBackHide === 'car' || options.lcdOnLock === 'car') && !options.car[0] && row(t('Które Bluetooth to auto'), t('Najpierw wybierz auto. Radio zagra wtedy po połączeniu'), chooseCar)];
     // The case, the glass and the keys of the display are a step deeper, on a screen of their own.
     const parts = {
-        lcd: [t('Wyświetlacz LCD'), t('Szkiełko, klawisze, napis, mapy'), () => [
+        lcd: [t('Wyświetlacz LCD'), t('Szkiełko, klawisze, mapy, przełącznik'), () => [
         options.theme !== 'amp' && make('h2', {}, t('Obudowa LCD')), options.theme !== 'amp' && make('div', {class: 'chips'}, coloured ? [['', t('Jak motyw')], ['black', t('Czarna')]].map(([value, label]) => chip(label, (options.plainShell || '') === value, () => set('plainShell', value)))
             : [['', t('Czarna')], ['plastic', t('Plastik wieży')]].map(([value, label]) => chip(label, (options.shell || '') === value, () => set('shell', value)))),
         make('h2', {}, t('Szkiełko LCD')), make('div', {class: 'chips'}, PANES.map(([value, label]) => chip(label, (options.pane || '') === value, () => set('pane', value)))),
@@ -231,7 +237,8 @@ function drawSettings(node, part) {
         })),
         section(t('Klawisze przy LCD'), tick('tapeKey', t('Magnetofon'), t('Klawisz TAPE gra nagrania z radia, a na wyświetlaczu kręci się kaseta')), !onTv && tick('phoneKey', t('Telefon'), t('Otwiera wybieranie numeru')),
             android && !onTv && tick('androidKeys', t('Klawisze Androida'), t('Widoczne obok LCD'))),
-        !onTv && [make('h2', {}, t('Mapy przy LCD')), make('div', {class: 'chips'}, MAPS.map(([value, label]) => chip(label, options.map === value, () => set('map', value)))), options.map && android?.wayBack && wayBack()]]],
+        !onTv && android?.lcdOnLock && [make('h2', {}, t('LCD na ekranie blokady')), make('p', {class: 'soft small'}, t('Ekran zgaszony na LCD, gdy coś gra, pokaże go po podświetleniu. Reszta telefonu zostaje zablokowana.')), pick('lcdOnLock', WHEN)],
+        !onTv && [make('h2', {}, t('Mapy przy LCD')), make('div', {class: 'chips'}, MAPS.map(([value, label]) => chip(label, options.map === value, () => set('map', value)))), android?.wayBack && wayBack()]]],
     };
     if (Object.hasOwn(parts, part)) {
         const [title, , inside] = parts[part];

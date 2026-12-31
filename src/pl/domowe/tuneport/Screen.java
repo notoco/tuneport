@@ -35,6 +35,7 @@ import android.os.BatteryManager;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Environment;
+import android.os.PowerManager;
 import android.provider.DocumentsContract;
 import android.provider.MediaStore;
 import android.util.Log;
@@ -119,6 +120,9 @@ public class Screen extends Activity {
     private boolean askedInSettings;
     private volatile boolean askedFront;
     private volatile boolean askedLight;
+    private volatile Back afterHiding; // null: no switch then
+    private String lcdOnLock = ""; // "", "car" or "always", and "" again when the page shows anything but the display
+    private boolean overLock; // the display stays over the lock
 
     private final CarVolume carVolume = new CarVolume();
 
@@ -192,6 +196,7 @@ public class Screen extends Activity {
                     // While the sound fades the volume changes many times a second.
                     if (events.size() > 1 || !events.contains(Player.EVENT_VOLUME_CHANGED)) {
                         tell();
+                        watchLock();
                     }
                 }
             });
@@ -331,6 +336,42 @@ public class Screen extends Activity {
         shown = false;
         turnInCar();
         carVolume.stop(this);
+        // Hidden while it plays: a switch that leads back. Not when only the screen went dark, as the app is still there after it.
+        PlayerService.Now now = PlayerService.now();
+        boolean playing = now != null && now.playing();
+        Back back = afterHiding;
+        if (!getSystemService(PowerManager.class).isInteractive()) {
+            keepOverLock(belongsOverLock());
+        } else if (back != null && playing && (!back.onlyInCar || Car.near())) {
+            WayBack.show(this, back.look, back.song, back.key);
+        }
+    }
+
+    // The screen that goes dark on the display while it plays lights up with it, without unlocking. Android has to know it
+    // before the screen goes dark: told only then, it had the lock over the display already.
+    private boolean belongsOverLock() {
+        PlayerService.Now now = PlayerService.now();
+        return now != null && now.playing() && (lcdOnLock.equals("always") || lcdOnLock.equals("car") && Car.near());
+    }
+
+    private void watchLock() {
+        if (belongsOverLock()) {
+            keepOverLock(true);
+        } else if (lcdOnLock.isEmpty() || !getSystemService(KeyguardManager.class).isKeyguardLocked()) { // a pause over the lock leaves it there
+            keepOverLock(false);
+        }
+    }
+
+    private void keepOverLock(boolean on) {
+        if (on != overLock) {
+            overLock = on;
+            if (!waking && !inCar) { // these two have the same for themselves
+                setShowWhenLocked(on);
+            }
+        }
+    }
+
+    private record Back(boolean onlyInCar, String look, boolean song, boolean key) {
     }
 
     @Override
@@ -612,6 +653,21 @@ public class Screen extends Activity {
             if (!onlyInCar || Car.near()) {
                 runOnUiThread(() -> WayBack.show(Screen.this, look, song, key));
             }
+        }
+
+        /** The switch after the app is hidden: "", "car" or "always", and its look. */
+        @JavascriptInterface
+        public void wayBackHide(String when, String look, boolean song, boolean key) {
+            afterHiding = when.isEmpty() ? null : new Back(when.equals("car"), look, song, key);
+        }
+
+        /** When the display stays over the lock; anything else of the app never does, so leaving the display locks the phone again. */
+        @JavascriptInterface
+        public void lcdOnLock(String when) {
+            runOnUiThread(() -> {
+                lcdOnLock = when;
+                watchLock();
+            });
         }
 
         /** Whether the app may come to the front by itself. */

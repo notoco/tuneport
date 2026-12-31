@@ -7,8 +7,8 @@ android {
         applicationId = "pl.domowe.tuneport"
         minSdk = 29
         targetSdk = 35
-        versionCode = 37
-        versionName = "2.19.2"
+        versionCode = 38
+        versionName = "2.20"
         manifestPlaceholders["label"] = "Tuneport"
     }
     sourceSets["main"].apply {
