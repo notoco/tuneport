@@ -22,6 +22,8 @@ import org.json.JSONObject;
 class Songs {
     private static final int KEPT = 300;
     private static final long SAME = 15 * 60_000;
+    private static final long DAY = 24 * 60 * 60_000;
+    private static final long LONGEST = 10 * 60_000; // hardly any song on the radio is longer
     private static final Pattern CODE = Pattern.compile("\\\\u([0-9a-fA-F]{4})");
 
     private Songs() {
@@ -74,6 +76,45 @@ class Songs {
         } catch (JSONException exc) {
             Log.w("Tuneport", "songs", exc);
         }
+    }
+
+    /**
+     * Some stations get stuck on one title for days. How long a song may still be told, in ms: 0 when it was told too long already.
+     * It is kept for each station, as turning it off and on must not start the time again.
+     */
+    static long left(Context context, String station, String song) {
+        SharedPreferences told = told(context);
+        String[] last = told.getString(station, "").split(" ", 2); // since when, and the song
+        long now = System.currentTimeMillis();
+        if (last.length < 2 || !last[1].equals(song) || Long.parseLong(last[0]) > now) {
+            told.edit().putString(station, now + " " + song).apply();
+            return LONGEST;
+        }
+        return Math.max(0, Long.parseLong(last[0]) + LONGEST - now);
+    }
+
+    /**
+     * Only a title with a cover is surely a song; without one it may be a programme, which lasts for hours.
+     * A station may have a few servers, each stuck on a title of its own, so all of them are kept, for a day.
+     */
+    static void stuck(Context context, String station, String song) {
+        long now = System.currentTimeMillis();
+        SharedPreferences told = told(context);
+        SharedPreferences.Editor changed = told.edit();
+        told.getAll().forEach((name, since) -> {
+            if (since instanceof Long && Math.abs(now - (Long) since) > DAY) {
+                changed.remove(name);
+            }
+        });
+        changed.putLong(station + " " + song, now).apply();
+    }
+
+    static boolean isStuck(Context context, String station, String song) {
+        return Math.abs(System.currentTimeMillis() - told(context).getLong(station + " " + song, 0)) < DAY;
+    }
+
+    private static SharedPreferences told(Context context) {
+        return context.getSharedPreferences("told", Context.MODE_PRIVATE);
     }
 
     static String list(Context context) {

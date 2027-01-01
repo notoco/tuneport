@@ -861,6 +861,16 @@ public class PlayerService extends MediaLibraryService {
         if (!tells(now, station, song)) {
             return; // meanwhile something else plays
         }
+        long left = Songs.left(this, station, song);
+        if (left == 0) {
+            dropStuck(station, song);
+            return;
+        }
+        handler.postDelayed(() -> {
+            if (tells(player.getCurrentMediaItem(), station, song) && Songs.left(this, station, song) == 0) {
+                dropStuck(station, song);
+            }
+        }, left + 1000);
         covered = song;
         MediaMetadata about = now.mediaMetadata.buildUpon().setArtworkUri(Pictures.song(this, cover, Uri.parse(now.mediaMetadata.extras.getString(LOGO, "")))).build();
         player.replaceMediaItem(player.getCurrentMediaItemIndex(), now.buildUpon().setMediaMetadata(about).build());
@@ -868,6 +878,16 @@ public class PlayerService extends MediaLibraryService {
 
     private static boolean tells(MediaItem now, String station, String title) {
         return now != null && now.mediaId.equals(station) && title.contentEquals(String.valueOf(now.mediaMetadata.title));
+    }
+
+    // The same song for so long: the station forgot to tell the next ones. Its own name and logo are true, at least.
+    private void dropStuck(String station, String song) {
+        MediaItem now = player.getCurrentMediaItem();
+        if (tells(now, station, song)) {
+            Songs.stuck(this, station, song);
+            MediaMetadata about = now.mediaMetadata.buildUpon().setTitle(now.mediaMetadata.station).setArtist(null).setArtworkUri(stationArt(now)).build();
+            player.replaceMediaItem(player.getCurrentMediaItemIndex(), now.buildUpon().setMediaMetadata(about).build());
+        }
     }
 
     // The cover of the song before goes, when what is told now has none of its own.
@@ -1297,7 +1317,7 @@ public class PlayerService extends MediaLibraryService {
                     String song = Songs.clean(songOf((IcyInfo) metadata.get(place)), String.valueOf(item.mediaMetadata.station));
                     CharSequence station = item.mediaMetadata.station;
                     MediaMetadata.Builder changed = item.mediaMetadata.buildUpon();
-                    boolean named = song.isEmpty() || song.equalsIgnoreCase(String.valueOf(station));
+                    boolean named = song.isEmpty() || song.equalsIgnoreCase(String.valueOf(station)) || Songs.isStuck(PlayerService.this, item.mediaId, song);
                     if (!named && song.contentEquals(String.valueOf(item.mediaMetadata.title))) {
                         continue; // told again
                     }
@@ -1311,6 +1331,7 @@ public class PlayerService extends MediaLibraryService {
                     }
                     player.replaceMediaItem(player.getCurrentMediaItemIndex(), item.buildUpon().setMediaMetadata(changed.build()).build());
                     if (!named) {
+                        Songs.left(PlayerService.this, item.mediaId, song); // its time runs from now
                         newSong(item, song);
                     }
                 }
